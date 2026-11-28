@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "imgpdf"
+version = "1.0.0"
+description = "Multi-format Image <-> PDF converter and PDF document manipulation CLI toolkit."
+requires-python = ">=3.10"
+dependencies = [
+    "Pillow>=10.3.0",
+    "pypdf>=4.2.0",
+    "pymupdf>=1.24.0",
+    "pillow-heif>=0.16.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[project.scripts]
+imgpdf = "imgpdf.cli:entrypoint"
+jpg2pdf = "imgpdf.cli:entrypoint"
+
+[tool.setuptools]
+py-modules = ["main"]
+
+[tool.setuptools.packages.find]
+include = ["imgpdf*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+cache_dir = "/tmp/pytest_cache"
+addopts = "-ra"
