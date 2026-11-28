@@ -1,0 +1,117 @@
+name: Deploy GitHub Pages
+
+on:
+  push:
+    branches:
+      - master
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build Static Site Artifact
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - name: Check for web/package.json
+        id: check_web
+        run: |
+          if [ -f "web/package.json" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Node.js 22
+        if: steps.check_web.outputs.exists == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install and build Web Studio
+        if: steps.check_web.outputs.exists == 'true'
+        working-directory: web
+        env:
+          VITE_BASE_PATH: /JPG-To-PDF-Converter/
+        run: |
+          npm ci
+          npm run build
+          cp dist/index.html dist/404.html
+          touch dist/.nojekyll
+
+      - name: Generate fallback landing page from README.md
+        if: steps.check_web.outputs.exists != 'true'
+        run: |
+          python3 - <<'PY'
+          import html
+          from pathlib import Path
+
+          readme_text = Path("README.md").read_text(encoding="utf-8")
+          out_dir = Path("web/dist")
+          out_dir.mkdir(parents=True, exist_ok=True)
+
+          escaped = html.escape(readme_text)
+          page = f"""<!doctype html>
+          <html lang="en">
+          <head>
+            <meta charset="utf-8" />
+            <meta name="viewport" content="width=device-width, initial-scale=1" />
+            <title>JPG-To-PDF-Converter — Web Studio &amp; CLI</title>
+            <style>
+              :root {{ color-scheme: light dark; font-family: system-ui, -apple-system, sans-serif; }}
+              body {{ max-width: 880px; margin: 2.5rem auto; padding: 0 1.25rem; line-height: 1.6; }}
+              header {{ margin-bottom: 1.5rem; padding-bottom: 1rem; border-bottom: 1px solid rgba(128,128,128,0.3); }}
+              .badge {{ display: inline-block; padding: 0.2rem 0.6rem; border-radius: 999px; font-size: 0.85rem; background: #2563eb; color: #fff; }}
+              pre {{ white-space: pre-wrap; word-wrap: break-word; padding: 1.25rem; border-radius: 0.5rem; background: rgba(128,128,128,0.12); overflow-x: auto; }}
+              a {{ color: #2563eb; }}
+            </style>
+          </head>
+          <body>
+            <header>
+              <span class="badge">100% Client-Side Privacy Architecture</span>
+              <h1>JPG-To-PDF-Converter</h1>
+              <p>Multi-format Image &harr; PDF CLI &amp; Static Web Studio. View source on <a href="https://github.com/Bennyhwanggggg/JPG-To-PDF-Converter">GitHub</a>.</p>
+            </header>
+            <main>
+              <pre>{escaped}</pre>
+            </main>
+          </body>
+          </html>
+          """
+          (out_dir / "index.html").write_text(page, encoding="utf-8")
+          (out_dir / "404.html").write_text(page, encoding="utf-8")
+          (out_dir / ".nojekyll").write_text("", encoding="utf-8")
+          PY
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: web/dist
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
