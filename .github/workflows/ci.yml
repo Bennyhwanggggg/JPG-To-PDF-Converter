@@ -55,7 +55,7 @@ jobs:
           fi
 
   web-studio:
-    name: Web Studio (Typecheck, Vitest, Build & Playwright E2E)
+    name: Web Studio (Typecheck, Vitest, Build & Chromium/WebKit E2E)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -110,10 +110,10 @@ jobs:
             echo "has_e2e=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Install Playwright Chromium browser
+      - name: Install Playwright Chromium and WebKit browsers
         if: steps.check_web.outputs.exists == 'true' && steps.check_e2e.outputs.has_e2e == 'true'
         working-directory: web
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps chromium webkit
 
       - name: Run Playwright E2E browser suite
         if: steps.check_web.outputs.exists == 'true' && steps.check_e2e.outputs.has_e2e == 'true'

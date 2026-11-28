@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [2.1.0] - 2026-11-29
+
+### Overview
+Mobile Safari & responsive desktop UX overhaul inspired by competitive teardowns of **Smallpdf**, **iLovePDF**, **PDF24 Tools**, and **Adobe Acrobat Online**, paired with **real WebKit (Mobile Safari) Playwright E2E CI enforcement** in GitHub Actions.
+
+### Added
+- **Mobile Safari & Responsive UX Specification (`docs/MOBILE_UX.md` & `docs/COMPETITIVE_RESEARCH.md`):**
+  - Added deep-dive engineering specification [Mobile Safari & Responsive Web UX (`docs/MOBILE_UX.md`)](./MOBILE_UX.md) covering dynamic viewport units (`100dvh` / `svh`), `viewport-fit=cover` + `env(safe-area-inset-*)`, `>= 16px` mobile form typography (preventing WebKit focus auto-zoom without disabling pinch-zoom), scoped Pointer-Event touch drag-and-drop (`touch-action: none` on handles preserving 1-finger scroll), `>= 44×44px` Apple HIG touch targets, `< lg` sticky bottom dock + slide-up bottom-sheet settings drawer vs. `>= lg` persistent inspector, swipeable `100dvh` page preview modal, bounded Undo/Redo stack with undo-safe `ObjectURL` retention, Web Share API (`navigator.share({ files })`) for native iOS *Save to Files* / *AirDrop*, and iOS WebKit `16.7 MP` canvas area guards.
+  - Expanded [Competitive Research (`docs/COMPETITIVE_RESEARCH.md`)](./COMPETITIVE_RESEARCH.md) with a dedicated Mobile Web & Desktop UX teardown and comparison matrix across Smallpdf, iLovePDF, PDF24 Tools, and Adobe Acrobat Online (Decisions `D8`–`D13`).
+- **Real WebKit (Mobile Safari) Playwright E2E CI Upgrade (`.github/workflows/ci.yml` & `scripts/validate_ci_and_docs.py`):**
+  - Upgraded `.github/workflows/ci.yml` to install **both `chromium` and `webkit`** (`npx playwright install --with-deps chromium webkit`) so GitHub Actions executes real WebKit Mobile Safari E2E tests alongside Desktop Chromium.
+  - Expanded `scripts/validate_ci_and_docs.py` to enforce `docs/MOBILE_UX.md` structure, cross-doc v2.1 links, Mobile Safari engineering contracts, and dual-browser (`chromium` + `webkit`) CI installation.
+
+### Changed
+- Updated [Product Requirements (`docs/PRD.md`)](./PRD.md), [System Architecture (`docs/ARCHITECTURE.md`)](./ARCHITECTURE.md), [Testing Strategy (`docs/TESTING.md`)](./TESTING.md), and root [README (`../README.md`)](../README.md) to reflect v2.1 Mobile Safari compatibility, Undo/Redo workflows, Web Share API export, and Chromium + WebKit E2E verification.
+
+---
+
 ## [2.0.0] - 2026-11-29
 
 ### Overview

@@ -36,8 +36,23 @@ EXPECTED_DOC_SECTIONS: dict[str, list[str]] = {
         "# Competitive Research",
         "## 1. Executive Summary",
         "## 3. Online Web Tools Landscape",
+        "### 3.3 Mobile Web & Responsive Desktop UX Teardown",
         "## 4. CLI & Open-Source Library Landscape",
         "## 6. Concrete Product Decisions Adopted for v2.0",
+    ],
+    "docs/MOBILE_UX.md": [
+        "# Mobile Safari & Responsive Web UX Architecture",
+        "## 1. Why Mobile Safari Is a First-Class Engineering Target",
+        "## 2. Competitive UX Patterns Adopted",
+        "## 3. Dynamic Viewport Units & Safe-Area Geometry",
+        "## 4. Preventing Mobile Safari Input Auto-Zoom",
+        "## 5. Pointer-Event Touch Drag-and-Drop & Scroll Disambiguation",
+        "## 6. Apple HIG Touch Targets",
+        "## 7. Swipeable Full-Screen Page Preview Modal",
+        "## 8. Workspace Undo / Redo Stack & Non-Blocking Undo Toasts",
+        "## 9. Web Share API",
+        "## 10. Mobile Safari Canvas & Codec Safeguards",
+        "## 11. WebKit Mobile Safari Automated CI Verification",
     ],
     "docs/PRD.md": [
         "# Product Requirements Document",
@@ -62,6 +77,7 @@ EXPECTED_DOC_SECTIONS: dict[str, list[str]] = {
     ],
     "docs/CHANGELOG.md": [
         "# Changelog",
+        "## [2.1.0]",
         "## [2.0.0]",
         "## [1.0.0] - 2019-12-17",
     ],
@@ -103,6 +119,22 @@ def extract_markdown_links(markdown_text: str) -> list[str]:
     for raw in REF_LINK_DEF_RE.findall(stripped):
         targets.append(raw.strip().strip("<>"))
     return targets
+
+
+PLAYWRIGHT_INSTALL_RE = re.compile(
+    r"npx\s+playwright\s+install\s+([^\n;&|]+)"
+)
+
+
+def parse_playwright_install_args(run_script: str) -> tuple[bool, set[str]]:
+    """Return `(has_with_deps, installed_browsers)` for a `playwright install` command."""
+    match = PLAYWRIGHT_INSTALL_RE.search(run_script)
+    if not match:
+        return False, set()
+    tokens = match.group(1).split()
+    has_with_deps = "--with-deps" in tokens
+    browsers = {tok for tok in tokens if not tok.startswith("-")}
+    return has_with_deps, browsers
 
 
 class WorkflowValidationTests(unittest.TestCase):
@@ -195,6 +227,41 @@ class WorkflowValidationTests(unittest.TestCase):
             str(e2e_step.get("env", {}).get("CI")).lower(),
             "true",
             "Playwright E2E step must explicitly set env.CI to 'true'",
+        )
+
+    def test_ci_installs_both_chromium_and_webkit_for_playwright_e2e(self) -> None:
+        ci = load_workflow(CI_WORKFLOW)
+        web_steps = ci["jobs"]["web-studio"]["steps"]
+        pw_install_step = next(
+            (s for s in web_steps if "playwright install" in str(s.get("run", ""))),
+            None,
+        )
+        self.assertIsNotNone(
+            pw_install_step,
+            "web-studio job missing `npx playwright install` step",
+        )
+        assert pw_install_step is not None
+        self.assertEqual(pw_install_step.get("working-directory"), "web")
+        step_if = str(pw_install_step.get("if", ""))
+        self.assertIn("steps.check_web.outputs.exists == 'true'", step_if)
+        self.assertIn("steps.check_e2e.outputs.has_e2e == 'true'", step_if)
+
+        has_with_deps, browsers = parse_playwright_install_args(
+            str(pw_install_step.get("run", ""))
+        )
+        self.assertTrue(
+            has_with_deps,
+            "Playwright browser install step must pass `--with-deps` on Linux CI runners",
+        )
+        self.assertIn(
+            "chromium",
+            browsers,
+            "Playwright install step must install `chromium`",
+        )
+        self.assertIn(
+            "webkit",
+            browsers,
+            "Playwright install step must install `webkit` for Mobile Safari E2E",
         )
 
     def test_deploy_pages_permissions_concurrency_and_enablement(self) -> None:
@@ -291,6 +358,80 @@ class DocumentationValidationTests(unittest.TestCase):
         self.assertIn("corrupt", testing.lower())
         self.assertIn("pillow-heif", testing)
 
+    def test_mobile_ux_spec_covers_safari_and_responsive_contracts(self) -> None:
+        mobile_ux = (REPO_ROOT / "docs" / "MOBILE_UX.md").read_text(encoding="utf-8")
+        required_tokens = (
+            "100dvh",
+            "svh",
+            "viewport-fit=cover",
+            "env(safe-area-inset-",
+            "16px",
+            "touch-action: none",
+            "44",
+            "navigator.share",
+            "navigator.canShare",
+            "AbortError",
+            "Undo",
+            "Redo",
+            "URL.revokeObjectURL",
+            "16,777,216",
+            "webkit",
+        )
+        for token in required_tokens:
+            self.assertIn(
+                token,
+                mobile_ux,
+                f"docs/MOBILE_UX.md missing required Mobile Safari / UX token `{token}`",
+            )
+
+    def test_competitive_research_covers_mobile_and_desktop_ux_benchmarks(self) -> None:
+        comp = (REPO_ROOT / "docs" / "COMPETITIVE_RESEARCH.md").read_text(encoding="utf-8")
+        for competitor in ("Smallpdf", "iLovePDF", "PDF24", "Adobe Acrobat Online"):
+            self.assertIn(competitor, comp)
+        for pattern in (
+            "sticky bottom action dock",
+            "slide-up bottom sheet",
+            "touch-action: none",
+            "Undo toast",
+            "navigator.share",
+            "MOBILE_UX.md",
+        ):
+            self.assertIn(
+                pattern,
+                comp,
+                f"docs/COMPETITIVE_RESEARCH.md missing mobile UX benchmark detail `{pattern}`",
+            )
+
+    def test_v2_1_cross_doc_links_and_webkit_ci_alignment(self) -> None:
+        for rel_path in (
+            "README.md",
+            "docs/COMPETITIVE_RESEARCH.md",
+            "docs/PRD.md",
+            "docs/ARCHITECTURE.md",
+            "docs/TESTING.md",
+            "docs/CHANGELOG.md",
+        ):
+            text = (REPO_ROOT / rel_path).read_text(encoding="utf-8")
+            self.assertIn(
+                "MOBILE_UX.md",
+                text,
+                f"{rel_path} must cross-link to `MOBILE_UX.md`",
+            )
+
+        arch = (REPO_ROOT / "docs" / "ARCHITECTURE.md").read_text(encoding="utf-8")
+        testing = (REPO_ROOT / "docs" / "TESTING.md").read_text(encoding="utf-8")
+        readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+        for name, text in (
+            ("docs/ARCHITECTURE.md", arch),
+            ("docs/TESTING.md", testing),
+            ("README.md", readme),
+        ):
+            self.assertIn(
+                "npx playwright install --with-deps chromium webkit",
+                text,
+                f"{name} must document dual-browser `chromium webkit` Playwright setup",
+            )
+
     def test_all_relative_markdown_links_resolve(self) -> None:
         md_files = [REPO_ROOT / "README.md", *sorted((REPO_ROOT / "docs").glob("*.md"))]
         broken_links: list[str] = []
@@ -340,6 +481,20 @@ class ValidatorHelperSelfTests(unittest.TestCase):
         )
         extracted = extract_markdown_links(sample)
         self.assertEqual(extracted, ["./PRD.md#vision", "docs/TESTING.md", "./ARCHITECTURE.md"])
+
+    def test_parse_playwright_install_args_distinguishes_single_vs_dual_browsers(self) -> None:
+        deps_only_chromium, browsers_single = parse_playwright_install_args(
+            "npx playwright install --with-deps chromium"
+        )
+        self.assertTrue(deps_only_chromium)
+        self.assertEqual(browsers_single, {"chromium"})
+        self.assertNotIn("webkit", browsers_single)
+
+        deps_dual, browsers_dual = parse_playwright_install_args(
+            "npx playwright install --with-deps chromium webkit"
+        )
+        self.assertTrue(deps_dual)
+        self.assertEqual(browsers_dual, {"chromium", "webkit"})
 
 
 if __name__ == "__main__":
