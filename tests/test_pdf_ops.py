@@ -146,3 +146,20 @@ class TestInspectInfo:
         assert png_info["format"] == "PNG"
         assert png_info["mode"] == "RGBA"
         assert png_info["has_transparency"] is True
+
+
+class TestInPlaceMergeRegression:
+    def test_in_place_merge_preserves_target_pages_without_data_loss(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        a_pdf = make_sample_pdf(tmp_path / "a.pdf", [(210.0, 300.0), (220.0, 300.0)])
+        b_pdf = make_sample_pdf(tmp_path / "b.pdf", [(230.0, 300.0)])
+
+        res = merge_documents([a_pdf, b_pdf], a_pdf)
+        assert res.output_path == a_pdf
+        assert res.page_count == 3
+
+        reader = PdfReader(str(a_pdf))
+        assert len(reader.pages) == 3
+        assert [round(float(p.mediabox.width)) for p in reader.pages] == [210, 220, 230]

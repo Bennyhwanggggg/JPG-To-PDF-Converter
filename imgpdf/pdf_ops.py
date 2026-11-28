@@ -110,14 +110,16 @@ def merge_documents(
     if out_path.suffix.lower() != ".pdf":
         out_path = out_path.with_name(f"{out_path.name}.pdf")
     out_resolved = out_path.resolve()
+    out_existed_before = out_path.exists()
 
     resolved_items: list[tuple[Path, str | None]] = []
     for raw in inputs:
         base_path, inline_slice = split_path_and_page_spec(raw)
         if base_path.exists():
             if base_path.is_file():
-                if base_path.resolve() != out_resolved:
-                    resolved_items.append((base_path, inline_slice))
+                # Always preserve explicit file arguments so in-place merge
+                # e.g. `merge a.pdf b.pdf -o a.pdf` never silently drops `a.pdf`.
+                resolved_items.append((base_path, inline_slice))
             elif base_path.is_dir():
                 if inline_slice is not None:
                     raise CliError(
@@ -130,7 +132,7 @@ def merge_documents(
                     sort="natural",
                 )
                 for p in expanded:
-                    if p.resolve() != out_resolved:
+                    if not (out_existed_before and p.resolve() == out_resolved):
                         resolved_items.append((p, None))
             else:
                 raise CliError(f"Unsupported input path: {base_path}")
@@ -142,8 +144,7 @@ def merge_documents(
                 sort="natural",
             )
             for p in expanded:
-                if p.resolve() != out_resolved:
-                    resolved_items.append((p, inline_slice))
+                resolved_items.append((p, inline_slice))
 
     if not resolved_items:
         raise NoInputsFoundError("No mergeable PDF or image files found.")
@@ -161,6 +162,10 @@ def merge_documents(
                             if not src_pdf.is_pdf:
                                 raise CorruptDocumentError(
                                     f"File '{item_path}' is not a valid PDF."
+                                )
+                            if len(src_pdf) == 0:
+                                raise CorruptDocumentError(
+                                    f"PDF '{item_path}' contains 0 pages."
                                 )
                             effective_spec = inline_slice if inline_slice is not None else pages
                             indices = parse_page_spec(effective_spec, len(src_pdf))
@@ -254,8 +259,8 @@ def _open_pypdf_reader(pdf_path: Path) -> PdfReader:
             raise CorruptDocumentError(
                 f"PDF '{pdf_path}' is password-protected / encrypted and cannot be processed."
             )
-        # Force structural validation of the page tree up front
-        _ = len(reader.pages)
+        if len(reader.pages) == 0:
+            raise CorruptDocumentError(f"PDF '{pdf_path}' contains 0 pages.")
         return reader
     except CliError:
         raise

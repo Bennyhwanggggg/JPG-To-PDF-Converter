@@ -8,12 +8,13 @@ import subprocess
 import sys
 
 from PIL import Image
-from pypdf import PdfReader
+from pypdf import PdfReader, PdfWriter
 import pytest
 
 from conftest import make_encrypted_pdf, make_raster_image, make_sample_pdf, make_svg
 from imgpdf import (
     CliError,
+    InvalidPageSpecError,
     images_to_pdf,
     inspect_file,
     merge_documents,
@@ -259,3 +260,109 @@ class TestCorruptEncryptedAndBombHandling:
             images_to_pdf([bomb_png], tmp_path / "bomb.pdf")
         with pytest.raises(CliError):
             inspect_file(bomb_png)
+
+    def test_corrupt_image_stderr_strips_internal_bytesio_repr(
+        self,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        bad_jpg = tmp_path / "broken.jpg"
+        bad_jpg.write_bytes(b"not-an-image")
+        rc = run_cli(["img2pdf", str(bad_jpg), "-o", str(tmp_path / "out.pdf")])
+        captured = capsys.readouterr()
+        assert rc == 1
+        assert "_io.BytesIO" not in captured.err
+
+    @pytest.mark.parametrize("bad_spec", ["99-100", "0", "-", "1,,2"])
+    def test_out_of_bounds_and_malformed_page_specs_rejected_cleanly(
+        self,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+        bad_spec: str,
+    ) -> None:
+        pdf = make_sample_pdf(tmp_path / "three.pdf", [(200.0, 300.0)] * 3)
+
+        with pytest.raises(InvalidPageSpecError):
+            pdf_to_images(pdf, tmp_path / "imgs", pages=bad_spec)
+        with pytest.raises(InvalidPageSpecError):
+            merge_documents([f"{pdf}:{bad_spec}"], tmp_path / "merged.pdf")
+        with pytest.raises(InvalidPageSpecError):
+            split_pdf(pdf, output_dir=tmp_path / "split", pages=bad_spec)
+        with pytest.raises(InvalidPageSpecError):
+            rotate_pdf(pdf, tmp_path / "rot.pdf", 90, pages=bad_spec)
+
+        for argv in [
+            ["pdf2img", str(pdf), "--pages", bad_spec, "-o", str(tmp_path / "imgs")],
+            ["merge", f"{pdf}:{bad_spec}", "-o", str(tmp_path / "merged.pdf")],
+            ["split", str(pdf), "--pages", bad_spec, "--output-dir", str(tmp_path / "split")],
+            ["rotate", str(pdf), "90", "--pages", bad_spec, "-o", str(tmp_path / "rot.pdf")],
+        ]:
+            rc = run_cli(argv)
+            captured = capsys.readouterr()
+            assert rc == 1
+            assert "error:" in captured.err
+            assert "Traceback" not in captured.err
+
+    @pytest.mark.parametrize("empty_kind", ["zero_bytes", "zero_pages"])
+    def test_zero_byte_and_zero_page_pdfs_exit_cleanly_across_all_commands(
+        self,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+        empty_kind: str,
+    ) -> None:
+        empty_pdf = tmp_path / f"{empty_kind}.pdf"
+        if empty_kind == "zero_bytes":
+            empty_pdf.write_bytes(b"")
+        else:
+            writer = PdfWriter()
+            with empty_pdf.open("wb") as fh:
+                writer.write(fh)
+
+        with pytest.raises(CliError):
+            pdf_to_images(empty_pdf, tmp_path / "imgs")
+        with pytest.raises(CliError):
+            merge_documents([empty_pdf], tmp_path / "m.pdf")
+        with pytest.raises(CliError):
+            split_pdf(empty_pdf, output_dir=tmp_path / "s")
+        with pytest.raises(CliError):
+            rotate_pdf(empty_pdf, tmp_path / "r.pdf", 90)
+        with pytest.raises(CliError):
+            inspect_file(empty_pdf)
+
+        for argv in [
+            ["pdf2img", str(empty_pdf), "-o", str(tmp_path / "imgs")],
+            ["merge", str(empty_pdf), "-o", str(tmp_path / "m.pdf")],
+            ["split", str(empty_pdf), "-o", str(tmp_path / "s")],
+            ["rotate", str(empty_pdf), "90", "-o", str(tmp_path / "r.pdf")],
+            ["info", str(empty_pdf)],
+        ]:
+            rc = run_cli(argv)
+            captured = capsys.readouterr()
+            assert rc == 1
+            assert "error:" in captured.err
+            assert "Traceback" not in captured.err
+
+    def test_convert_subcommand_alias_and_legacy_images_to_convert_fallback(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        img1 = make_raster_image(tmp_path / "scan1.jpg", size=(200, 260))
+        out_convert = tmp_path / "via_convert.pdf"
+        assert run_cli(["convert", str(img1), "-o", str(out_convert)]) == 0
+        assert len(PdfReader(str(out_convert)).pages) == 1
+
+        # In-place CLI merge sanity check (`imgpdf merge a.pdf b.pdf -o a.pdf`)
+        img2 = make_raster_image(tmp_path / "scan2.png", fmt="PNG", size=(220, 260))
+        assert run_cli(["merge", str(out_convert), str(img2), "-o", str(out_convert)]) == 0
+        assert len(PdfReader(str(out_convert)).pages) == 2
+
+        # Legacy zero-arg `./images_to_convert` directory fallback
+        monkeypatch.chdir(tmp_path)
+        make_raster_image(tmp_path / "images_to_convert" / "p1.jpg", size=(180, 240))
+        make_raster_image(tmp_path / "images_to_convert" / "p2.png", fmt="PNG", size=(180, 240))
+        assert run_cli([]) == 0
+        assert (tmp_path / "output.pdf").is_file()
+        assert len(PdfReader(str(tmp_path / "output.pdf")).pages) == 2
+        _ = capsys.readouterr()

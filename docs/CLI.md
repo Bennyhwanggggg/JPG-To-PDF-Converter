@@ -1,6 +1,6 @@
 # `imgpdf` CLI Architecture & Reference
 
-`imgpdf` (invocable via `imgpdf`, `python -m imgpdf`, or `python main.py`) is a cross-platform, 100% local Python toolkit for multi-format `Image <-> PDF` conversion and structural PDF manipulation. Every dependency (`Pillow`, `pypdf`, `PyMuPDF`, `pillow-heif`) installs from prebuilt binary wheels with zero OS-level packages required.
+`imgpdf` (invocable via `imgpdf`, `jpg2pdf`, `python -m imgpdf`, or `python main.py`) is a cross-platform, 100% local Python toolkit for multi-format `Image <-> PDF` conversion and structural PDF manipulation. Every dependency (`Pillow`, `pypdf`, `PyMuPDF`, `pillow-heif`) installs from prebuilt binary wheels with zero OS-level packages required.
 
 ---
 
@@ -8,7 +8,7 @@
 
 ```text
 main.py                  # Direct CLI entrypoint (supports subcommands + shorthand image->PDF)
-pyproject.toml           # Package metadata, `imgpdf` console script, pytest config
+pyproject.toml           # Package metadata, `imgpdf` + `jpg2pdf` console scripts, pytest config
 requirements.txt         # Pure-wheel dependencies (Pillow, pypdf, pymupdf, pillow-heif, pytest)
 imgpdf/
 ├── __init__.py          # Public Python API & exception exports
@@ -60,7 +60,7 @@ imgpdf/
 
 ## 3. Subcommand Reference
 
-### 3.1 `img2pdf` (alias: `images-to-pdf`)
+### 3.1 `img2pdf` (aliases: `images-to-pdf`, `convert`)
 
 Convert single or multiple images (files, directories, or glob patterns) into a PDF. Direct shorthand `python main.py a.jpg b.png -o out.pdf` automatically dispatches to `img2pdf`.
 

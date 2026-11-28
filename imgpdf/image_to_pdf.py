@@ -6,6 +6,7 @@ from dataclasses import dataclass
 import io
 import os
 from pathlib import Path
+import re
 from typing import Literal, Sequence
 
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -340,8 +341,9 @@ def append_image_to_doc(
                 ValueError,
                 EOFError,
             ) as exc:
+                cleaned_msg = re.sub(r"\s*<_io\.BytesIO object at 0x[0-9a-fA-F]+>", "", str(exc)).strip()
                 raise CorruptDocumentError(
-                    f"Cannot decode image '{source_path}': {exc}"
+                    f"Cannot decode image '{source_path}': {cleaned_msg or type(exc).__name__}"
                 ) from exc
             orig_format = opened.format
 
@@ -519,8 +521,6 @@ def images_to_pdf(
             sort=sort,
             reverse=reverse,
         )
-        out_resolved = out_path.resolve()
-        expanded = [p for p in expanded if p.resolve() != out_resolved]
         items.extend(expanded)
         source_files.extend(expanded)
     else:
@@ -570,8 +570,10 @@ def images_to_pdf(
                 meta["author"] = author
             doc.set_metadata(meta)
 
-            out_path.parent.mkdir(parents=True, exist_ok=True)
-            doc.save(str(out_path), garbage=3, deflate=True)
+            pdf_bytes = doc.tobytes(garbage=3, deflate=True)
+
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_bytes(pdf_bytes)
     except CliError:
         raise
     except (fitz.FileDataError, RuntimeError, OSError) as exc:

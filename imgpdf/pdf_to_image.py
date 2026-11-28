@@ -121,6 +121,8 @@ def pdf_to_images(
                 raise CorruptDocumentError(f"File '{src}' is not a valid PDF document.")
 
             total_pages = len(doc)
+            if total_pages == 0:
+                raise CorruptDocumentError(f"PDF '{src}' contains 0 pages.")
             selected_indices = parse_page_spec(pages, total_pages)
             out_root = Path(output_dir)
             out_root.mkdir(parents=True, exist_ok=True)

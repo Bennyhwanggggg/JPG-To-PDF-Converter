@@ -26,6 +26,7 @@ SUBCOMMANDS: frozenset[str] = frozenset(
     {
         "img2pdf",
         "images-to-pdf",
+        "convert",
         "pdf2img",
         "pdf-to-images",
         "merge",
@@ -164,10 +165,10 @@ def build_parser() -> CliArgumentParser:
 
     subparsers = parser.add_subparsers(dest="command", metavar="COMMAND", parser_class=CliArgumentParser)
 
-    # 1. img2pdf / images-to-pdf
+    # 1. img2pdf / images-to-pdf / convert
     p_img2pdf = subparsers.add_parser(
         "img2pdf",
-        aliases=["images-to-pdf"],
+        aliases=["images-to-pdf", "convert"],
         help="Convert one or more images (files, folders, globs) of any format into a PDF.",
     )
     p_img2pdf.add_argument(
@@ -392,7 +393,7 @@ def run_cli(argv: Sequence[str] | None = None) -> int:
         args = parser.parse_args(normalized_args)
         cmd = args.command
 
-        if cmd in ("img2pdf", "images-to-pdf"):
+        if cmd in ("img2pdf", "images-to-pdf", "convert"):
             res = images_to_pdf(
                 args.inputs,
                 args.output,

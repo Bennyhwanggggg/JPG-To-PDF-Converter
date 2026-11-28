@@ -326,6 +326,11 @@ def split_path_and_page_spec(raw: str | os.PathLike[str]) -> tuple[Path, str | N
     if direct.exists():
         return (direct, None)
 
+    if ":" in text:
+        lhs_raw, rhs_raw = text.rsplit(":", 1)
+        if len(lhs_raw) > 1 and Path(lhs_raw).exists():
+            return (Path(lhs_raw), rhs_raw.strip() or "-")
+
     match = _SLICE_SUFFIX_RE.match(text)
     if match:
         lhs = match.group("path")
