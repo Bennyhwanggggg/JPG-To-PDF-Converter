@@ -1,0 +1,26 @@
+{
+  "name": "OpenPDF — Free Client-Side PDF Studio",
+  "short_name": "OpenPDF",
+  "description": "17 free client-side PDF tools — Merge, Split, Organise, JPG to PDF, PDF to JPG, Compress, Unlock, Scanner, Edit, Sign, Page Numbers, Watermark, Crop, Rotate, HTML to PDF, Redact, and Compare — 100% private in your browser with zero uploads.",
+  "start_url": "/JPG-To-PDF-Converter/",
+  "scope": "/JPG-To-PDF-Converter/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#ffffff",
+  "theme_color": "#dc2626",
+  "categories": ["productivity", "utilities", "business"],
+  "icons": [
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}
