@@ -156,6 +156,7 @@ EXPECTED_DOC_SECTIONS: dict[str, list[str]] = {
     ],
     "docs/CHANGELOG.md": [
         "# Changelog",
+        "## [3.6.1]",
         "## [3.6.0]",
         "## [3.5.0]",
         "## [3.3.0]",
@@ -785,10 +786,10 @@ class WorkflowValidationTests(unittest.TestCase):
             "Playwright install step must install `webkit` for Mobile Safari E2E",
         )
 
-    def test_deploy_pages_permissions_concurrency_and_enablement(self) -> None:
+    def test_deploy_pages_dual_mode_gh_pages_and_workflow_deployment(self) -> None:
         pages = load_workflow(PAGES_WORKFLOW)
         perms = pages.get("permissions", {})
-        self.assertEqual(perms.get("contents"), "read")
+        self.assertEqual(perms.get("contents"), "write")
         self.assertEqual(perms.get("pages"), "write")
         self.assertEqual(perms.get("id-token"), "write")
 
@@ -796,7 +797,74 @@ class WorkflowValidationTests(unittest.TestCase):
         self.assertEqual(concurrency.get("group"), "pages")
         self.assertIs(concurrency.get("cancel-in-progress"), False)
 
-        build_steps = pages["jobs"]["build"]["steps"]
+        build_job = pages["jobs"]["build"]
+        build_outputs = build_job.get("outputs", {})
+        self.assertIn(
+            "steps.detect_pages_mode.outputs.build_type",
+            str(build_outputs.get("build_type", "")),
+            "deploy-pages.yml `build` job must export `outputs.build_type` from `detect_pages_mode`",
+        )
+
+        build_steps = build_job["steps"]
+
+        # Step A: unconditional orphan push of web/dist to gh-pages branch using GITHUB_TOKEN
+        gh_pages_step = next(
+            (
+                s
+                for s in build_steps
+                if "git -C web/dist push --force" in str(s.get("run", ""))
+            ),
+            None,
+        )
+        self.assertIsNotNone(
+            gh_pages_step,
+            "deploy-pages.yml missing unconditional `gh-pages` branch publish step",
+        )
+        assert gh_pages_step is not None
+        self.assertIsNone(
+            gh_pages_step.get("if"),
+            "gh-pages branch publish step must run unconditionally on every master/main push & workflow_dispatch",
+        )
+        self.assertIn(
+            "GITHUB_TOKEN",
+            gh_pages_step.get("env", {}),
+            "gh-pages publish step must pass `GITHUB_TOKEN` via `env`",
+        )
+        gh_pages_run = str(gh_pages_step.get("run", ""))
+        for required_snippet in (
+            "test -f web/dist/index.html",
+            "test -f web/dist/.nojekyll",
+            "test ! -e web/dist/CNAME",
+            "git -C web/dist init",
+            "git -C web/dist checkout -B gh-pages",
+            "git -C web/dist add -A",
+            "git -C web/dist commit",
+            "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git",
+            "gh-pages",
+            "rm -rf web/dist/.git",
+        ):
+            self.assertIn(
+                required_snippet,
+                gh_pages_run,
+                f"gh-pages publish step missing `{required_snippet}`",
+            )
+
+        # Step B: dynamic Pages build_type check + conditional workflow-mode OIDC actions
+        detect_step = next(
+            (s for s in build_steps if s.get("id") == "detect_pages_mode"),
+            None,
+        )
+        self.assertIsNotNone(
+            detect_step,
+            "deploy-pages.yml missing `id: detect_pages_mode` Pages build_type check step",
+        )
+        assert detect_step is not None
+        self.assertIn("GH_TOKEN", detect_step.get("env", {}))
+        detect_run = str(detect_step.get("run", ""))
+        self.assertIn('gh api "repos/${GITHUB_REPOSITORY}/pages" --jq \'.build_type\'', detect_run)
+        self.assertIn('echo "none"', detect_run)
+        self.assertIn("GITHUB_OUTPUT", detect_run)
+
         cfg_pages = next(
             (
                 s
@@ -807,10 +875,10 @@ class WorkflowValidationTests(unittest.TestCase):
         )
         self.assertIsNotNone(cfg_pages, "deploy-pages.yml missing actions/configure-pages@v5")
         assert cfg_pages is not None
-        self.assertIs(
-            cfg_pages.get("with", {}).get("enablement"),
-            True,
-            "actions/configure-pages@v5 must set `with.enablement: true` for first-deploy Pages provisioning",
+        self.assertIn(
+            "steps.detect_pages_mode.outputs.build_type == 'workflow'",
+            str(cfg_pages.get("if", "")),
+            "actions/configure-pages@v5 must ONLY run when `build_type == 'workflow'` to avoid HttpError 403 when `has_pages` is false",
         )
 
         upload_step = next(
@@ -824,8 +892,19 @@ class WorkflowValidationTests(unittest.TestCase):
         self.assertIsNotNone(upload_step, "deploy-pages.yml missing actions/upload-pages-artifact@v3")
         assert upload_step is not None
         self.assertEqual(upload_step.get("with", {}).get("path"), "web/dist")
+        self.assertIn(
+            "steps.detect_pages_mode.outputs.build_type == 'workflow'",
+            str(upload_step.get("if", "")),
+            "actions/upload-pages-artifact@v3 must ONLY run when `build_type == 'workflow'`",
+        )
 
-        deploy_steps = pages["jobs"]["deploy"]["steps"]
+        deploy_job = pages["jobs"]["deploy"]
+        self.assertIn(
+            "needs.build.outputs.build_type == 'workflow'",
+            str(deploy_job.get("if", "")),
+            "deploy job (`actions/deploy-pages@v4`) must ONLY run when `build_type == 'workflow'`",
+        )
+        deploy_steps = deploy_job["steps"]
         deploy_step = next(
             (
                 s

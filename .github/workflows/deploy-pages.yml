@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
@@ -18,20 +18,13 @@ concurrency:
 
 jobs:
   build:
-    name: Build Static Site Artifact
+    name: Build & Publish Static Site
     runs-on: ubuntu-latest
+    outputs:
+      build_type: ${{ steps.detect_pages_mode.outputs.build_type }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
-      # Automatically provisions GitHub Pages with "GitHub Actions" build_type when Pages is
-      # not yet enabled (if GITHUB_TOKEN is permitted). Note: if Pages was previously enabled
-      # with a branch source or had a custom domain saved in repo UI, ensure once in
-      # Settings -> Pages that Source = "GitHub Actions" and Custom domain is blank.
-      - name: Configure GitHub Pages
-        uses: actions/configure-pages@v5
-        with:
-          enablement: true
 
       - name: Check for web/package.json
         id: check_web
@@ -64,8 +57,9 @@ jobs:
           if [ -d public/.well-known ] && [ ! -d dist/.well-known ]; then
             cp -R public/.well-known dist/.well-known
           fi
-          test ! -e dist/CNAME
+          test -f dist/index.html
           test -f dist/.nojekyll
+          test ! -e dist/CNAME
 
       - name: Generate fallback landing page from README.md
         if: steps.check_web.outputs.exists != 'true'
@@ -112,14 +106,51 @@ jobs:
           (out_dir / ".nojekyll").write_text("", encoding="utf-8")
           PY
 
+      # Step A: Always succeeds with `contents: write` regardless of whether repository
+      # Pages `has_pages` is false or `build_type` is "legacy" (`gh-pages` branch) or "workflow".
+      - name: Publish OpenPDF static build to gh-pages branch
+        id: publish_gh_pages
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          test -f web/dist/index.html && test -f web/dist/.nojekyll && test ! -e web/dist/CNAME
+          rm -rf web/dist/.git
+          git -C web/dist init
+          git -C web/dist config user.name "github-actions[bot]"
+          git -C web/dist config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C web/dist checkout -B gh-pages
+          git -C web/dist add -A
+          git -C web/dist commit -m "deploy: publish OpenPDF static build (${GITHUB_SHA})"
+          git -C web/dist push --force "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
+          rm -rf web/dist/.git
+
+      # Step B: Dual-mode compatibility — query Pages `build_type` and run OIDC Actions Pages
+      # deployment ONLY when Settings -> Pages -> Source is set to "GitHub Actions" (`workflow`),
+      # avoiding `actions/configure-pages@v5` HttpError 403 (`Resource not accessible by integration`)
+      # when `has_pages` is false (`GITHUB_TOKEN` lacks `administration: write`).
+      - name: Check GitHub Pages build_type
+        id: detect_pages_mode
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          BUILD_TYPE=$( (gh api "repos/${GITHUB_REPOSITORY}/pages" --jq '.build_type' 2>/dev/null | grep -Ex 'workflow|legacy') || echo "none" )
+          echo "GitHub Pages build_type=${BUILD_TYPE}"
+          echo "build_type=${BUILD_TYPE}" >> "$GITHUB_OUTPUT"
+
+      - name: Configure GitHub Pages
+        if: steps.detect_pages_mode.outputs.build_type == 'workflow'
+        uses: actions/configure-pages@v5
+
       - name: Upload GitHub Pages artifact
+        if: steps.detect_pages_mode.outputs.build_type == 'workflow'
         uses: actions/upload-pages-artifact@v3
         with:
           path: web/dist
 
   deploy:
-    name: Deploy to GitHub Pages
+    name: Deploy to GitHub Pages (Workflow Mode)
     needs: build
+    if: needs.build.outputs.build_type == 'workflow'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
