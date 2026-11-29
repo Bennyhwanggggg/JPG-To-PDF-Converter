@@ -5,6 +5,7 @@ import {
   Check,
   Copy,
   Eye,
+  FilePlus,
   GripHorizontal,
   Plus,
   RotateCw,
@@ -30,10 +31,12 @@ interface PointerDragState {
 interface PageGridProps {
   pages: readonly WorkspacePage[];
   selectedIds: ReadonlySet<string>;
+  splitChunkLabels?: ReadonlyMap<number, { label: string; included: boolean; groupIndex: number }>;
   onToggleSelect: (id: string) => void;
   onReorder: (fromIndex: number, toIndex: number) => void;
   onRotatePage: (id: string, delta: 90 | -90) => void;
   onDuplicatePage: (id: string) => void;
+  onInsertBlankAfter?: (index: number) => void;
   onDeletePage: (id: string) => void;
   onOpenPreview: (id: string) => void;
   onAddMoreFiles: () => void;
@@ -42,10 +45,12 @@ interface PageGridProps {
 export const PageGrid: React.FC<PageGridProps> = ({
   pages,
   selectedIds,
+  splitChunkLabels,
   onToggleSelect,
   onReorder,
   onRotatePage,
   onDuplicatePage,
+  onInsertBlankAfter,
   onDeletePage,
   onOpenPreview,
   onAddMoreFiles,
@@ -388,6 +393,19 @@ export const PageGrid: React.FC<PageGridProps> = ({
                   {page.sourceFormat}
                 </span>
 
+                {splitChunkLabels?.get(index) ? (
+                  <span
+                    data-testid="split-chunk-badge"
+                    className={`pointer-events-none absolute top-1.5 left-1.5 rounded-md px-1.5 py-0.5 text-[10px] font-extrabold shadow-xs ${
+                      splitChunkLabels.get(index)!.included
+                        ? 'bg-indigo-600 text-white'
+                        : 'bg-slate-800/80 text-slate-200'
+                    }`}
+                  >
+                    {splitChunkLabels.get(index)!.label}
+                  </span>
+                ) : null}
+
                 {page.rotation !== 0 && (
                   <span
                     data-testid={`page-rotation-badge-${index}`}
@@ -417,7 +435,11 @@ export const PageGrid: React.FC<PageGridProps> = ({
               </div>
 
               {/* 1-Tap Accessible Card Controls (`h-11` = 44px touch height on mobile!) */}
-              <div className="mt-2 grid grid-cols-4 gap-1 border-t border-slate-100 pt-2 dark:border-slate-800/90">
+              <div
+                className={`mt-2 grid gap-1 border-t border-slate-100 pt-2 dark:border-slate-800/90 ${
+                  onInsertBlankAfter ? 'grid-cols-5' : 'grid-cols-4'
+                }`}
+              >
                 <button
                   type="button"
                   data-testid={`page-move-left-${index}`}
@@ -459,6 +481,19 @@ export const PageGrid: React.FC<PageGridProps> = ({
                 >
                   <RotateCw className="h-4 w-4" aria-hidden="true" />
                 </button>
+
+                {onInsertBlankAfter ? (
+                  <button
+                    type="button"
+                    data-testid="btn-insert-blank-after"
+                    onClick={() => onInsertBlankAfter(index)}
+                    aria-label={`Insert blank page after page ${index + 1}`}
+                    title={`Insert blank page after page ${index + 1}`}
+                    className="inline-flex h-11 items-center justify-center rounded-xl bg-slate-50 text-slate-600 transition hover:bg-indigo-50 hover:text-indigo-600 dark:bg-slate-800/70 dark:text-slate-300 dark:hover:bg-indigo-950/40 dark:hover:text-indigo-400 sm:h-9"
+                  >
+                    <FilePlus className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                ) : null}
 
                 <button
                   type="button"

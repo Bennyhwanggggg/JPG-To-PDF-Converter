@@ -25,9 +25,10 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
-import { AgentGuideModal } from './components/AgentGuideModal';
+import { PDFDocument } from 'pdf-lib';
 import { InstallAppModal } from './components/InstallAppModal';
 import { InspectorControls } from './components/InspectorControls';
+import { parsePageRangeExpression } from './lib/pageRanges';
 import { LightboxModal } from './components/LightboxModal';
 import { MobileBottomSheet } from './components/MobileBottomSheet';
 import { PageGrid } from './components/PageGrid';
@@ -258,7 +259,6 @@ export const App: React.FC = () => {
   const [previewPageId, setPreviewPageId] = useState<string | null>(null);
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
   const [installModalOpen, setInstallModalOpen] = useState(false);
-  const [agentGuideOpen, setAgentGuideOpen] = useState(false);
   const [agentModeView, setAgentModeView] = useState<boolean>(() =>
     typeof window !== 'undefined'
       ? parseUrlDeepLinkParams(window.location.search).agentMode
@@ -328,6 +328,7 @@ export const App: React.FC = () => {
         setMode(slugToStudioMode(nextSlug));
       }
       setExportError(null);
+      setLastExport(null);
       setMobileSheetOpen(false);
       setToolSwitcherOpen(false);
       if (typeof window !== 'undefined') {
@@ -750,6 +751,86 @@ export const App: React.FC = () => {
     },
     [pages, documents, commitWorkspaceChange],
   );
+
+  const handleInsertBlankAfter = useCallback(
+    async (afterIndex: number) => {
+      const blankDoc = await PDFDocument.create();
+      blankDoc.addPage([595.28, 841.89]);
+      const raw = await blankDoc.save();
+      const copy = new Uint8Array(raw.byteLength);
+      copy.set(raw);
+      const docId = `blank_doc_${Date.now().toString(36)}`;
+      const blankThumb =
+        'data:image/svg+xml;utf8,' +
+        encodeURIComponent(
+          '<svg xmlns="http://www.w3.org/2000/svg" width="210" height="297" viewBox="0 0 210 297"><rect width="210" height="297" fill="#ffffff" stroke="#e2e8f0" stroke-width="4"/><text x="105" y="152" text-anchor="middle" fill="#94a3b8" font-family="sans-serif" font-size="14" font-weight="700">BLANK PAGE</text></svg>',
+        );
+      const sourceDoc: SourceDocument = {
+        id: docId,
+        name: 'Blank-Page.pdf',
+        format: 'pdf',
+        sizeBytes: copy.byteLength,
+        pageCount: 1,
+        bytes: copy,
+      };
+      const blankPage: WorkspacePage = {
+        id: `blank_page_${Date.now().toString(36)}`,
+        docId,
+        sourceName: 'Blank Page (A4)',
+        sourceFormat: 'pdf',
+        sourcePageIndex: 0,
+        width: 595,
+        height: 842,
+        rotation: 0,
+        thumbnailUrl: blankThumb,
+      };
+      const insertPos = Math.min(pages.length, Math.max(0, afterIndex + 1));
+      const nextPages = [...pages.slice(0, insertPos), blankPage, ...pages.slice(insertPos)];
+      const nextDocs = [...documents, sourceDoc];
+      commitWorkspaceChange(`Inserted blank page at #${insertPos + 1}`, nextPages, nextDocs, {
+        message: `Inserted blank A4 page at #${insertPos + 1}`,
+        canUndo: true,
+      });
+    },
+    [pages, documents, commitWorkspaceChange],
+  );
+
+  const splitChunkLabels = useMemo(() => {
+    const map = new Map<number, { label: string; included: boolean; groupIndex: number }>();
+    if (mode !== 'split' || pages.length === 0) return map;
+    if (splitOptions.strategy === 'every-n') {
+      const step = Math.max(1, splitOptions.everyNPages || 1);
+      for (let i = 0; i < pages.length; i++) {
+        const g = Math.floor(i / step);
+        map.set(i, { label: `Split PDF #${g + 1}`, included: true, groupIndex: g });
+      }
+    } else if (splitOptions.strategy === 'burst') {
+      for (let i = 0; i < pages.length; i++) {
+        map.set(i, { label: `File #${i + 1}`, included: true, groupIndex: i });
+      }
+    } else if (splitOptions.strategy === 'custom-ranges') {
+      const segments = splitOptions.rangeExpression
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      segments.forEach((seg, sIdx) => {
+        const parsed = parsePageRangeExpression(seg, pages.length);
+        if (parsed.valid && parsed.parsed) {
+          for (const pIdx of parsed.parsed.indices) {
+            if (!map.has(pIdx)) {
+              map.set(pIdx, { label: `Split PDF #${sIdx + 1}`, included: true, groupIndex: sIdx });
+            }
+          }
+        }
+      });
+      for (let i = 0; i < pages.length; i++) {
+        if (!map.has(i)) {
+          map.set(i, { label: 'Excluded', included: false, groupIndex: -1 });
+        }
+      }
+    }
+    return map;
+  }, [mode, pages.length, splitOptions]);
 
   const handleDeletePage = useCallback(
     (id: string) => {
@@ -1268,15 +1349,6 @@ export const App: React.FC = () => {
                 <a href="/openapi.json" className="underline">
                   /openapi.json
                 </a>
-                <button
-                  type="button"
-                  data-testid="open-agent-guide"
-                  data-agent-action="open-agent-guide"
-                  onClick={() => setAgentGuideOpen(true)}
-                  className="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1 font-sans text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                >
-                  SDK &amp; WebMCP Guide
-                </button>
               </div>
             </div>
             <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
@@ -1582,10 +1654,12 @@ export const App: React.FC = () => {
                   <PageGrid
                     pages={pages}
                     selectedIds={selectedIds}
+                    splitChunkLabels={splitChunkLabels}
                     onToggleSelect={handleToggleSelect}
                     onReorder={handleReorder}
                     onRotatePage={handleRotatePage}
                     onDuplicatePage={handleDuplicatePage}
+                    onInsertBlankAfter={(idx) => void handleInsertBlankAfter(idx)}
                     onDeletePage={handleDeletePage}
                     onOpenPreview={setPreviewPageId}
                     onAddMoreFiles={openFilePicker}
@@ -1931,12 +2005,6 @@ export const App: React.FC = () => {
           </div>
         </div>
       )}
-
-      <AgentGuideModal
-        open={agentGuideOpen}
-        activeToolSlug={activeTool}
-        onClose={() => setAgentGuideOpen(false)}
-      />
 
       <InstallAppModal
         open={installModalOpen}

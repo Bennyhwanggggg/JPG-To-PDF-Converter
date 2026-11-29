@@ -237,6 +237,19 @@ export async function generateSampleComparePair(): Promise<{
       });
     }
 
+    const p2 = doc.addPage([595.28, 841.89]);
+    p2.drawText('SCHEDULE B — ZERO-UPLOAD SECURITY COMPLIANCE', {
+      x: 48,
+      y: 775,
+      size: 16,
+      font: bold,
+      color: rgb(0.1, 0.14, 0.24),
+    });
+    p2.drawText(
+      'Appendix Page 2: Unchanged across both Revision A and Revision B for multi-page diff verification.',
+      { x: 48, y: 742, size: 11, font: reg, color: rgb(0.22, 0.27, 0.36) }
+    );
+
     const saved = await doc.save({ useObjectStreams: true });
     const bytes = new Uint8Array(saved.byteLength);
     bytes.set(saved);
@@ -250,6 +263,231 @@ export async function generateSampleComparePair(): Promise<{
 
   const [a, b] = await Promise.all([makeVariant(false), makeVariant(true)]);
   return { fileA: a.file, fileB: b.file, bytesA: a.bytes, bytesB: b.bytes };
+}
+
+const PDF_RC4_PADDING = new Uint8Array([
+  0x28, 0xbf, 0x4e, 0x5e, 0x4e, 0x75, 0x8a, 0x41, 0x64, 0x00, 0x4e, 0x56, 0xff, 0xfa, 0x01, 0x08,
+  0x2e, 0x2e, 0x00, 0xb6, 0xd0, 0x68, 0x3e, 0x80, 0x2f, 0x0c, 0xa9, 0xfe, 0x64, 0x53, 0x69, 0x7a,
+]);
+
+function md5Bytes(input: Uint8Array): Uint8Array {
+  const s = [
+    7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9,
+    14, 20, 5, 9, 14, 20, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 6, 10, 15,
+    21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21,
+  ];
+  const K = new Uint32Array(64);
+  for (let i = 0; i < 64; i++) {
+    K[i] = Math.floor(Math.abs(Math.sin(i + 1)) * 0x100000000) >>> 0;
+  }
+
+  const bitLen = input.length * 8;
+  const padLen = (((56 - ((input.length + 1) % 64)) + 64) % 64) + 1;
+  const totalLen = input.length + padLen + 8;
+  const buf = new Uint8Array(totalLen);
+  buf.set(input, 0);
+  buf[input.length] = 0x80;
+  const view = new DataView(buf.buffer);
+  view.setUint32(totalLen - 8, bitLen >>> 0, true);
+  view.setUint32(totalLen - 4, Math.floor(bitLen / 0x100000000) >>> 0, true);
+
+  let a0 = 0x67452301;
+  let b0 = 0xefcdab89;
+  let c0 = 0x98badcfe;
+  let d0 = 0x10325476;
+
+  const M = new Uint32Array(16);
+  for (let offset = 0; offset < totalLen; offset += 64) {
+    for (let j = 0; j < 16; j++) M[j] = view.getUint32(offset + j * 4, true);
+    let A = a0;
+    let B = b0;
+    let C = c0;
+    let D = d0;
+    for (let i = 0; i < 64; i++) {
+      let F = 0;
+      let g = 0;
+      if (i < 16) {
+        F = (B & C) | (~B & D);
+        g = i;
+      } else if (i < 32) {
+        F = (D & B) | (~D & C);
+        g = (5 * i + 1) % 16;
+      } else if (i < 48) {
+        F = B ^ C ^ D;
+        g = (3 * i + 5) % 16;
+      } else {
+        F = C ^ (B | ~D);
+        g = (7 * i) % 16;
+      }
+      const temp = (A + F + K[i] + M[g]) >>> 0;
+      A = D;
+      D = C;
+      C = B;
+      B = (B + (((temp << s[i]) | (temp >>> (32 - s[i]))) >>> 0)) >>> 0;
+    }
+    a0 = (a0 + A) >>> 0;
+    b0 = (b0 + B) >>> 0;
+    c0 = (c0 + C) >>> 0;
+    d0 = (d0 + D) >>> 0;
+  }
+
+  const out = new Uint8Array(16);
+  const outView = new DataView(out.buffer);
+  outView.setUint32(0, a0, true);
+  outView.setUint32(4, b0, true);
+  outView.setUint32(8, c0, true);
+  outView.setUint32(12, d0, true);
+  return out;
+}
+
+function rc4Transform(key: Uint8Array, data: Uint8Array): Uint8Array {
+  const S = new Uint8Array(256);
+  for (let i = 0; i < 256; i++) S[i] = i;
+  let j = 0;
+  for (let i = 0; i < 256; i++) {
+    j = (j + S[i] + key[i % key.length]) & 0xff;
+    const tmp = S[i];
+    S[i] = S[j];
+    S[j] = tmp;
+  }
+  const out = new Uint8Array(data.length);
+  let x = 0;
+  let y = 0;
+  for (let k = 0; k < data.length; k++) {
+    x = (x + 1) & 0xff;
+    y = (y + S[x]) & 0xff;
+    const tmp = S[x];
+    S[x] = S[y];
+    S[y] = tmp;
+    out[k] = data[k] ^ S[(S[x] + S[y]) & 0xff];
+  }
+  return out;
+}
+
+function asciiBytes(str: string): Uint8Array {
+  const out = new Uint8Array(str.length);
+  for (let i = 0; i < str.length; i++) out[i] = str.charCodeAt(i) & 0xff;
+  return out;
+}
+
+function concatUint8(arrays: Uint8Array[]): Uint8Array {
+  const total = arrays.reduce((acc, a) => acc + a.length, 0);
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const a of arrays) {
+    out.set(a, offset);
+    offset += a.length;
+  }
+  return out;
+}
+
+function toHexString(bytes: Uint8Array): string {
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+function padStandardPdfPassword(pwd: string): Uint8Array {
+  return concatUint8([asciiBytes(pwd), PDF_RC4_PADDING]).subarray(0, 32);
+}
+
+/**
+ * Generates a real ISO 32000-1 Standard Security Handler Revision 2 (RC4-40) password-encrypted PDF
+ * 100% locally in browser memory (`password = "openpdf"`).
+ */
+export function buildSampleLockedPdfBytes(userPassword = 'openpdf'): Uint8Array {
+  const fileId = new Uint8Array(16);
+  for (let i = 0; i < 16; i++) fileId[i] = (i * 17 + 0x23) & 0xff;
+
+  const ownerKey = md5Bytes(padStandardPdfPassword(`${userPassword}-owner`)).subarray(0, 5);
+  const O = rc4Transform(ownerKey, padStandardPdfPassword(userPassword));
+  const P = -4;
+  const pLe = new Uint8Array(4);
+  new DataView(pLe.buffer).setInt32(0, P, true);
+
+  const encKey = md5Bytes(
+    concatUint8([padStandardPdfPassword(userPassword), O, pLe, fileId]),
+  ).subarray(0, 5);
+  const U = rc4Transform(encKey, PDF_RC4_PADDING);
+
+  const contentCommands = [
+    'BT',
+    '/F1 18 Tf 48 760 Td (CONFIDENTIAL BOARD PACKET - 2026) Tj',
+    '/F1 12 Tf 0 -30 Td (Decrypted 100% locally in your browser via OpenPDF Unlock PDF.) Tj',
+    '0 -22 Td (Sample Password Used: openpdf - Zero bytes ever left your device.) Tj',
+    'ET',
+  ].join('\n');
+  const plainStream = asciiBytes(contentCommands);
+  const obj4Key = md5Bytes(concatUint8([encKey, new Uint8Array([4, 0, 0, 0, 0])])).subarray(0, 10);
+  const encryptedStream = rc4Transform(obj4Key, plainStream);
+
+  const chunks: Uint8Array[] = [];
+  let offset = 0;
+  const offsets: number[] = [0];
+  const push = (b: Uint8Array) => {
+    chunks.push(b);
+    offset += b.length;
+  };
+  const addObj = (num: number, body: Uint8Array) => {
+    offsets[num] = offset;
+    push(asciiBytes(`${num} 0 obj\n`));
+    push(body);
+    push(asciiBytes('\nendobj\n'));
+  };
+
+  push(asciiBytes('%PDF-1.4\n'));
+  addObj(1, asciiBytes('<< /Type /Catalog /Pages 2 0 R >>'));
+  addObj(2, asciiBytes('<< /Type /Pages /Kids [3 0 R] /Count 1 >>'));
+  addObj(
+    3,
+    asciiBytes(
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+    ),
+  );
+  addObj(
+    4,
+    concatUint8([
+      asciiBytes(`<< /Length ${encryptedStream.length} >>\nstream\n`),
+      encryptedStream,
+      asciiBytes('\nendstream'),
+    ]),
+  );
+  addObj(5, asciiBytes('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'));
+  addObj(
+    6,
+    asciiBytes(
+      `<< /Filter /Standard /V 1 /R 2 /Length 40 /P ${P} /O <${toHexString(O)}> /U <${toHexString(U)}> >>`,
+    ),
+  );
+
+  const xrefOffset = offset;
+  const xrefLines = ['xref', '0 7', '0000000000 65535 f '];
+  for (let i = 1; i <= 6; i++) {
+    xrefLines.push(`${String(offsets[i]).padStart(10, '0')} 00000 n `);
+  }
+  const idHex = toHexString(fileId);
+  push(
+    asciiBytes(
+      [
+        ...xrefLines,
+        'trailer',
+        `<< /Size 7 /Root 1 0 R /Encrypt 6 0 R /ID [<${idHex}> <${idHex}>] >>`,
+        'startxref',
+        String(xrefOffset),
+        '%%EOF',
+        '',
+      ].join('\n'),
+    ),
+  );
+
+  return concatUint8(chunks);
+}
+
+export function createSampleLockedPdfFile(password = 'openpdf'): File {
+  const bytes = buildSampleLockedPdfBytes(password);
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  return new File([copy], '01-Locked-Board-Packet.pdf', { type: 'application/pdf' });
 }
 
 export function generateSampleScanPhoto(): {

@@ -15,10 +15,11 @@ Modern AI agents — HTTP retrieval crawlers, LLM search indexers (`OAI-SearchBo
 
 1. **Zero Friction & Zero Gatekeepers:** 100% Free Forever, Unlimited Files & Pages, No Sign-Ups, No Ads, No Watermarks Added Behind Your Back, zero CAPTCHAs, zero API keys, and **100% Client-Side In-Browser Processing (Zero Server Uploads)**.
 2. **Static-Pages `Is Agentic` Excellence (`is-agentic.com`):** Ships complete machine-readable discovery artifacts (`llms.txt`, `llms-full.txt`, `llms.md`, `agents.md`, `/index.md` + `/<tool-slug>.md` Markdown twins with YAML frontmatter, `.well-known/` ARD/AI-Catalog/Agent-Skills/A2A/API-Catalog manifests, `agent-tools.json` JSON Schema catalog, permissive AI-bot `robots.txt`, ISO-8601 `<lastmod>` `sitemap.xml`, trust-anchor pages, and rich semantic static HTML) directly from static GitHub Pages at root `/` on `https://openpdf.bennyhwang.me/`.
-3. **Four First-Class Agent Execution Interfaces:**
+3. **Four First-Class Headless Agent Execution Interfaces (Zero Human UI Clutter):**
+   - Per human-first UX design, OpenPDF renders **zero** `"Agents"`, `"Agent API"`, or `"For AI Agents"` buttons in `<header>`, `<ToolHub />`, or `<footer>` — keeping the visual interface 100% jargon-free for everyday users while exposing every machine-readable capability silently under the hood:
    - **`window.openpdf` Global JavaScript SDK:** 1-call headless in-browser execution (`run(toolSlug, input)`) returning typed `{ blob, bytes, fileName, mimeType, stats }` without fragile multi-step DOM clicking.
    - **WebMCP (`document.modelContext` & `navigator.modelContext`):** Standards-aligned in-page tool registration for native browser agents.
-   - **Deterministic `data-agent-*` DOM & URL Query Deep-Linking:** Stable selectors and query presets (`?sample=1`, `?level=extreme`, `?dpi=300`, `?mode=agent`) for UI-driven browser agents.
+   - **Deterministic `data-agent-*` DOM & URL Query Deep-Linking:** Stable selectors and query presets (`?sample=1`, `?level=extreme`, `?dpi=300`, `?q=...`) for UI-driven browser agents.
    - **Companion Python CLI (`imgpdf` / `jpg2pdf`):** Deterministic local OS execution for terminal-only coding agents without a browser runtime.
 
 ```mermaid

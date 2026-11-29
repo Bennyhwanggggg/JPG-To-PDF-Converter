@@ -261,7 +261,7 @@ export const ToolHub: React.FC<ToolHubProps> = ({
               data-testid="hub-tool-search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search 17 free tools: compress, sign, redact, scan..."
+              placeholder="Search 17 tools: compress, sign, scan..."
               aria-label="Search 17 free OpenPDF tools"
               className="min-h-[44px] w-full rounded-2xl border border-slate-200 bg-white py-2 pr-9 pl-10 text-base text-slate-900 shadow-2xs placeholder:text-slate-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 focus:outline-none lg:text-sm dark:border-slate-800 dark:bg-slate-900 dark:text-white"
             />

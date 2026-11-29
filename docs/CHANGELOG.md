@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [3.4.0] - 2026-11-29
+
+### Overview
+**Human-First Header Cleanup, Full 13-Tool Interactive Browser UX Polish & E2E Expansion** across Desktop Chromium (`1440×900`) and Mobile Safari WebKit (`390×844` & `320×568`) — removing confusing `"Agents"` / `"For AI Agents"` UI buttons from the visible interface while keeping 100% of `window.openpdf`, WebMCP, `data-agent-*` attributes, and static `Is Agentic` discovery endpoints active silently under the hood.
+
+### Changed
+- **Removed Visible Agent UI Buttons (`web/src/App.tsx`, `web/src/components/ToolHub.tsx`, `web/src/components/AgentDocsModal.tsx`):**
+  - Removed all `"Agents"` / `"Agent API"` / `"For AI Agents"` buttons from the top-right header, tool hub, and footer so everyday human users see a clean, balanced, jargon-free navigation bar across `320×568`, `390×844`, and `1440×900` viewports while preserving 100% of headless `window.openpdf`, WebMCP (`document.modelContext` & `navigator.modelContext`), URL deep-links, `/llms.txt`, `/llms-full.txt`, `/.well-known/*`, and `/openapi.json`.
+- **Real-User UX Polish Across All Non-Canvas OpenPDF Tools (`web/src/components/StandaloneToolsWorkspace.tsx`, `web/src/components/PageGrid.tsx`, `web/src/components/ToolHub.tsx`):**
+  - **Unlock PDF:** Added 1-click **Try Locked PDF** (`openpdf` encrypted sample fixture with quick-fill hint), `<form>` Enter-to-submit decryption, non-flashing local encryption inspection state, `min-w-0` zero-overflow password input on `320×568` WebKit, and clear **"This PDF is already unlocked"** status feedback when uploading an unencrypted PDF.
+  - **Compress PDF:** Added 1-click live preset size calculation & in-memory caching across **Recommended**, **Extreme**, and **Lossless** presets, and eliminated duplicate mobile bottom-dock buttons on single-card tools.
+  - **Compare PDF:** Added **Page Switcher** pills (`All Pages`, `Page 1`, `Page 2`, …) and interactive **Overlay Slider** (**Split Wipe** + **Opacity Blend**) alongside **Side-by-Side** and **Text Diff**.
+  - **Organise, Split, Rotate, Page Numbers & Watermark:** Added per-card **Insert Blank Page After** (`+`), color-coded Split range badges, `Reset (0°)` batch rotation pill, cover-page skip (`Start on Page 2`) with live `Cover — Unnumbered` preview, 1-click **Diagonal (-45°)** & **Tiled Mosaic Repeat** watermarks, and automatic `ExportReadyBanner` reset on tool switch.
+
+---
+
 ## [3.3.0] - 2026-11-29
 
 ### Overview

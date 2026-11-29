@@ -196,9 +196,23 @@ test.describe('Is Agentic Discovery, window.openpdf SDK, WebMCP & URL Deep-Links
     expect(sdkSummary.allOk).toBe(true);
   });
 
-  test('supports ?sample=1 URL deep-links on interactive VisualCanvas & Grid workspaces, [data-agent-action="export"], For Agents modal, and <=56px header at 320px', async ({
+  test('supports ?sample=1 URL deep-links on interactive VisualCanvas & Grid workspaces, [data-agent-action="export"], <=56px header at 320px, and renders zero Agent UI buttons', async ({
     page,
   }) => {
+    // 0. Verify header, hub, and footer render ZERO "Agents" / "For AI Agents" / "Agent API" buttons for humans
+    await page.goto('/');
+    await expect(
+      page.locator('header').getByRole('button', { name: /\bagents?\b|for ai agents|agent api/i }),
+    ).toHaveCount(0);
+    await expect(
+      page.locator('header').getByRole('link', { name: /\bagents?\b|for ai agents|agent api/i }),
+    ).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /for ai agents|agent api|\bagents\b/i })).toHaveCount(0);
+    await expect(page.locator('[data-agent-action="open-agent-guide"]')).toHaveCount(0);
+    await expect(page.getByTestId('agent-guide-modal')).toHaveCount(0);
+    const headerText = await page.locator('header').innerText();
+    expect(headerText).not.toMatch(/\bagents?\b/i);
+
     // 1. Deep-link into /compress-pdf/?sample=1&level=extreme and export via [data-agent-action="export"]
     await page.goto('/compress-pdf/?sample=1&level=extreme');
     await expect(page.locator('[data-agent-workspace="openpdf"]')).toHaveAttribute(
@@ -219,7 +233,7 @@ test.describe('Is Agentic Discovery, window.openpdf SDK, WebMCP & URL Deep-Links
     await page.goto('/sign-pdf/?sample=1');
     await expect(page.getByTestId('btn-replace-pdf')).toBeVisible();
 
-    // 3. Check ?mode=agent view + 320x568 ultra-narrow header height (single-line <=56px) + For Agents modal
+    // 3. Check ?mode=agent view + 320x568 ultra-narrow header height (single-line <=56px) with zero Agent UI modal
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/?mode=agent');
     await expect(page.getByTestId('agent-mode-view')).toBeVisible();
@@ -232,11 +246,7 @@ test.describe('Is Agentic Discovery, window.openpdf SDK, WebMCP & URL Deep-Links
       () => document.documentElement.scrollWidth - window.innerWidth,
     );
     expect(overflow320).toBeLessThanOrEqual(0);
-
-    await page.locator('[data-agent-action="open-agent-guide"]').click();
-    await expect(page.getByTestId('agent-guide-modal')).toBeVisible();
-    await expect(page.getByTestId('agent-guide-modal')).toContainText('window.openpdf');
-    await page.getByTestId('agent-guide-close').click();
-    await expect(page.getByTestId('agent-guide-modal')).toBeHidden();
+    await expect(page.locator('[data-agent-action="open-agent-guide"]')).toHaveCount(0);
+    await expect(page.getByTestId('agent-guide-modal')).toHaveCount(0);
   });
 });
