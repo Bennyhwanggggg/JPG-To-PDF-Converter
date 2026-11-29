@@ -4,8 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-export const DEFAULT_SITE_ORIGIN = 'https://bennyhwanggggg.github.io';
-export const DEFAULT_BASE_PATH = '/JPG-To-PDF-Converter/';
+export const DEFAULT_SITE_ORIGIN = 'https://openpdf.bennyhwang.me';
+export const DEFAULT_BASE_PATH = '/';
 
 export const HOME_PAGE_SEO = {
   title: 'OpenPDF — Free Online PDF Tools • No Limits, No Sign-Up, 100% Private',

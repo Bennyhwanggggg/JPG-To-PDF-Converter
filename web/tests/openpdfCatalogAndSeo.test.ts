@@ -89,8 +89,11 @@ describe('openpdfCatalog — 17-tool canonical metadata, URL routing & WinAnsi s
   });
 
   it('builds and resolves static SEO routes and ?tool= query params accurately', () => {
-    expect(buildToolPath('merge-pdf')).toBe('/JPG-To-PDF-Converter/merge-pdf/');
-    expect(buildToolPath(null)).toBe('/JPG-To-PDF-Converter/');
+    expect(buildToolPath('merge-pdf')).toBe('/merge-pdf/');
+    expect(buildToolPath(null)).toBe('/');
+    expect(buildToolPath('merge-pdf', '/JPG-To-PDF-Converter/')).toBe(
+      '/JPG-To-PDF-Converter/merge-pdf/',
+    );
     expect(buildToolPath('redact-pdf', '/')).toBe('/redact-pdf/');
 
     expect(
@@ -121,7 +124,7 @@ describe('openpdfCatalog — 17-tool canonical metadata, URL routing & WinAnsi s
       OPENPDF_DEFAULT_BASE_PATH,
     );
     expect(appJsonLd['@type']).toBe('WebApplication');
-    expect(appJsonLd.url).toBe('https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/merge-pdf/');
+    expect(appJsonLd.url).toBe('https://openpdf.bennyhwang.me/merge-pdf/');
     expect((appJsonLd.offers as { price: string }).price).toBe('0');
 
     const faqJsonLd = buildFaqJsonLd(mergeTool.faqs);
@@ -188,8 +191,8 @@ describe('openpdfCatalog — 17-tool canonical metadata, URL routing & WinAnsi s
 
     const summary = generateSeoPages(
       tmpDist,
-      'https://bennyhwanggggg.github.io',
-      '/JPG-To-PDF-Converter/',
+      'https://openpdf.bennyhwang.me',
+      '/',
     );
     expect(summary.toolCount).toBe(17);
 
@@ -207,7 +210,7 @@ describe('openpdfCatalog — 17-tool canonical metadata, URL routing & WinAnsi s
     );
     expect(rootHtml).toContain('viewport-fit=cover');
     expect(rootHtml).toContain(
-      '<link rel="canonical" href="https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/" />',
+      '<link rel="canonical" href="https://openpdf.bennyhwang.me/" />',
     );
 
     // Root JSON-LD must parse cleanly and include WebApplication (price "0") + FAQPage
@@ -225,7 +228,7 @@ describe('openpdfCatalog — 17-tool canonical metadata, URL routing & WinAnsi s
 
     // Root <noscript> must include crawlable <a href> links to all 17 tools
     for (const slug of OPENPDF_TOOL_SLUGS) {
-      expect(rootHtml).toContain(`href="/JPG-To-PDF-Converter/${slug}/"`);
+      expect(rootHtml).toContain(`href="/${slug}/"`);
     }
 
     // Verify all 17 <slug>/index.html pages
@@ -235,7 +238,7 @@ describe('openpdfCatalog — 17-tool canonical metadata, URL routing & WinAnsi s
       const html = fs.readFileSync(pagePath, 'utf8');
       expect(html).toContain('src="../assets/index-abc123.js"');
       expect(html).toContain(
-        `<link rel="canonical" href="https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/${slug}/" />`,
+        `<link rel="canonical" href="https://openpdf.bennyhwang.me/${slug}/" />`,
       );
       expect(html).toContain(`window.__OPENPDF_INITIAL_TOOL__ = "${slug}";`);
       const ldMatch = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
@@ -247,10 +250,10 @@ describe('openpdfCatalog — 17-tool canonical metadata, URL routing & WinAnsi s
 
     // Verify sitemap.xml & robots.txt
     const sitemap = fs.readFileSync(path.join(tmpDist, 'sitemap.xml'), 'utf8');
-    expect(sitemap).toContain('<loc>https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/</loc>');
+    expect(sitemap).toContain('<loc>https://openpdf.bennyhwang.me/</loc>');
     for (const slug of OPENPDF_TOOL_SLUGS) {
       expect(sitemap).toContain(
-        `<loc>https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/${slug}/</loc>`,
+        `<loc>https://openpdf.bennyhwang.me/${slug}/</loc>`,
       );
     }
     const urlCount = (sitemap.match(/<url>/g) ?? []).length;
@@ -259,7 +262,7 @@ describe('openpdfCatalog — 17-tool canonical metadata, URL routing & WinAnsi s
     const robots = fs.readFileSync(path.join(tmpDist, 'robots.txt'), 'utf8');
     expect(robots).toContain('Allow: /');
     expect(robots).toContain(
-      'Sitemap: https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/sitemap.xml',
+      'Sitemap: https://openpdf.bennyhwang.me/sitemap.xml',
     );
 
     // Also test CLI execution of scripts/generate-seo-pages.mjs directly
@@ -273,8 +276,8 @@ describe('openpdfCatalog — 17-tool canonical metadata, URL routing & WinAnsi s
     execFileSync(process.execPath, [
       scriptPath,
       cliDist,
-      'https://bennyhwanggggg.github.io',
-      '/JPG-To-PDF-Converter/',
+      'https://openpdf.bennyhwang.me',
+      '/',
     ]);
     expect(fs.existsSync(path.join(cliDist, 'merge-pdf', 'index.html'))).toBe(true);
     expect(fs.existsSync(path.join(cliDist, 'sitemap.xml'))).toBe(true);

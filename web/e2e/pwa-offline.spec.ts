@@ -84,20 +84,17 @@ test.describe('OpenPDF 100% Offline PWA Engine, Install UX & File Handlers E2E',
       expect(mergeBytes.subarray(0, 5).toString('ascii')).toBe('%PDF-');
       expect(mergeBytes.byteLength).toBeGreaterThan(1000);
 
-      // 5. Navigate directly to `/edit-pdf/` while STILL completely OFFLINE, load sample PDF, edit/rotate & annotate, and export valid %PDF-
+      // 5. Navigate directly to `/edit-pdf/` while STILL completely OFFLINE, load sample PDF, inline-edit existing text, and export valid %PDF-
       await page.goto('./edit-pdf/', { waitUntil: 'domcontentloaded' });
       await expect(page.getByTestId('hero-tool-heading')).toHaveText('Edit PDF');
       await expect(page.getByTestId('offline-mode-pill')).toBeVisible();
 
       await page.getByRole('button', { name: /Load Sample PDF/i }).click();
-      await expect(page.getByTestId('workspace-page-count')).toContainText('4 Pages');
-
-      await page.getByTestId('page-rotate-0').click();
-      await expect(page.getByTestId('page-rotation-badge-0')).toHaveText('90°');
-      await page.getByTestId('desktop-watermark-input').fill('OFFLINE EDITED');
+      await expect(page.getByTestId('edit-pdf-page-stage')).toBeVisible();
+      await expect(page.getByTestId('existing-pdf-text').first()).toBeVisible();
 
       const editDlPromise = page.waitForEvent('download');
-      await page.getByTestId('desktop-export-button').click();
+      await page.getByTestId('btn-export-edit-pdf').click();
       const editDl = await editDlPromise;
       expect(editDl.suggestedFilename()).toMatch(/\.pdf$/);
       const editBytes = await fs.readFile((await editDl.path())!);

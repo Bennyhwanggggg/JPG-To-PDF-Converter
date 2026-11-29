@@ -30,6 +30,13 @@ import { MobileBottomSheet } from './components/MobileBottomSheet';
 import { PageGrid } from './components/PageGrid';
 import { ToolHub } from './components/ToolHub';
 import {
+  VisualCanvasWorkspace,
+  type CompletedExportFile,
+  type SharedPdfHandoff,
+  type VisualToolSlug,
+} from './components/VisualCanvasWorkspace';
+import {
+  buildToolPath,
   getToolMeta,
   resolveToolSlugFromUrl,
   type OpenPdfToolSlug,
@@ -189,6 +196,12 @@ export const App: React.FC = () => {
     [activeToolSlug],
   );
 
+  const isVisualCanvasTool =
+    activeToolSlug === 'sign-pdf' ||
+    activeToolSlug === 'edit-pdf' ||
+    activeToolSlug === 'crop-pdf' ||
+    activeToolSlug === 'redact-pdf';
+
   const [pdfOptions, setPdfOptions] = useState<PdfExportOptions>(DEFAULT_PDF_OPTIONS);
   const [imageOptions, setImageOptions] = useState<ImageExportOptions>(DEFAULT_IMAGE_OPTIONS);
   const [splitOptions, setSplitOptions] = useState<SplitExportOptions>(DEFAULT_SPLIT_OPTIONS);
@@ -215,6 +228,39 @@ export const App: React.FC = () => {
   const previewPage = useMemo(
     () => (previewPageId ? pages.find((p) => p.id === previewPageId) ?? null : null),
     [pages, previewPageId]
+  );
+
+  const sharedFirstPdf = useMemo<SharedPdfHandoff | null>(() => {
+    const found = documents.find((d) => d.format === 'pdf');
+    return found ? { id: found.id, name: found.name, bytes: found.bytes } : null;
+  }, [documents]);
+
+  const handleSelectVisualTool = useCallback((slug: VisualToolSlug) => {
+    setActiveToolSlug(slug);
+    setExportError(null);
+    if (typeof window !== 'undefined') {
+      const nextUrl = buildToolPath(slug, import.meta.env.BASE_URL || '/');
+      window.history.pushState({}, '', nextUrl);
+    }
+  }, []);
+
+  const handleVisualExportComplete = useCallback(
+    (completed: CompletedExportFile) => {
+      const copy = new Uint8Array(completed.bytes.byteLength);
+      copy.set(completed.bytes);
+      const blob = new Blob([copy], { type: completed.mimeType });
+      triggerBrowserDownload(blob, completed.filename);
+      setLastExport({
+        blob,
+        filename: completed.filename,
+        mimeType: completed.mimeType,
+        sizeBytes: completed.bytes.byteLength,
+        itemCount: 1,
+        createdAtMs: Date.now(),
+        summary: completed.detail || 'Processed locally',
+      });
+    },
+    []
   );
 
   // Sync `.dark` class and Mobile Safari `<meta name="theme-color">`
@@ -922,14 +968,14 @@ export const App: React.FC = () => {
 
       {/* All-4-Modes-Visible Responsive Tab Bar (`grid-cols-4` — zero horizontal tab overflow even at 320px!) */}
       <div className="safe-main-x app-chrome-noselect border-b border-slate-200/80 bg-white/85 py-1.5 backdrop-blur-xs dark:border-slate-800/80 dark:bg-slate-900/85">
-        <div className="studio-header-modes mx-auto max-w-7xl">
+        <div className="studio-header-modes mx-auto max-w-7xl space-y-1.5">
           <nav
             aria-label="Conversion workflow mode"
             data-testid="mode-switcher"
             className="grid grid-cols-4 gap-1 rounded-2xl bg-slate-100/95 p-1 dark:bg-slate-800/90"
           >
             {MODE_TABS.map((tab) => {
-              const active = mode === tab.mode;
+              const active = !isVisualCanvasTool && mode === tab.mode;
               return (
                 <button
                   key={tab.mode}
@@ -937,8 +983,16 @@ export const App: React.FC = () => {
                   data-testid={`mode-tab-${tab.mode}`}
                   aria-pressed={active}
                   onClick={() => {
+                    setActiveToolSlug(null);
                     setMode(tab.mode);
                     setExportError(null);
+                    if (typeof window !== 'undefined' && isVisualCanvasTool) {
+                      window.history.pushState(
+                        {},
+                        '',
+                        buildToolPath(null, import.meta.env.BASE_URL || '/')
+                      );
+                    }
                   }}
                   className={`studio-mode-tab flex min-h-[38px] min-w-0 items-center justify-center rounded-xl px-1 py-1.5 text-center text-[11px] font-semibold whitespace-nowrap transition sm:min-h-[40px] sm:px-3 sm:text-xs ${
                     active
@@ -948,6 +1002,41 @@ export const App: React.FC = () => {
                 >
                   <span className="truncate sm:hidden">{tab.shortLabel}</span>
                   <span className="hidden truncate sm:inline">{tab.fullLabel}</span>
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Direct Canvas Studios Row: Edit PDF · Sign PDF · Crop PDF · Redact PDF */}
+          <nav
+            aria-label="Interactive PDF canvas tools"
+            data-testid="canvas-tool-switcher"
+            className="grid grid-cols-4 gap-1 rounded-2xl bg-slate-100/80 p-1 dark:bg-slate-800/75"
+          >
+            {(
+              [
+                { slug: 'edit-pdf', short: 'Edit PDF', full: 'Edit PDF' },
+                { slug: 'sign-pdf', short: 'Sign PDF', full: 'Sign PDF' },
+                { slug: 'crop-pdf', short: 'Crop PDF', full: 'Crop PDF' },
+                { slug: 'redact-pdf', short: 'Redact', full: 'Redact PDF' },
+              ] as const
+            ).map((item) => {
+              const active = activeToolSlug === item.slug;
+              return (
+                <button
+                  key={item.slug}
+                  type="button"
+                  data-testid={`switcher-tool-${item.slug}`}
+                  aria-pressed={active}
+                  onClick={() => handleSelectVisualTool(item.slug)}
+                  className={`studio-mode-tab flex min-h-[36px] min-w-0 items-center justify-center rounded-xl px-1 py-1 text-center text-[11px] font-semibold whitespace-nowrap transition sm:min-h-[38px] sm:px-3 sm:text-xs ${
+                    active
+                      ? 'bg-indigo-600 text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                  }`}
+                >
+                  <span className="truncate sm:hidden">{item.short}</span>
+                  <span className="hidden truncate sm:inline">{item.full}</span>
                 </button>
               );
             })}
@@ -1107,8 +1196,24 @@ export const App: React.FC = () => {
           </div>
         )}
 
-        {/* Empty Workspace -> Smallpdf-Style Tool Hub | Loaded Workspace -> Grid + Desktop Inspector */}
-        {pages.length === 0 ? (
+        {/* Empty Workspace -> Smallpdf-Style Tool Hub | Visual Canvas Studio | Loaded Workspace -> Grid + Desktop Inspector */}
+        {isVisualCanvasTool && activeToolSlug ? (
+          <VisualCanvasWorkspace
+            toolSlug={activeToolSlug as VisualToolSlug}
+            initialPdf={sharedFirstPdf}
+            onSyncSharedPdf={async (file) => {
+              if (!documents.some((d) => d.format === 'pdf' && d.name === file.name)) {
+                await handleFilesSelected([file]);
+              }
+            }}
+            onExportComplete={handleVisualExportComplete}
+            onToast={(type, title) => {
+              if (type === 'error') {
+                setExportError(title);
+              }
+            }}
+          />
+        ) : pages.length === 0 ? (
           <ToolHub
             activeMode={mode}
             activeToolMeta={activeToolMeta}
@@ -1338,8 +1443,8 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {/* Mobile Sticky Bottom Action Dock (`< lg` when pages are present) */}
-      {pages.length > 0 && (
+      {/* Mobile Sticky Bottom Action Dock (`< lg` when pages are present in grid mode) */}
+      {pages.length > 0 && !isVisualCanvasTool && (
         <div
           data-testid="mobile-action-dock"
           className="safe-dock fixed right-0 bottom-0 left-0 z-30 border-t border-slate-200/90 bg-white/95 shadow-[0_-8px_24px_rgba(15,23,42,0.08)] backdrop-blur-md lg:hidden dark:border-slate-800 dark:bg-slate-900/95"

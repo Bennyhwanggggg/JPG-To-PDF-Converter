@@ -43,8 +43,8 @@ export interface OpenPdfToolMeta {
   faqs: OpenPdfFaqItem[];
 }
 
-export const OPENPDF_SITE_ORIGIN = 'https://bennyhwanggggg.github.io';
-export const OPENPDF_DEFAULT_BASE_PATH = '/JPG-To-PDF-Converter/';
+export const OPENPDF_SITE_ORIGIN = 'https://openpdf.bennyhwang.me';
+export const OPENPDF_DEFAULT_BASE_PATH = '/';
 
 export const OPENPDF_HOME_SEO = {
   title: 'OpenPDF — Free Online PDF Tools • No Limits, No Sign-Up, 100% Private',
