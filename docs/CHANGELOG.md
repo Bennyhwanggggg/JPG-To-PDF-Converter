@@ -1,8 +1,44 @@
 # Changelog
 
-All notable changes to `JPG-To-PDF-Converter` are documented in this file.
+All notable changes to **OpenPDF** (`JPG-To-PDF-Converter`) are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+---
+
+## [3.0.0] - 2026-11-29
+
+### Overview
+Major expansion and rebrand of the client-side web application to **OpenPDF** (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/`) — delivering **all 17 essential PDF tools 100% free, unlimited, ad-free, sign-up-free, watermark-free, and 100% client-side in browser memory (zero server uploads)**, paired with build-time **static route pre-rendering (`dist/<tool-slug>/index.html`)** and structured-data SEO for GitHub Pages.
+
+### Added
+- **OpenPDF 17-Tool Client-Side Suite Specification (`docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/COMPETITIVE_RESEARCH.md`, `README.md`):**
+  - Rebranded the web suite to **OpenPDF** with six explicit guarantees across all surfaces: **100% Free Forever, Unlimited Files & Pages, No Sign-Ups, No Ads, No Watermarks Added Behind Your Back, and 100% Client-Side In-Browser Processing (Zero Server Uploads)**.
+  - Specified product requirements, competitive paywall parity (vs. Smallpdf, iLovePDF, PDF24 Tools, Adobe Acrobat Online, and Sejda), and browser execution architecture for all **17 client-side PDF tools**:
+    1. `merge-pdf` (**Merge PDF**)
+    2. `split-pdf` (**Split PDF**)
+    3. `organise-pdf` (**Organise PDF**)
+    4. `jpg-to-pdf` (**JPG to PDF** — JPG + all core image formats)
+    5. `pdf-to-jpg` (**PDF to JPG** — JPG default + PNG, WebP, BMP + ZIP)
+    6. `compress-pdf` (**Compress PDF** — Extreme, Recommended & Lossless `pdf-lib` object-stream presets with before/after bytes & `%` saved)
+    7. `unlock-pdf` (**Unlock PDF** — 100% client-side owner-lock removal & local password decryption via `pdfjs-dist` + `pdf-lib`)
+    8. `pdf-scanner` (**PDF Scanner from Camera** — live `getUserMedia` + mobile `<input capture="environment">` + Magic Color, Grayscale & B&W Document threshold filters)
+    9. `edit-pdf` (**Edit PDF** — text boxes, freehand pen, highlighter, rectangles, ellipses, lines & image stamps)
+    10. `sign-pdf` (**Sign PDF** — touch/pen signature pad, typed cursive/serif signature, or uploaded stamp + initials & date stamp on any page)
+    11. `page-numbers` (**Add Page Numbers** — 6 anchor positions, Arabic/Roman/`Page X of N`, skip cover page, custom start number, font size & color)
+    12. `watermark-pdf` (**Add Watermark** — text or logo image watermark, opacity, angle, 9-grid or tiled mosaic repeat)
+    13. `crop-pdf` (**Crop PDF** — interactive crop box overlay + numeric margin trim across all/even/odd/selected pages via `CropBox`/`MediaBox`)
+    14. `rotate-pdf` (**Rotate PDF** — lossless per-page or batch all/portrait/landscape/even/odd rotation)
+    15. `html-to-pdf` (**HTML to PDF** — paste/upload HTML with live sandboxed preview & multi-page client-side PDF export)
+    16. `redact-pdf` (**Redact PDF** — visual redaction boxes + regex Search-and-Redact via `getTextContent()`, permanently flattening redacted pages onto fresh bitmaps with scrubbed metadata)
+    17. `compare-pdf` (**Compare PDF** — side-by-side & pixel-diff overlay + per-page text diff + downloadable Comparison Report PDF)
+- **SEO & Static Route Pre-Rendering Architecture (`docs/SEO_STRATEGY.md`):**
+  - Specified build-time generation of `dist/index.html` + 17 `dist/<tool-slug>/index.html` entrypoints so Googlebot/Bingbot receives **HTTP `200 OK`** (rather than GitHub Pages' un-indexable `404.html` SPA fallback) with unique `<title>`, `<meta name="description">`, `<link rel="canonical">`, Open Graph (`og:*`), Twitter Cards (`twitter:*`), and JSON-LD (`WebApplication` `price: "0"` + `FAQPage` + `BreadcrumbList`), plus semantic HTML5 landmarks (`<header>`, `<nav>`, `<main>`, `<h1>`, `<section>`, crawlable `<a href>` All-Tools Hub & `<details>` FAQs), `sitemap.xml`, `robots.txt`, `manifest.webmanifest`, SVG favicon, social card, and Core Web Vitals / Mobile-First Indexing safeguards.
+- **Automated Documentation & SEO Validation (`scripts/validate_ci_and_docs.py` & `docs/TESTING.md`):**
+  - Expanded `scripts/validate_ci_and_docs.py` to verify `docs/SEO_STRATEGY.md` sections, metadata/JSON-LD contracts, relative link integrity, OpenPDF brand guarantees, and the presence of all 17 canonical tool slugs across `README.md`, `docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/COMPETITIVE_RESEARCH.md`, and `docs/SEO_STRATEGY.md`.
+
+### Changed
+- Updated [Mobile Safari & Responsive UX (`docs/MOBILE_UX.md`)](./MOBILE_UX.md) and [Testing Strategy (`docs/TESTING.md`)](./TESTING.md) to cover touch signature pads, camera scanner stream cleanup, crop/redact canvas touch scoping, permanent redaction verification, and static 18-route SEO verification.
 
 ---
 
@@ -47,7 +83,7 @@ Major architectural evolution transforming the repository from a hardcoded singl
   - Unified mixed-media page grid supporting drag-and-drop reordering, keyboard navigation, per-page `90°` rotation, deletion, page-range splitting/extraction, watermarks, page numbering, high-DPI `PDF -> Image` ZIP export, and clear user-facing error banners (including browser-dependent `HEIC`/`HEIF` fallback guidance).
 
 ### Fixed
-- **Eliminated Destructive Input Mutation:** Legacy v1.0 behavior deleted and overwrote original landscape `.jpg` files on disk (`os.remove` + `ROTATE_270`). All v2.0 operations are strictly read-only on input files.
+- **Eliminated Destructive Input Mutation:** Legacy v1.0 behavior deleted and overwrote original landscape `.jpg` files on disk (`os.remove` + `ROTATE_270`). All v2.0+ operations are strictly read-only on input files.
 - **Fixed Aspect-Ratio Distortion:** Images are scaled proportionally within page margins (`contain`) or sized to exact image dimensions (`fit`) instead of stretching every image to `210 × 297 mm`.
 - **Repository Hygiene (`.gitignore`):** Added comprehensive Python, Node/Vite, Playwright, coverage, and OS ignore patterns while removing the overly broad `**.pdf` wildcard rule.
 
