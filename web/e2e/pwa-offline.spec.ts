@@ -103,7 +103,9 @@ test.describe('OpenPDF 100% Offline PWA Engine, Install UX & File Handlers E2E',
 
       // 6. Deep link with query string (`./compress-pdf/?sample=1`) ALSO loads & auto-imports sample PDF 100% offline!
       await page.goto('./compress-pdf/?sample=1', { waitUntil: 'domcontentloaded' });
-      await expect(page.getByTestId('workspace-page-count')).toContainText('4 Pages');
+      await expect(page.getByTestId('compress-loaded-filename')).toContainText(
+        '01-verification-packet.pdf',
+      );
 
       expect(uncaughtErrors).toEqual([]);
     } finally {

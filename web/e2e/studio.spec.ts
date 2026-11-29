@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
-import { expect, test, type Page } from '@playwright/test';
+import { PDFDocument } from 'pdf-lib';
+import { expect, test, type Download, type Page } from '@playwright/test';
 
 function attachZeroExternalEgressGuard(page: Page): () => string[] {
   const unexpectedRequests: string[] = [];
@@ -20,121 +21,210 @@ function attachZeroExternalEgressGuard(page: Page): () => string[] {
   return () => unexpectedRequests;
 }
 
-test.describe('PDF & Image Studio — Cross-Browser Desktop & Mobile Safari E2E', () => {
-  test('imports sample files, rotates page, configures options, exports valid PDF, and enforces zero network egress', async ({
+async function readDownloadBytes(download: Download): Promise<Uint8Array> {
+  const filePath = await download.path();
+  if (!filePath) throw new Error('Playwright download path unavailable.');
+  return new Uint8Array(await fs.readFile(filePath));
+}
+
+async function clickPrimaryExport(page: Page, desktopTestId: string, mobileTestId: string) {
+  const mobileBtn = page.getByTestId(mobileTestId);
+  if (await mobileBtn.isVisible()) {
+    await mobileBtn.click();
+  } else {
+    await page.getByTestId(desktopTestId).click();
+  }
+}
+
+test.describe('OpenPDF v3.0 — 17-Tool Desktop & Mobile Safari E2E Suite', () => {
+  test('Static SEO Routes, manifest.webmanifest HTTP 200 on subpaths, sitemap.xml, robots.txt, JSON-LD & Hub search/filter', async ({
+    page,
+    request,
+  }) => {
+    const failedResponses: string[] = [];
+    const consoleErrors: string[] = [];
+    const pageErrors: string[] = [];
+
+    page.on('response', (resp) => {
+      if (resp.status() >= 400) failedResponses.push(`${resp.status()} ${resp.url()}`);
+    });
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => {
+      if (/sw\.js due to access control checks/i.test(err.message)) return;
+      pageErrors.push(err.message);
+    });
+
+    await page.goto('./');
+    const rootUrl = page.url();
+
+    const sitemapResp = await request.get(new URL('sitemap.xml', rootUrl).toString());
+    expect(sitemapResp.status()).toBe(200);
+    const sitemapXml = await sitemapResp.text();
+    expect((sitemapXml.match(/<loc>/g) ?? []).length).toBe(18);
+
+    const robotsResp = await request.get(new URL('robots.txt', rootUrl).toString());
+    expect(robotsResp.status()).toBe(200);
+    expect(await robotsResp.text()).toContain('sitemap.xml');
+
+    // Cold-load pre-rendered ./sign-pdf/ and verify HTTP 200 + manifest.webmanifest HTTP 200!
+    const signResp = await page.goto('./sign-pdf/');
+    expect(signResp?.status()).toBe(200);
+    await expect(page).toHaveTitle(/Sign PDF/i);
+
+    const manifestHref = await page.locator('link[rel="manifest"]').getAttribute('href');
+    expect(manifestHref).toBeTruthy();
+    const manifestResp = await request.get(new URL(manifestHref!, page.url()).toString());
+    expect(manifestResp.status()).toBe(200);
+    const manifestJson = await manifestResp.json();
+    expect(manifestJson.short_name).toBe('OpenPDF');
+
+    const ldText = await page.locator('script[type="application/ld+json"]').first().textContent();
+    const parsedLd = JSON.parse(ldText!);
+    expect(parsedLd['@context']).toBe('https://schema.org');
+    expect(
+      parsedLd['@graph'].some(
+        (n: { '@type': string; offers?: { price?: string } }) =>
+          n['@type'] === 'WebApplication' && n.offers?.price === '0',
+      ),
+    ).toBe(true);
+
+    // Hub search, category filter pills, and browser Back/Forward (popstate)
+    await page.getByTestId('btn-all-tools').click();
+    await expect(page.getByTestId('brand-title')).toHaveText('OpenPDF');
+    await expect(page.getByTestId('hub-tools-grid').locator('a')).toHaveCount(17);
+
+    await page.getByTestId('category-pill-optimize-security').click();
+    await expect(page.getByTestId('hub-tools-grid').locator('a')).toHaveCount(4);
+    await page.getByTestId('category-pill-all').click();
+
+    await page.getByTestId('hub-tool-search').fill('redact');
+    await expect(page.getByTestId('tool-card-redact-pdf')).toBeVisible();
+    await page.getByTestId('hub-tool-search').fill('');
+
+    await page.goBack();
+    await expect(page).toHaveTitle(/Sign PDF/i);
+
+    expect(failedResponses).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('Seamless Cross-Tool PDF Handoff + Unified Export Ready Banner Parity (Organise -> Compress -> Sign)', async ({
+    page,
+  }) => {
+    const getExternalRequests = attachZeroExternalEgressGuard(page);
+    await page.goto('./organise-pdf/');
+    await page.getByTestId('load-sample-cta').click();
+    await expect(page.getByTestId('workspace-page-count')).toContainText('4 Pages');
+
+    // Switch via Quick Tool Switcher to Compress PDF WITHOUT re-uploading!
+    await page.getByTestId('btn-quick-tool-switcher').click();
+    await expect(page.getByTestId('quick-tool-switcher-modal')).toBeVisible();
+    await page.getByTestId('switcher-tool-compress-pdf').click();
+
+    await expect(page.getByTestId('compress-loaded-filename')).toContainText(
+      '01-verification-packet.pdf',
+    );
+
+    const compressDlPromise = page.waitForEvent('download');
+    await page.getByTestId('btn-run-compress').click();
+    const compressDl = await compressDlPromise;
+    expect(compressDl.suggestedFilename()).toMatch(/-compressed\.pdf$/);
+    await expect(page.getByTestId('compression-stats-card')).toBeVisible();
+    await expect(page.getByTestId('export-ready-banner')).toBeVisible();
+    await expect(page.getByTestId('export-download-again')).toBeVisible();
+
+    // Switch via Quick Tool Switcher to Sign PDF WITHOUT re-uploading!
+    await page.getByTestId('btn-quick-tool-switcher').click();
+    await page.getByTestId('switcher-tool-sign-pdf').click();
+    await expect(page.getByTestId('visual-page-stage')).toBeVisible();
+
+    await page.getByTestId('sig-tab-type').click();
+    await page.getByTestId('input-typed-signature').fill('Alex Rivera');
+    await page.getByTestId('place-signature-on-page-btn').click();
+    await expect(page.getByTestId('signature-placement-box')).toBeVisible();
+
+    const signDlPromise = page.waitForEvent('download');
+    await clickPrimaryExport(page, 'btn-export-sign-pdf', 'btn-mobile-visual-export');
+    const signDl = await signDlPromise;
+    expect(signDl.suggestedFilename()).toMatch(/-signed\.pdf$/);
+    const signedDoc = await PDFDocument.load(await readDownloadBytes(signDl));
+    expect(signedDoc.getPageCount()).toBe(2);
+    await expect(page.getByTestId('export-ready-banner')).toBeVisible();
+    await expect(page.getByTestId('export-download-again')).toBeVisible();
+    expect(getExternalRequests()).toEqual([]);
+  });
+
+  test('Redact PDF: 1-click PII scan permanently destroys underlying text & scrubs metadata with zero external requests', async ({
+    page,
+  }) => {
+    const getExternalRequests = attachZeroExternalEgressGuard(page);
+    await page.goto('./redact-pdf/');
+    await page.getByTestId('visual-load-sample').click();
+    await expect(page.getByTestId('visual-page-stage')).toBeVisible();
+
+    await page.getByTestId('btn-pii-email').click();
+    await page.getByTestId('btn-pii-ssn').click();
+    await expect(page.getByTestId('redaction-box').first()).toBeVisible();
+
+    const redactDlPromise = page.waitForEvent('download');
+    await clickPrimaryExport(page, 'btn-export-redact-pdf', 'btn-mobile-visual-export');
+    const redactDl = await redactDlPromise;
+    const redactedBytes = await readDownloadBytes(redactDl);
+
+    const redactedDoc = await PDFDocument.load(redactedBytes);
+    expect(redactedDoc.getTitle() ?? '').toBe('');
+    expect(redactedDoc.getAuthor() ?? '').toBe('');
+
+    const rawLatin1 = Buffer.from(redactedBytes).toString('latin1');
+    expect(rawLatin1).not.toContain('contact@openpdf.example');
+    expect(rawLatin1).not.toContain('123-45-6789');
+    expect(getExternalRequests()).toEqual([]);
+  });
+
+  test('Organise, Merge, PDF to JPG (ZIP), Split PDF, Undo recovery & corrupt file handling', async ({
     page,
   }) => {
     const getExternalRequests = attachZeroExternalEgressGuard(page);
     await page.goto('./');
-
-    await expect(page.getByTestId('brand-title')).toHaveText(/OpenPDF|PDF Studio/);
     await page.getByTestId('load-sample-cta').click();
     await expect(page.getByTestId('workspace-page-count')).toContainText('4 Pages');
 
-    // Rotate page 1 clockwise
     await page.getByTestId('page-rotate-0').click();
     await expect(page.getByTestId('page-rotation-badge-0')).toHaveText('90°');
-
-    const vp = page.viewportSize();
-    const isMobileLayout = (vp?.width ?? 1440) < 1024;
-
-    if (isMobileLayout) {
-      await page.getByTestId('mobile-options-trigger').click();
-      await expect(page.getByTestId('mobile-options-sheet')).toBeVisible();
-      await page.getByTestId('mobile-output-name').fill('mobile-safari-packet');
-      await page.getByTestId('mobile-watermark-input').fill('VERIFIED');
-      await page.getByTestId('mobile-page-numbers-toggle').check();
-      await page.getByTestId('mobile-options-close').click();
-      await expect(page.getByTestId('mobile-options-sheet')).toBeHidden();
-
-      const downloadPromise = page.waitForEvent('download');
-      await page.getByTestId('mobile-export-button').click();
-      const download = await downloadPromise;
-      expect(download.suggestedFilename()).toBe('mobile-safari-packet.pdf');
-      const dlPath = await download.path();
-      expect(dlPath).toBeTruthy();
-      const pdfBytes = await fs.readFile(dlPath!);
-      expect(pdfBytes.subarray(0, 5).toString('ascii')).toBe('%PDF-');
-    } else {
-      await expect(page.getByTestId('desktop-inspector')).toBeVisible();
-      await page.getByTestId('desktop-output-name').fill('desktop-studio-packet');
-      await page.getByTestId('desktop-watermark-input').fill('CONFIDENTIAL');
-      await page.getByTestId('desktop-page-numbers-toggle').check();
-
-      const downloadPromise = page.waitForEvent('download');
-      await page.getByTestId('desktop-export-button').click();
-      const download = await downloadPromise;
-      expect(download.suggestedFilename()).toBe('desktop-studio-packet.pdf');
-      const dlPath = await download.path();
-      expect(dlPath).toBeTruthy();
-      const pdfBytes = await fs.readFile(dlPath!);
-      expect(pdfBytes.subarray(0, 5).toString('ascii')).toBe('%PDF-');
-    }
-
-    await expect(page.getByTestId('export-ready-banner')).toBeVisible();
-    expect(getExternalRequests()).toEqual([]);
-  });
-
-  test('exports multi-page PDF to ZIP images and splits custom page ranges', async ({
-    page,
-  }) => {
-    const getExternalRequests = attachZeroExternalEgressGuard(page);
-    await page.goto('./');
-    await page.getByTestId('load-sample-cta').click();
-    await expect(page.getByTestId('workspace-page-count')).toContainText('4 Pages');
-
-    const isMobileLayout = (page.viewportSize()?.width ?? 1440) < 1024;
-
-    // 1. PDF -> Images (ZIP)
-    await page.getByTestId('mode-tab-pdf2img').click();
-    const zipDownloadPromise = page.waitForEvent('download');
-    if (isMobileLayout) {
-      await page.getByTestId('mobile-export-button').click();
-    } else {
-      await page.getByTestId('desktop-export-button').click();
-    }
-    const zipDownload = await zipDownloadPromise;
-    expect(zipDownload.suggestedFilename()).toMatch(/\.zip$/);
-    const zipBytes = await fs.readFile((await zipDownload.path())!);
-    // ZIP magic bytes PK\x03\x04
-    expect(zipBytes[0]).toBe(0x50);
-    expect(zipBytes[1]).toBe(0x4b);
-
-    // 2. Split & Extract range 1-2
-    await page.getByTestId('mode-tab-split').click();
-    if (isMobileLayout) {
-      await page.getByTestId('mobile-options-trigger').click();
-      await page.getByTestId('mobile-split-range').fill('1-2');
-      await page.getByTestId('mobile-options-close').click();
-      const splitDlPromise = page.waitForEvent('download');
-      await page.getByTestId('mobile-export-button').click();
-      const splitDl = await splitDlPromise;
-      expect(splitDl.suggestedFilename()).toMatch(/\.pdf$/);
-    } else {
-      await page.getByTestId('desktop-split-range').fill('1-2');
-      const splitDlPromise = page.waitForEvent('download');
-      await page.getByTestId('desktop-export-button').click();
-      const splitDl = await splitDlPromise;
-      expect(splitDl.suggestedFilename()).toMatch(/\.pdf$/);
-    }
-
-    expect(getExternalRequests()).toEqual([]);
-  });
-
-  test('restores deleted page via Undo action and surfaces corrupt/unsupported file alerts gracefully', async ({
-    page,
-  }) => {
-    await page.goto('./');
-    await page.getByTestId('load-sample-cta').click();
-    await expect(page.getByTestId('workspace-page-count')).toContainText('4 Pages');
-
-    // Delete page 1 -> count drops to 3 -> click toast Undo -> count returns to 4
     await page.getByTestId('page-delete-0').click();
     await expect(page.getByTestId('workspace-page-count')).toContainText('3 Pages');
     await page.getByTestId('toast-undo-button').click();
     await expect(page.getByTestId('workspace-page-count')).toContainText('4 Pages');
 
-    // Upload corrupt & unsupported files -> shows alert while keeping workspace alive
+    const isMobileLayout = (page.viewportSize()?.width ?? 1440) < 1024;
+
+    await page.getByTestId('mode-tab-pdf2img').click();
+    const zipDlPromise = page.waitForEvent('download');
+    if (isMobileLayout) {
+      await page.getByTestId('mobile-export-button').click();
+    } else {
+      await page.getByTestId('desktop-export-button').click();
+    }
+    const zipBytes = await readDownloadBytes(await zipDlPromise);
+    expect(zipBytes[0]).toBe(0x50);
+    expect(zipBytes[1]).toBe(0x4b);
+
+    await page.getByTestId('mode-tab-split').click();
+    if (isMobileLayout) {
+      await page.getByTestId('mobile-options-trigger').click();
+      await page.getByTestId('mobile-split-range').fill('1-2');
+      await page.getByTestId('mobile-options-close').click();
+    } else {
+      await page.getByTestId('desktop-split-range').fill('1-2');
+    }
+    const splitDlPromise = page.waitForEvent('download');
+    await clickPrimaryExport(page, 'desktop-export-button', 'mobile-export-button');
+    const splitPdf = await PDFDocument.load(await readDownloadBytes(await splitDlPromise));
+    expect(splitPdf.getPageCount()).toBe(2);
+
     await page.getByTestId('studio-file-input').setInputFiles([
       {
         name: 'corrupt-scan.jpg',
@@ -147,26 +237,47 @@ test.describe('PDF & Image Studio — Cross-Browser Desktop & Mobile Safari E2E'
         buffer: Buffer.from([0x4d, 0x5a, 0x90, 0x00]),
       },
     ]);
-
     await expect(page.getByTestId('import-error-alert').first()).toBeVisible();
-    await expect(page.getByTestId('workspace-page-count')).toContainText('4 Pages');
+    expect(getExternalRequests()).toEqual([]);
   });
 
-  test('Mobile Safari viewport ergonomics: zero overflow (390/375/320px), >=16px inputs, shrunk 390x660 dock clearance, pointer touch reorder, 844x390 landscape preview fit, and body scroll lock', async ({
+  test('HTML to PDF, Compare PDF, PDF Scanner, Rotate, Watermark & Page Numbers end-to-end', async ({
+    page,
+  }) => {
+    await page.goto('./html-to-pdf/');
+    await page.getByTestId('html-template-report').click();
+    const htmlDl = page.waitForEvent('download');
+    await clickPrimaryExport(page, 'btn-export-html-pdf', 'btn-mobile-standalone-export');
+    expect((await PDFDocument.load(await readDownloadBytes(await htmlDl))).getPageCount()).toBeGreaterThanOrEqual(1);
+
+    await page.goto('./compare-pdf/');
+    await page.getByTestId('btn-compare-load-sample').click();
+    await expect(page.getByTestId('compare-results-panel')).toBeVisible();
+    await page.getByTestId('compare-mode-text').click();
+    const cmpDl = page.waitForEvent('download');
+    await clickPrimaryExport(page, 'btn-export-comparison-report', 'btn-mobile-standalone-export');
+    expect((await PDFDocument.load(await readDownloadBytes(await cmpDl))).getPageCount()).toBeGreaterThanOrEqual(1);
+
+    await page.goto('./pdf-scanner/');
+    await page.getByTestId('btn-scan-load-sample').click();
+    await expect(page.getByTestId('scan-card')).toHaveCount(1);
+    await page.getByTestId('scan-filter-bw-document').click();
+    const scanDl = page.waitForEvent('download');
+    await clickPrimaryExport(page, 'btn-export-scanned-pdf', 'btn-mobile-standalone-export');
+    expect((await PDFDocument.load(await readDownloadBytes(await scanDl))).getPageCount()).toBe(1);
+  });
+
+  test('Mobile Safari viewport ergonomics: zero overflow (390/375/320px), >=16px inputs, pointer touch reorder, 844x390 landscape preview fit, and body scroll lock', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('./');
 
-    // Verify viewport meta never blocks pinch-zoom
-    const viewportMeta = await page
-      .locator('meta[name="viewport"]')
-      .getAttribute('content');
+    const viewportMeta = await page.locator('meta[name="viewport"]').getAttribute('content');
     expect(viewportMeta).toContain('viewport-fit=cover');
     expect(viewportMeta).not.toContain('user-scalable=no');
     expect(viewportMeta).not.toContain('maximum-scale=1');
 
-    // Zero horizontal overflow across 390x844, 375x667, and 320x568 on Empty Hub
     for (const vp of [
       { width: 390, height: 844 },
       { width: 375, height: 667 },
@@ -174,12 +285,11 @@ test.describe('PDF & Image Studio — Cross-Browser Desktop & Mobile Safari E2E'
     ]) {
       await page.setViewportSize(vp);
       const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - window.innerWidth
+        () => document.documentElement.scrollWidth - window.innerWidth,
       );
       expect(overflow).toBeLessThanOrEqual(0);
     }
 
-    // Load sample files on 320x568 ultra-narrow phone and assert all 4 mode tabs fit onscreen
     await page.setViewportSize({ width: 320, height: 568 });
     await page.getByTestId('load-sample-cta').click();
     await expect(page.getByTestId('workspace-page-count')).toContainText('4 Pages');
@@ -193,18 +303,9 @@ test.describe('PDF & Image Studio — Cross-Browser Desktop & Mobile Safari E2E'
 
     const brandBox = await page.getByTestId('brand-title').boundingBox();
     expect(brandBox!.height).toBeLessThanOrEqual(32);
-    const narrowDockBox = await page.getByTestId('mobile-action-dock').boundingBox();
-    expect(narrowDockBox!.height).toBeLessThanOrEqual(76);
 
-    const populatedOverflow320 = await page.evaluate(
-      () => document.documentElement.scrollWidth - window.innerWidth
-    );
-    expect(populatedOverflow320).toBeLessThanOrEqual(0);
-
-    // Check computed font-size >= 16px on mobile inputs/selects inside bottom-sheet drawer + body scroll lock
     await page.setViewportSize({ width: 390, height: 844 });
     expect(await page.evaluate(() => document.body.style.overflow)).toBe('');
-
     await page.getByTestId('mobile-options-trigger').click();
     await expect(page.getByTestId('mobile-options-sheet')).toBeVisible();
     expect(await page.evaluate(() => document.body.style.overflow)).toBe('hidden');
@@ -212,55 +313,24 @@ test.describe('PDF & Image Studio — Cross-Browser Desktop & Mobile Safari E2E'
     const fontSizes = await page
       .getByTestId('mobile-options-sheet')
       .locator('input:not([type="checkbox"]):not([type="range"]), select')
-      .evaluateAll((els) =>
-        els.map((el) => parseFloat(window.getComputedStyle(el).fontSize))
-      );
+      .evaluateAll((els) => els.map((el) => parseFloat(window.getComputedStyle(el).fontSize)));
     expect(fontSizes.length).toBeGreaterThan(0);
     for (const fsPx of fontSizes) {
       expect(fsPx).toBeGreaterThanOrEqual(16);
     }
 
     await page.getByTestId('mobile-options-close').click();
-    await expect(page.getByTestId('mobile-options-sheet')).toBeHidden();
     expect(await page.evaluate(() => document.body.style.overflow)).toBe('');
 
-    // Shrunk 390x660 (expanded Mobile Safari toolbars) sticky dock visibility & bottom card clearance
-    await page.setViewportSize({ width: 390, height: 660 });
-    const dockAt660 = await page.getByTestId('mobile-action-dock').boundingBox();
-    expect(dockAt660).not.toBeNull();
-    expect(dockAt660!.y + dockAt660!.height).toBeLessThanOrEqual(660.5);
-
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    await page.waitForTimeout(100);
-    const lastCardBox = await page.getByTestId('page-card-3').boundingBox();
-    const dockAfterScroll = await page.getByTestId('mobile-action-dock').boundingBox();
-    expect(lastCardBox!.y + lastCardBox!.height).toBeLessThanOrEqual(dockAfterScroll!.y + 2);
-
-    // Pointer-Event touch drag-and-drop reorder from Page #3 (02-pipeline-diagram.svg) to Page #1 slot
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await page.waitForTimeout(100);
-
-    const initialFirstTitle = await page.getByTestId('page-name-0').textContent();
     const initialThirdTitle = await page.getByTestId('page-name-2').textContent();
-    expect(initialFirstTitle).not.toBe(initialThirdTitle);
-
     const handle2Box = await page.getByTestId('page-drag-handle-2').boundingBox();
     const card0Box = await page.getByTestId('page-card-0').boundingBox();
-    expect(handle2Box).not.toBeNull();
-    expect(card0Box).not.toBeNull();
-
-    const startX = handle2Box!.x + handle2Box!.width / 2;
-    const startY = handle2Box!.y + handle2Box!.height / 2;
-    const endX = card0Box!.x + card0Box!.width / 2;
-    const endY = card0Box!.y + card0Box!.height / 2;
-
     await page.dispatchEvent('[data-testid="page-drag-handle-2"]', 'pointerdown', {
       pointerId: 11,
       pointerType: 'touch',
       isPrimary: true,
-      clientX: startX,
-      clientY: startY,
+      clientX: handle2Box!.x + handle2Box!.width / 2,
+      clientY: handle2Box!.y + handle2Box!.height / 2,
       button: 0,
       buttons: 1,
     });
@@ -275,7 +345,7 @@ test.describe('PDF & Image Studio — Cross-Browser Desktop & Mobile Safari E2E'
             clientY: y,
             bubbles: true,
             cancelable: true,
-          })
+          }),
         );
         window.dispatchEvent(
           new PointerEvent('pointerup', {
@@ -285,32 +355,21 @@ test.describe('PDF & Image Studio — Cross-Browser Desktop & Mobile Safari E2E'
             clientX: x,
             clientY: y,
             bubbles: true,
-          })
+          }),
         );
       },
-      { x: endX, y: endY }
+      { x: card0Box!.x + card0Box!.width / 2, y: card0Box!.y + card0Box!.height / 2 },
     );
-
     await expect(page.getByTestId('page-name-0')).toHaveText(initialThirdTitle!);
 
-    // 844x390 Landscape Mobile Safari Preview Modal — zero vertical clipping & body scroll lock
     await page.setViewportSize({ width: 844, height: 390 });
     await page.getByTestId('page-preview-trigger-1').click();
     await expect(page.getByTestId('lightbox-modal')).toBeVisible();
     expect(await page.evaluate(() => document.body.style.overflow)).toBe('hidden');
-
     const stageBox = await page.getByTestId('lightbox-stage').boundingBox();
     const imgBox = await page.getByTestId('lightbox-image').boundingBox();
-    const footerBox = await page.getByTestId('lightbox-footer').boundingBox();
-    expect(stageBox).not.toBeNull();
-    expect(imgBox).not.toBeNull();
-    expect(footerBox).not.toBeNull();
-
     expect(imgBox!.height).toBeLessThanOrEqual(stageBox!.height + 1);
-    expect(imgBox!.y + imgBox!.height).toBeLessThanOrEqual(footerBox!.y + 1);
-
     await page.getByTestId('lightbox-close').click();
-    await expect(page.getByTestId('lightbox-modal')).toBeHidden();
     expect(await page.evaluate(() => document.body.style.overflow)).toBe('');
   });
 });

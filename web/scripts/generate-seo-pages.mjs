@@ -5,7 +5,12 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const DEFAULT_SITE_ORIGIN = 'https://openpdf.bennyhwang.me';
+export const LEGACY_GITHUB_SITE_ORIGIN = 'https://bennyhwanggggg.github.io';
 export const DEFAULT_BASE_PATH = '/';
+
+export function resolveDefaultSiteOrigin(basePath = '/') {
+  return normalizeBasePath(basePath) === '/' ? DEFAULT_SITE_ORIGIN : LEGACY_GITHUB_SITE_ORIGIN;
+}
 
 export const HOME_PAGE_SEO = {
   title: 'OpenPDF — Free Online PDF Tools • No Limits, No Sign-Up, 100% Private',
@@ -445,7 +450,7 @@ function normalizeOrigin(siteOrigin = DEFAULT_SITE_ORIGIN) {
   return String(siteOrigin || DEFAULT_SITE_ORIGIN).trim().replace(/\/+$/, '');
 }
 
-function rewriteRelativeSubdirAssetUrls(html) {
+export function rewriteRelativeSubdirAssetUrls(html) {
   // Rewrite relative ./assets/... or src="./..." to ../ when inside <distDir>/<slug>/index.html
   // Leaves root-relative /JPG-To-PDF-Converter/... or https://... URLs untouched.
   return html.replace(
@@ -936,9 +941,11 @@ const isCliEntrypoint =
 
 if (isCliEntrypoint) {
   const cliDistDir = process.argv[2] || 'dist';
-  const cliOrigin =
-    process.argv[3] || process.env.OPENPDF_SITE_ORIGIN || 'https://openpdf.bennyhwang.me';
   const cliBasePath = process.argv[4] || process.env.VITE_BASE_PATH || '/';
+  const cliOrigin =
+    process.argv[3] ||
+    process.env.OPENPDF_SITE_ORIGIN ||
+    resolveDefaultSiteOrigin(cliBasePath);
   const result = generateSeoPages(cliDistDir, cliOrigin, cliBasePath);
   console.log(
     `[OpenPDF SEO + PWA] Enriched index.html + 404.html, ${result.toolCount} static tool routes, sitemap.xml, robots.txt, and ${result.cacheName} (${result.precacheUrls.length} precached URLs) in ${result.distDir}`,

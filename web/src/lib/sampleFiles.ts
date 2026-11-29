@@ -79,6 +79,16 @@ export async function generateSampleFiles(): Promise<File[]> {
     font: fontRegular,
     color: rgb(0.3, 0.36, 0.46),
   });
+  page1.drawText(
+    'Confidential Sample PII • contact@openpdf.example • +61 2 9000 1234 • SSN 123-45-6789',
+    {
+      x: 44,
+      y: 36,
+      size: 9.5,
+      font: fontRegular,
+      color: rgb(0.45, 0.5, 0.6),
+    }
+  );
 
   const page2 = pdf.addPage([595.28, 841.89]);
   page2.drawRectangle({
@@ -162,4 +172,129 @@ export async function generateSampleFiles(): Promise<File[]> {
     new File([svgMarkup], '02-pipeline-diagram.svg', { type: 'image/svg+xml' }),
     new File([pngCopy], '03-transparent-seal.png', { type: 'image/png' }),
   ];
+}
+
+export async function generateSingleSamplePdfFile(): Promise<File> {
+  const all = await generateSampleFiles();
+  return all[0];
+}
+
+export async function generateSampleComparePair(): Promise<{
+  fileA: File;
+  fileB: File;
+  bytesA: Uint8Array;
+  bytesB: Uint8Array;
+}> {
+  const makeVariant = async (isRevised: boolean) => {
+    const doc = await PDFDocument.create();
+    const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+    const reg = await doc.embedFont(StandardFonts.Helvetica);
+
+    const p1 = doc.addPage([595.28, 841.89]);
+    p1.drawText('MASTER SERVICES AGREEMENT — 2026', {
+      x: 48,
+      y: 775,
+      size: 18,
+      font: bold,
+      color: rgb(0.1, 0.14, 0.24),
+    });
+    p1.drawText(
+      isRevised ? 'Revision B — Updated Commercial Terms' : 'Revision A — Initial Draft',
+      {
+        x: 48,
+        y: 748,
+        size: 12,
+        font: reg,
+        color: isRevised ? rgb(0.05, 0.52, 0.34) : rgb(0.4, 0.45, 0.55),
+      }
+    );
+    p1.drawText(
+      isRevised
+        ? '1. Payment Schedule: Net 30 days upon milestone acceptance ($14,800 AUD).'
+        : '1. Payment Schedule: Net 14 days upon invoice issue ($12,500 AUD).',
+      { x: 48, y: 695, size: 11.5, font: reg, color: rgb(0.15, 0.18, 0.26) }
+    );
+    p1.drawText(
+      '2. Data Privacy: 100% client-side execution; zero confidential files uploaded.',
+      { x: 48, y: 666, size: 11.5, font: reg, color: rgb(0.15, 0.18, 0.26) }
+    );
+    if (isRevised) {
+      p1.drawRectangle({
+        x: 48,
+        y: 560,
+        width: 240,
+        height: 54,
+        color: rgb(0.92, 0.98, 0.95),
+        borderColor: rgb(0.08, 0.62, 0.44),
+        borderWidth: 1.5,
+      });
+      p1.drawText('3. SLA Guarantee: 99.95% Uptime Credit Clause Added.', {
+        x: 60,
+        y: 582,
+        size: 10.5,
+        font: bold,
+        color: rgb(0.05, 0.45, 0.3),
+      });
+    }
+
+    const saved = await doc.save({ useObjectStreams: true });
+    const bytes = new Uint8Array(saved.byteLength);
+    bytes.set(saved);
+    const file = new File(
+      [bytes],
+      isRevised ? 'Contract-v2-Revised.pdf' : 'Contract-v1-Original.pdf',
+      { type: 'application/pdf' }
+    );
+    return { file, bytes };
+  };
+
+  const [a, b] = await Promise.all([makeVariant(false), makeVariant(true)]);
+  return { fileA: a.file, fileB: b.file, bytesA: a.bytes, bytesB: b.bytes };
+}
+
+export function generateSampleScanPhoto(): {
+  name: string;
+  width: number;
+  height: number;
+  rgba: Uint8ClampedArray;
+} {
+  const w = 480;
+  const h = 640;
+  const rgba = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const shade = Math.round(236 - (x / w) * 40 - (y / h) * 32);
+      const off = (y * w + x) * 4;
+      rgba[off] = shade;
+      rgba[off + 1] = shade - 4;
+      rgba[off + 2] = shade - 10;
+      rgba[off + 3] = 255;
+    }
+  }
+  const fillRect = (
+    rx: number,
+    ry: number,
+    rw: number,
+    rh: number,
+    r: number,
+    g: number,
+    b: number
+  ) => {
+    for (let py = ry; py < Math.min(h, ry + rh); py++) {
+      for (let px = rx; px < Math.min(w, rx + rw); px++) {
+        const off = (py * w + px) * 4;
+        rgba[off] = r;
+        rgba[off + 1] = g;
+        rgba[off + 2] = b;
+        rgba[off + 3] = 255;
+      }
+    }
+  };
+  fillRect(44, 52, 240, 20, 24, 28, 38);
+  fillRect(44, 88, 380, 4, 220, 38, 38);
+  for (let row = 0; row < 10; row++) {
+    fillRect(44, 126 + row * 36, row % 3 === 2 ? 270 : 372, 8, 32, 36, 46);
+  }
+  fillRect(280, 515, 140, 48, 29, 78, 216);
+  return { name: 'Sample-Camera-Receipt.png', width: w, height: h, rgba };
 }

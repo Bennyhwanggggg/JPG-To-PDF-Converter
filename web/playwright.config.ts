@@ -39,7 +39,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: 'npm run build && npm run preview',
+    command: `VITE_BASE_PATH=${normalizedBasePath} npm run build && VITE_BASE_PATH=${normalizedBasePath} npm run preview -- --strictPort`,
     url: appBaseUrl,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
