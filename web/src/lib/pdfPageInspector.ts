@@ -1,12 +1,22 @@
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 import { getPdfJs } from './pdfWorker';
-import { encodeBytesToBase64, type PdfFontFamily } from './pdfEditAndSign';
-import { encodeRgbaToPng } from './pngCodec';
+import {
+  encodeBytesToBase64,
+  encodeRgbaToPng,
+  type PdfFontFamily,
+} from './pdfEditAndSign';
 
 export interface InspectableRasterSource {
   width: number;
   height: number;
   rgba: Uint8Array;
+}
+
+export interface NormalizedBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }
 
 export interface ExtractedPdfTextItem {
@@ -17,6 +27,10 @@ export interface ExtractedPdfTextItem {
   origY: number;
   origW: number;
   origH: number;
+  originMaskBox: NormalizedBox;
+  initialX: number;
+  initialY: number;
+  initialWidth: number;
   x: number;
   y: number;
   width: number;
@@ -28,6 +42,12 @@ export interface ExtractedPdfTextItem {
   bold: boolean;
   textColor: string;
   backgroundMaskColor: string;
+  maskColor: string;
+  backgroundColor?: string;
+  transparentBackground?: boolean;
+  isParagraph?: boolean;
+  lineCount?: number;
+  styleModified?: boolean;
   deleted: boolean;
 }
 
@@ -47,6 +67,7 @@ export interface ExtractedPdfImageItem {
   maskColor: string;
   deleted: boolean;
   isLiftedRegion?: boolean;
+  replaced?: boolean;
 }
 
 export interface ExtractedPageElements {
@@ -110,10 +131,12 @@ export function extractRasterFromCanvas(
 }
 
 /**
- * Samples surrounding perimeter pixels around a normalized `(x, y, width, height)` box
- * to estimate the clean background mask color (e.g. `#ffffff` body or `#2563eb` header banner).
+ * Samples outer-perimeter pixels around a normalized `(nx, ny, nw, nh)` box
+ * (`3..5px` outside the glyph bounds) to determine the clean background paper/banner color.
+ * Uses upper-quartile luminance selection on light paper so nearby dark glyph fringes
+ * never tint paper masks gray, while preserving exact median RGB on colored/dark banners.
  */
-export function samplePerimeterMaskColor(
+export function sampleSurroundingBackgroundHex(
   raster: InspectableRasterSource | null | undefined,
   nx: number,
   ny: number,
@@ -124,25 +147,32 @@ export function samplePerimeterMaskColor(
     return '#ffffff';
   }
 
-  const x0 = Math.max(0, Math.floor(nx * raster.width) - 2);
-  const y0 = Math.max(0, Math.floor(ny * raster.height) - 2);
-  const x1 = Math.min(raster.width - 1, Math.ceil((nx + nw) * raster.width) + 2);
-  const y1 = Math.min(raster.height - 1, Math.ceil((ny + nh) * raster.height) + 2);
+  const marginPx = Math.max(2, Math.min(5, Math.round(raster.width * 0.004)));
+  const x0 = Math.max(0, Math.floor(nx * raster.width) - marginPx);
+  const y0 = Math.max(0, Math.floor(ny * raster.height) - marginPx);
+  const x1 = Math.min(
+    raster.width - 1,
+    Math.ceil((nx + nw) * raster.width) + marginPx
+  );
+  const y1 = Math.min(
+    raster.height - 1,
+    Math.ceil((ny + nh) * raster.height) + marginPx
+  );
 
-  const rs: number[] = [];
-  const gs: number[] = [];
-  const bs: number[] = [];
+  const samples: Array<{ r: number; g: number; b: number; luma: number }> = [];
 
   const pushPixel = (px: number, py: number) => {
     const idx = (py * raster.width + px) * 4;
     if (raster.rgba[idx + 3] < 16) return;
-    rs.push(raster.rgba[idx]);
-    gs.push(raster.rgba[idx + 1]);
-    bs.push(raster.rgba[idx + 2]);
+    const r = raster.rgba[idx];
+    const g = raster.rgba[idx + 1];
+    const b = raster.rgba[idx + 2];
+    const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+    samples.push({ r, g, b, luma });
   };
 
-  const stepX = Math.max(1, Math.floor((x1 - x0 + 1) / 24));
-  const stepY = Math.max(1, Math.floor((y1 - y0 + 1) / 16));
+  const stepX = Math.max(1, Math.floor((x1 - x0 + 1) / 28));
+  const stepY = Math.max(1, Math.floor((y1 - y0 + 1) / 18));
 
   for (let x = x0; x <= x1; x += stepX) {
     pushPixel(x, y0);
@@ -153,14 +183,26 @@ export function samplePerimeterMaskColor(
     pushPixel(x1, y);
   }
 
-  if (rs.length === 0) return '#ffffff';
+  if (samples.length === 0) return '#ffffff';
 
-  rs.sort((a, b) => a - b);
-  gs.sort((a, b) => a - b);
-  bs.sort((a, b) => a - b);
-  const mid = Math.floor(rs.length / 2);
+  const byLuma = [...samples].sort((a, b) => a.luma - b.luma);
+  const medianLuma = byLuma[Math.floor(byLuma.length / 2)].luma;
+
+  // On light paper backgrounds (median luma >= 180), pick the 75th-percentile brightest
+  // outer-border pixel so stray anti-aliased glyph pixels never tint white paper gray.
+  if (medianLuma >= 180) {
+    const brightPick = byLuma[Math.min(byLuma.length - 1, Math.floor(byLuma.length * 0.75))];
+    return rgbToHex(brightPick.r, brightPick.g, brightPick.b);
+  }
+
+  const rs = samples.map((s) => s.r).sort((a, b) => a - b);
+  const gs = samples.map((s) => s.g).sort((a, b) => a - b);
+  const bs = samples.map((s) => s.b).sort((a, b) => a - b);
+  const mid = Math.floor(samples.length / 2);
   return rgbToHex(rs[mid], gs[mid], bs[mid]);
 }
+
+export const samplePerimeterMaskColor = sampleSurroundingBackgroundHex;
 
 /**
  * Samples the highest-contrast foreground ink color inside a text box relative to its background.
@@ -246,16 +288,11 @@ export function cropNormalizedRegionToDataUrl(
   const cw = Math.max(0.005, Math.min(1 - cx, nw));
   const ch = Math.max(0.005, Math.min(1 - cy, nh));
 
-  const isJsdom =
-    typeof navigator !== 'undefined' &&
-    /jsdom/i.test(navigator.userAgent || '');
-
   if (
     source.canvas &&
     source.canvas.width > 0 &&
     source.canvas.height > 0 &&
-    typeof document !== 'undefined' &&
-    !isJsdom
+    typeof document !== 'undefined'
   ) {
     const sx = Math.max(0, Math.floor(cx * source.canvas.width));
     const sy = Math.max(0, Math.floor(cy * source.canvas.height));
@@ -305,7 +342,6 @@ export function cropNormalizedRegionToDataUrl(
     return `data:image/png;base64,${encodeBytesToBase64(pngBytes)}`;
   }
 
-  // Pure headless fallback (e.g. Node unit tests when no raster/canvas was provided)
   const fallbackW = 16;
   const fallbackH = 16;
   const rgba = new Uint8Array(fallbackW * fallbackH * 4);
@@ -345,14 +381,86 @@ interface RawTextSpan {
   bottomPt: number;
   fontSizePt: number;
   fontFamily: PdfFontFamily;
+  boldChars: number;
+  totalChars: number;
+  minStreamOrder: number;
+  maxStreamOrder: number;
+}
+
+interface GroupedLine {
+  str: string;
+  leftPt: number;
+  rightPt: number;
+  baselineYPt: number;
+  topPt: number;
+  bottomPt: number;
+  fontSizePt: number;
+  fontFamily: PdfFontFamily;
   bold: boolean;
-  hasEOL: boolean;
-  streamOrder: number;
+}
+
+interface GroupedParagraphOrField {
+  str: string;
+  firstLeftPt: number;
+  minLeftPt: number;
+  maxRightPt: number;
+  firstBaselineYPt: number;
+  lastBaselineYPt: number;
+  lastLineStr: string;
+  lastLineLeftPt: number;
+  lastLineRightPt: number;
+  minTopPt: number;
+  maxBottomPt: number;
+  fontSizePt: number;
+  fontFamily: PdfFontFamily;
+  bold: boolean;
+  lineCount: number;
 }
 
 /**
- * Extracts editable existing text blocks AND existing embedded PDF images from a `PDFPageProxy`
- * (or raw PDF `Uint8Array` + `pageIndex`).
+ * Distinguishes standalone `Label: Value` form rows, headings, bullet items, and
+ * pipe-delimited metadata strips from flowing multi-line prose sentences.
+ */
+function isStandaloneFormOrHeadingLine(
+  str: string,
+  lineWidthPt: number,
+  pageW: number
+): boolean {
+  const trimmed = str.trim();
+  if (!trimmed) return true;
+
+  // Pipe-delimited footer/meta rows (e.g. "Contact: a@b.com  |  SSN: ...")
+  if (trimmed.includes(' | ')) return true;
+
+  // Bullet or numbered list prefixes start their own item
+  if (/^(?:[\u2022\u25CF\u25AA\-\*]|\d{1,2}[.)])\s+/.test(trimmed)) {
+    return true;
+  }
+
+  // All-caps headers/titles
+  if (
+    trimmed.length >= 4 &&
+    trimmed === trimmed.toUpperCase() &&
+    /[A-Z]{3}/.test(trimmed) &&
+    lineWidthPt < pageW * 0.82
+  ) {
+    return true;
+  }
+
+  // Standalone `Label: Value` form field rows (e.g. `Name: Christopher Alexander`, `Date of Birth: 14/03/1990`)
+  if (
+    lineWidthPt < pageW * 0.72 &&
+    /^[A-Z][A-Za-z0-9 /()&#._-]{1,32}:\s*\S/.test(trimmed)
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Extracts editable existing text blocks (smart horizontal form-field rows AND merged
+ * multi-line reflowable paragraph blocks) plus embedded PDF images from a `PDFPageProxy`.
  */
 export async function extractEditablePageElementsFromPage(
   page: PDFPageProxy,
@@ -372,206 +480,8 @@ export async function extractEditablePageElementsFromPage(
   const raster =
     options.raster ?? extractRasterFromCanvas(options.renderedCanvas);
 
-  // Fetch operatorList first so pdfjs populates page.commonObjs with real PostScript font descriptors!
+  // 1. Walk operator list first so we know embedded image locations when sizing single-line boxes
   const opList = await page.getOperatorList();
-
-  // 1. Extract and group same-line existing PDF text blocks
-  const textContent = await page.getTextContent();
-  const styles = (textContent.styles ?? {}) as Record<
-    string,
-    { fontFamily?: string }
-  >;
-
-  const rawSpans: RawTextSpan[] = [];
-  let streamSeq = 0;
-  for (const rawItem of textContent.items) {
-    if (!('str' in rawItem)) continue;
-    const str = rawItem.str;
-    if (!str || (!str.trim() && !rawItem.hasEOL)) continue;
-    if (!str.trim()) continue;
-
-    const itemMat = rawItem.transform as Mat2D;
-    const m = multiplyMat2D(vpMat, itemMat);
-    const fontHeight =
-      Math.hypot(m[2], m[3]) ||
-      Math.hypot(m[0], m[1]) ||
-      Math.abs(rawItem.height) ||
-      12;
-    const fontSizePt = Math.max(6, Math.min(96, Math.round(fontHeight * 10) / 10));
-
-    const leftPt = m[4];
-    const baselineYPt = m[5];
-    const widthPt =
-      rawItem.width > 0
-        ? rawItem.width * viewport.scale
-        : Math.max(fontSizePt * 0.5, str.length * fontSizePt * 0.52);
-
-    const topPt = baselineYPt - fontSizePt * 0.85;
-    const bottomPt = baselineYPt + fontSizePt * 0.25;
-    const styleMeta = styles[rawItem.fontName];
-    let resolvedPsFontName = '';
-    try {
-      if (rawItem.fontName && page.commonObjs.has(rawItem.fontName)) {
-        const fontObj = page.commonObjs.get(rawItem.fontName) as {
-          name?: string;
-        } | null;
-        resolvedPsFontName = fontObj?.name ?? '';
-      }
-    } catch {
-      // ignore unavailable font obj
-    }
-    const { fontFamily, bold } = detectFontStyleHints(
-      `${rawItem.fontName || ''} ${resolvedPsFontName}`,
-      styleMeta?.fontFamily
-    );
-
-    streamSeq += 1;
-    rawSpans.push({
-      str,
-      leftPt,
-      rightPt: leftPt + widthPt,
-      baselineYPt,
-      topPt,
-      bottomPt,
-      fontSizePt,
-      fontFamily,
-      bold,
-      hasEOL: Boolean(rawItem.hasEOL),
-      streamOrder: streamSeq,
-    });
-  }
-
-  // Sort top-to-bottom by approximate baseline bucket, then left-to-right
-  rawSpans.sort((a, b) => {
-    const lineDiff = a.baselineYPt - b.baselineYPt;
-    const tol = Math.max(a.fontSizePt, b.fontSizePt) * 0.35;
-    if (Math.abs(lineDiff) > tol) return lineDiff;
-    return a.leftPt - b.leftPt;
-  });
-
-  const mergedGroups: RawTextSpan[] = [];
-  for (const span of rawSpans) {
-    const prev = mergedGroups[mergedGroups.length - 1];
-    if (prev && !prev.hasEOL) {
-      const sameBaseline =
-        Math.abs(prev.baselineYPt - span.baselineYPt) <=
-        Math.max(prev.fontSizePt, span.fontSizePt) * 0.35;
-      const sameSize =
-        Math.abs(prev.fontSizePt - span.fontSizePt) <=
-        Math.max(2.5, prev.fontSizePt * 0.22);
-      const gap = span.leftPt - prev.rightPt;
-      const maxMergeGap = Math.max(prev.fontSizePt, span.fontSizePt) * 1.65;
-
-      if (sameBaseline && sameSize && gap >= -prev.fontSizePt * 0.5 && gap <= maxMergeGap) {
-        const needsSpace =
-          gap > prev.fontSizePt * 0.16 &&
-          !prev.str.endsWith(' ') &&
-          !span.str.startsWith(' ');
-        prev.str = `${prev.str}${needsSpace ? ' ' : ''}${span.str}`;
-        prev.rightPt = Math.max(prev.rightPt, span.rightPt);
-        prev.topPt = Math.min(prev.topPt, span.topPt);
-        prev.bottomPt = Math.max(prev.bottomPt, span.bottomPt);
-        prev.bold = prev.bold || span.bold;
-        prev.hasEOL = span.hasEOL;
-        prev.streamOrder = Math.max(prev.streamOrder, span.streamOrder);
-        continue;
-      }
-    }
-    mergedGroups.push({ ...span });
-  }
-
-  // Deduplicate painter's-order overlapped spans (keep later top-most stream text when a replacement was drawn over a mask)
-  const visibleGroups = mergedGroups.filter((grp, idx) => {
-    for (let otherIdx = 0; otherIdx < mergedGroups.length; otherIdx++) {
-      if (otherIdx === idx) continue;
-      const other = mergedGroups[otherIdx];
-      if (other.streamOrder <= grp.streamOrder) continue;
-      const sameLine =
-        Math.abs(grp.baselineYPt - other.baselineYPt) <=
-        Math.max(grp.fontSizePt, other.fontSizePt) * 0.6;
-      if (!sameLine) continue;
-      const overlapW =
-        Math.min(grp.rightPt, other.rightPt) - Math.max(grp.leftPt, other.leftPt);
-      const minSpanW = Math.max(
-        1,
-        Math.min(grp.rightPt - grp.leftPt, other.rightPt - other.leftPt)
-      );
-      if (overlapW / minSpanW > 0.3) {
-        return false;
-      }
-    }
-    return true;
-  });
-
-  const textItems: ExtractedPdfTextItem[] = [];
-  visibleGroups.forEach((grp, idx) => {
-    const padX = Math.max(1.5, grp.fontSizePt * 0.08);
-    const padY = Math.max(1, grp.fontSizePt * 0.06);
-    const nx = clamp01((grp.leftPt - padX) / pageW);
-    const ny = clamp01((grp.topPt - padY) / pageH);
-    const nw = Math.max(
-      0.015,
-      Math.min(1 - nx, (grp.rightPt - grp.leftPt + padX * 2) / pageW)
-    );
-    const nh = Math.max(
-      0.012,
-      Math.min(1 - ny, (grp.bottomPt - grp.topPt + padY * 2) / pageH)
-    );
-
-    const bgColor = samplePerimeterMaskColor(raster, nx, ny, nw, nh);
-
-    // Skip ghost text operators that were completely covered by a solid opaque mask on the rendered page
-    if (raster && raster.width >= 8 && raster.height >= 8) {
-      const bgR = parseInt(bgColor.slice(1, 3), 16) || 255;
-      const bgG = parseInt(bgColor.slice(3, 5), 16) || 255;
-      const bgB = parseInt(bgColor.slice(5, 7), 16) || 255;
-      const x0 = Math.max(0, Math.floor(nx * raster.width));
-      const y0 = Math.max(0, Math.floor(ny * raster.height));
-      const x1 = Math.min(raster.width - 1, Math.ceil((nx + nw) * raster.width));
-      const y1 = Math.min(raster.height - 1, Math.ceil((ny + nh) * raster.height));
-      let maxContrast = 0;
-      for (let py = y0; py <= y1; py += 2) {
-        for (let px = x0; px <= x1; px += 2) {
-          const pIdx = (py * raster.width + px) * 4;
-          const d = Math.hypot(
-            raster.rgba[pIdx] - bgR,
-            raster.rgba[pIdx + 1] - bgG,
-            raster.rgba[pIdx + 2] - bgB
-          );
-          if (d > maxContrast) maxContrast = d;
-        }
-      }
-      if (maxContrast < 12) {
-        return;
-      }
-    }
-
-    const fgColor = sampleForegroundTextColor(raster, nx, ny, nw, nh, bgColor);
-
-    textItems.push({
-      id: `pdf-text-p${pageIndex}-${idx}`,
-      kind: 'existing-text',
-      pageIndex,
-      origX: nx,
-      origY: ny,
-      origW: nw,
-      origH: nh,
-      x: clamp01(grp.leftPt / pageW),
-      y: clamp01((grp.baselineYPt - grp.fontSizePt * 0.84) / pageH),
-      width: nw,
-      height: nh,
-      originalText: grp.str,
-      text: grp.str,
-      fontSizePt: grp.fontSizePt,
-      fontFamily: grp.fontFamily,
-      bold: grp.bold,
-      textColor: fgColor,
-      backgroundMaskColor: bgColor,
-      deleted: false,
-    });
-  });
-
-  // 2. Walk page.getOperatorList() CTM stack to locate embedded PDF images
   const OPS = pdfjs.OPS;
   const ctmStack: Mat2D[] = [];
   let ctm: Mat2D = [1, 0, 0, 1, 0, 0];
@@ -611,7 +521,6 @@ export async function extractEditablePageElementsFromPage(
       return;
     }
 
-    // Deduplicate identical / virtually identical overlapping image paint ops
     const isDuplicate = candidateBoxes.some(
       (existing) =>
         Math.abs(existing.x - nx) < 0.008 &&
@@ -683,8 +592,423 @@ export async function extractEditablePageElementsFromPage(
     }
   }
 
+  // 2. Extract and group horizontal line spans (`dx <= fontSize * 1.5`)
+  const textContent = await page.getTextContent();
+  const styles = (textContent.styles ?? {}) as Record<
+    string,
+    { fontFamily?: string }
+  >;
+
+  const rawSpans: RawTextSpan[] = [];
+  let streamSeq = 0;
+  for (const rawItem of textContent.items) {
+    if (!('str' in rawItem)) continue;
+    const str = rawItem.str;
+    if (!str || !str.trim()) continue;
+
+    const itemMat = rawItem.transform as Mat2D;
+    const m = multiplyMat2D(vpMat, itemMat);
+    const fontHeight =
+      Math.hypot(m[2], m[3]) ||
+      Math.hypot(m[0], m[1]) ||
+      Math.abs(rawItem.height) ||
+      12;
+    const fontSizePt = Math.max(6, Math.min(96, Math.round(fontHeight * 10) / 10));
+
+    const leftPt = m[4];
+    const baselineYPt = m[5];
+    const widthPt =
+      rawItem.width > 0
+        ? rawItem.width * viewport.scale
+        : Math.max(fontSizePt * 0.5, str.length * fontSizePt * 0.52);
+
+    // Cover full cap/ascenders + descenders (`g`, `y`, `p`, `q`, `j`)
+    const topPt = baselineYPt - fontSizePt * 0.90;
+    const bottomPt = baselineYPt + fontSizePt * 0.28;
+    const styleMeta = styles[rawItem.fontName];
+    let resolvedPsFontName = '';
+    try {
+      if (rawItem.fontName && page.commonObjs.has(rawItem.fontName)) {
+        const fontObj = page.commonObjs.get(rawItem.fontName) as {
+          name?: string;
+        } | null;
+        resolvedPsFontName = fontObj?.name ?? '';
+      }
+    } catch {
+      // ignore unavailable font descriptor
+    }
+    const { fontFamily, bold } = detectFontStyleHints(
+      `${rawItem.fontName || ''} ${resolvedPsFontName}`,
+      styleMeta?.fontFamily
+    );
+    const nonSpaceCount = str.trim().length;
+    streamSeq += 1;
+
+    rawSpans.push({
+      str,
+      leftPt,
+      rightPt: leftPt + widthPt,
+      baselineYPt,
+      topPt,
+      bottomPt,
+      fontSizePt,
+      fontFamily,
+      boldChars: bold ? nonSpaceCount : 0,
+      totalChars: Math.max(1, nonSpaceCount),
+      minStreamOrder: streamSeq,
+      maxStreamOrder: streamSeq,
+    });
+  }
+
+  // Group horizontally within contiguous stream runs first, then sort & deduplicate painter's-order overlaps
+  rawSpans.sort((a, b) => {
+    const lineDiff = a.baselineYPt - b.baselineYPt;
+    const tol = Math.max(a.fontSizePt, b.fontSizePt) * 0.35;
+    if (Math.abs(lineDiff) > tol) return lineDiff;
+    if (Math.abs(a.minStreamOrder - b.minStreamOrder) > 3) {
+      return a.minStreamOrder - b.minStreamOrder;
+    }
+    return a.leftPt - b.leftPt;
+  });
+
+  const mergedSpanGroups: RawTextSpan[] = [];
+  for (const span of rawSpans) {
+    const prev = mergedSpanGroups[mergedSpanGroups.length - 1];
+    if (prev) {
+      const refSize = Math.max(prev.fontSizePt, span.fontSizePt);
+      const sameBaseline = Math.abs(prev.baselineYPt - span.baselineYPt) <= refSize * 0.35;
+      const sameSize = Math.abs(prev.fontSizePt - span.fontSizePt) <= Math.max(2.0, refSize * 0.18);
+      const contiguousStream = Math.abs(span.minStreamOrder - prev.maxStreamOrder) <= 3;
+      const dx = span.leftPt - prev.rightPt;
+      const maxHorizontalGap = refSize * 1.5;
+
+      if (
+        sameBaseline &&
+        sameSize &&
+        contiguousStream &&
+        dx >= -refSize * 0.5 &&
+        dx <= maxHorizontalGap
+      ) {
+        const needsSpace =
+          dx > refSize * 0.16 &&
+          !prev.str.endsWith(' ') &&
+          !span.str.startsWith(' ');
+        prev.str = `${prev.str}${needsSpace ? ' ' : ''}${span.str}`;
+        prev.rightPt = Math.max(prev.rightPt, span.rightPt);
+        prev.topPt = Math.min(prev.topPt, span.topPt);
+        prev.bottomPt = Math.max(prev.bottomPt, span.bottomPt);
+        prev.boldChars += span.boldChars;
+        prev.totalChars += span.totalChars;
+        prev.minStreamOrder = Math.min(prev.minStreamOrder, span.minStreamOrder);
+        prev.maxStreamOrder = Math.max(prev.maxStreamOrder, span.maxStreamOrder);
+        continue;
+      }
+    }
+    mergedSpanGroups.push({ ...span });
+  }
+
+  // Deduplicate painter's-order overlapped spans so masked old text underneath replacement lines is dropped
+  const visibleSpanGroups = mergedSpanGroups.filter((grp, idx) => {
+    for (let otherIdx = 0; otherIdx < mergedSpanGroups.length; otherIdx++) {
+      if (otherIdx === idx) continue;
+      const other = mergedSpanGroups[otherIdx];
+      if (other.minStreamOrder <= grp.maxStreamOrder) continue;
+      const vertClose =
+        Math.abs(grp.baselineYPt - other.baselineYPt) <=
+        Math.max(grp.fontSizePt, other.fontSizePt) * 0.72;
+      if (!vertClose) continue;
+      const overlapW =
+        Math.min(grp.rightPt, other.rightPt) - Math.max(grp.leftPt, other.leftPt);
+      const minSpanW = Math.max(
+        1,
+        Math.min(grp.rightPt - grp.leftPt, other.rightPt - grp.leftPt)
+      );
+      if (overlapW / minSpanW > 0.3) {
+        return false;
+      }
+    }
+    return true;
+  });
+
+  visibleSpanGroups.sort((a, b) => {
+    const lineDiff = a.baselineYPt - b.baselineYPt;
+    const tol = Math.max(a.fontSizePt, b.fontSizePt) * 0.35;
+    if (Math.abs(lineDiff) > tol) return lineDiff;
+    return a.leftPt - b.leftPt;
+  });
+
+  const lines: GroupedLine[] = visibleSpanGroups.map((g) => ({
+    str: g.str.replace(/\s+/g, ' ').trim(),
+    leftPt: g.leftPt,
+    rightPt: g.rightPt,
+    baselineYPt: g.baselineYPt,
+    topPt: g.topPt,
+    bottomPt: g.bottomPt,
+    fontSizePt: g.fontSizePt,
+    fontFamily: g.fontFamily,
+    bold: g.boldChars > g.totalChars * 0.5,
+  }));
+
+  // Compute max prose line width on the page for relative paragraph width heuristics
+  let maxProseWidthPt = 0;
+  for (const ln of lines) {
+    const w = ln.rightPt - ln.leftPt;
+    if (!isStandaloneFormOrHeadingLine(ln.str, w, pageW) && w > maxProseWidthPt) {
+      maxProseWidthPt = w;
+    }
+  }
+
+  // 3. Multi-Line Paragraph Grouping: merge consecutive flowing prose lines while keeping
+  //    stacked `Label: Value` form fields (`Name: ...`, `Date of Birth: ...`) separate!
+  const blocks: GroupedParagraphOrField[] = [];
+  for (const ln of lines) {
+    const prevBlock = blocks[blocks.length - 1];
+    if (prevBlock) {
+      const refSize = Math.max(prevBlock.fontSizePt, ln.fontSizePt);
+      const sizeMatch = Math.abs(prevBlock.fontSizePt - ln.fontSizePt) <= 1.5;
+      const styleMatch =
+        prevBlock.fontFamily === ln.fontFamily && prevBlock.bold === ln.bold;
+      const dy = ln.baselineYPt - prevBlock.lastBaselineYPt;
+      const normalLeading = dy >= refSize * 0.85 && dy <= refSize * 1.85;
+      const leftAligned =
+        Math.abs(prevBlock.firstLeftPt - ln.leftPt) <= refSize * 1.8 &&
+        Math.abs(prevBlock.lastLineLeftPt - ln.leftPt) <= refSize * 1.8;
+
+      const prevLineWidthPt = prevBlock.lastLineRightPt - prevBlock.lastLineLeftPt;
+      const currLineWidthPt = ln.rightPt - ln.leftPt;
+
+      const prevLooksStandalone = isStandaloneFormOrHeadingLine(
+        prevBlock.lastLineStr,
+        prevLineWidthPt,
+        pageW
+      );
+      const currLooksStandalone = isStandaloneFormOrHeadingLine(
+        ln.str,
+        currLineWidthPt,
+        pageW
+      );
+
+      const upperIsFlowingProse =
+        !prevLooksStandalone &&
+        (prevLineWidthPt >= pageW * 0.45 ||
+          (maxProseWidthPt > 0 &&
+            prevLineWidthPt >= maxProseWidthPt * 0.75 &&
+            prevLineWidthPt >= refSize * 14));
+
+      if (
+        sizeMatch &&
+        styleMatch &&
+        normalLeading &&
+        leftAligned &&
+        upperIsFlowingProse &&
+        !currLooksStandalone
+      ) {
+        prevBlock.str = `${prevBlock.str} ${ln.str}`;
+        prevBlock.minLeftPt = Math.min(prevBlock.minLeftPt, ln.leftPt);
+        prevBlock.maxRightPt = Math.max(prevBlock.maxRightPt, ln.rightPt);
+        prevBlock.lastBaselineYPt = ln.baselineYPt;
+        prevBlock.lastLineStr = ln.str;
+        prevBlock.lastLineLeftPt = ln.leftPt;
+        prevBlock.lastLineRightPt = ln.rightPt;
+        prevBlock.minTopPt = Math.min(prevBlock.minTopPt, ln.topPt);
+        prevBlock.maxBottomPt = Math.max(prevBlock.maxBottomPt, ln.bottomPt);
+        prevBlock.lineCount += 1;
+        continue;
+      }
+    }
+
+    blocks.push({
+      str: ln.str,
+      firstLeftPt: ln.leftPt,
+      minLeftPt: ln.leftPt,
+      maxRightPt: ln.rightPt,
+      firstBaselineYPt: ln.baselineYPt,
+      lastBaselineYPt: ln.baselineYPt,
+      lastLineStr: ln.str,
+      lastLineLeftPt: ln.leftPt,
+      lastLineRightPt: ln.rightPt,
+      minTopPt: ln.topPt,
+      maxBottomPt: ln.bottomPt,
+      fontSizePt: ln.fontSizePt,
+      fontFamily: ln.fontFamily,
+      bold: ln.bold,
+      lineCount: 1,
+    });
+  }
+
+  // 4. Build ExtractedPdfTextItem[] with generous neighbor-safe `originMaskBox` + aligned `currentBox`
+  const textItems: ExtractedPdfTextItem[] = [];
+  blocks.forEach((blk, idx) => {
+    const padXPt = Math.max(pageW * 0.004, blk.fontSizePt * 0.22);
+    const padYPt = Math.max(pageH * 0.004, blk.fontSizePt * 0.22);
+
+    let maskTopPt = blk.minTopPt - padYPt;
+    let maskBottomPt = blk.maxBottomPt + padYPt;
+
+    // Clamp vertical padding halfway to any horizontally overlapping neighbor so tightly stacked
+    // form rows never clip neighboring ascenders/descenders while fully masking their own glyphs.
+    for (let j = 0; j < blocks.length; j++) {
+      if (j === idx) continue;
+      const other = blocks[j];
+      const horizOverlap =
+        Math.min(blk.maxRightPt, other.maxRightPt) -
+          Math.max(blk.minLeftPt, other.minLeftPt) >
+        -blk.fontSizePt;
+      if (!horizOverlap) continue;
+
+      if (other.maxBottomPt <= blk.minTopPt && blk.minTopPt - other.maxBottomPt < padYPt * 2) {
+        maskTopPt = Math.max(maskTopPt, (other.maxBottomPt + blk.minTopPt) / 2);
+      }
+      if (other.minTopPt >= blk.maxBottomPt && other.minTopPt - blk.maxBottomPt < padYPt * 2) {
+        maskBottomPt = Math.min(maskBottomPt, (blk.maxBottomPt + other.minTopPt) / 2);
+      }
+    }
+
+    const origX = clamp01((blk.minLeftPt - padXPt) / pageW);
+    const origY = clamp01(maskTopPt / pageH);
+    const origW = Math.max(
+      0.015,
+      Math.min(1 - origX, (blk.maxRightPt - blk.minLeftPt + padXPt * 2) / pageW)
+    );
+    const origH = Math.max(
+      0.014,
+      Math.min(1 - origY, (maskBottomPt - maskTopPt) / pageH)
+    );
+
+    const maskColor = sampleSurroundingBackgroundHex(
+      raster,
+      origX,
+      origY,
+      origW,
+      origH
+    );
+
+    // Skip ghost text operators that were 100% covered by a solid opaque mask on the rendered page
+    if (raster && raster.width >= 8 && raster.height >= 8) {
+      const bgR = parseInt(maskColor.slice(1, 3), 16) || 255;
+      const bgG = parseInt(maskColor.slice(3, 5), 16) || 255;
+      const bgB = parseInt(maskColor.slice(5, 7), 16) || 255;
+      const x0 = Math.max(0, Math.floor(origX * raster.width));
+      const y0 = Math.max(0, Math.floor(origY * raster.height));
+      const x1 = Math.min(raster.width - 1, Math.ceil((origX + origW) * raster.width));
+      const y1 = Math.min(raster.height - 1, Math.ceil((origY + origH) * raster.height));
+      let maxContrast = 0;
+      for (let py = y0; py <= y1; py += 2) {
+        for (let px = x0; px <= x1; px += 2) {
+          const pIdx = (py * raster.width + px) * 4;
+          const d = Math.hypot(
+            raster.rgba[pIdx] - bgR,
+            raster.rgba[pIdx + 1] - bgG,
+            raster.rgba[pIdx + 2] - bgB
+          );
+          if (d > maxContrast) maxContrast = d;
+        }
+      }
+      if (maxContrast < 12) {
+        return;
+      }
+    }
+
+    const fgColor = sampleForegroundTextColor(
+      raster,
+      origX,
+      origY,
+      origW,
+      origH,
+      maskColor
+    );
+
+    // Align `currentBox.y` with `0.90 * fontSizePt` baseline offset so Line 1 exports at exact PDF baseline!
+    const currentX = clamp01(blk.minLeftPt / pageW);
+    const currentY = clamp01((blk.firstBaselineYPt - blk.fontSizePt * 0.90) / pageH);
+
+    // Determine right-hand limit before any other column or embedded image on the same vertical band
+    let rightLimitNorm = 0.96;
+    for (let j = 0; j < blocks.length; j++) {
+      if (j === idx) continue;
+      const other = blocks[j];
+      const otherX = other.minLeftPt / pageW;
+      if (otherX <= currentX + 0.02) continue;
+      const vertOverlap =
+        Math.min(blk.maxBottomPt, other.maxBottomPt) -
+          Math.max(blk.minTopPt, other.minTopPt) >
+        -blk.fontSizePt * 0.4;
+      if (vertOverlap) {
+        rightLimitNorm = Math.min(rightLimitNorm, otherX - 0.012);
+      }
+    }
+    for (const imgBox of candidateBoxes) {
+      if (imgBox.x <= currentX + 0.02) continue;
+      const imgTopPt = imgBox.y * pageH;
+      const imgBottomPt = (imgBox.y + imgBox.height) * pageH;
+      const vertOverlap =
+        Math.min(blk.maxBottomPt, imgBottomPt) -
+          Math.max(blk.minTopPt, imgTopPt) >
+        -blk.fontSizePt * 0.25;
+      if (vertOverlap) {
+        rightLimitNorm = Math.min(rightLimitNorm, imgBox.x - 0.014);
+      }
+    }
+
+    const tightTextWidthNorm =
+      (blk.maxRightPt - blk.minLeftPt + blk.fontSizePt * 0.5) / pageW;
+    const isParagraph = blk.lineCount > 1;
+    const maxAvailWidth = Math.max(0.08, rightLimitNorm - currentX);
+
+    const currentWidth = isParagraph
+      ? Math.min(
+          1 - currentX,
+          Math.max(tightTextWidthNorm, Math.min(maxAvailWidth, tightTextWidthNorm + 0.01))
+        )
+      : Math.min(
+          maxAvailWidth,
+          Math.max(tightTextWidthNorm + 0.03, Math.min(0.46, maxAvailWidth))
+        );
+
+    const lineHeightNorm = (blk.fontSizePt * 1.28) / pageH;
+    const currentHeight = Math.max(
+      origH * 0.92,
+      Math.min(1 - currentY, blk.lineCount * lineHeightNorm)
+    );
+
+    textItems.push({
+      id: `pdf-text-p${pageIndex}-${textItems.length}`,
+      kind: 'existing-text',
+      pageIndex,
+      origX,
+      origY,
+      origW,
+      origH,
+      originMaskBox: {
+        x: origX,
+        y: origY,
+        width: origW,
+        height: origH,
+      },
+      initialX: currentX,
+      initialY: currentY,
+      initialWidth: currentWidth,
+      x: currentX,
+      y: currentY,
+      width: currentWidth,
+      height: currentHeight,
+      originalText: blk.str,
+      text: blk.str,
+      fontSizePt: blk.fontSizePt,
+      fontFamily: blk.fontFamily,
+      bold: blk.bold,
+      textColor: fgColor,
+      backgroundMaskColor: maskColor,
+      maskColor,
+      transparentBackground: false,
+      isParagraph,
+      lineCount: blk.lineCount,
+      deleted: false,
+    });
+  });
+
   const imageItems: ExtractedPdfImageItem[] = candidateBoxes.map((box, idx) => {
-    const maskColor = samplePerimeterMaskColor(
+    const maskColor = sampleSurroundingBackgroundHex(
       raster,
       box.x,
       box.y,
@@ -779,7 +1103,7 @@ export function liftPageRegionToEditableImage(
   const nw = Math.max(0.015, Math.min(1 - nx, box.width));
   const nh = Math.max(0.015, Math.min(1 - ny, box.height));
   const raster = source.raster ?? extractRasterFromCanvas(source.canvas);
-  const maskColor = samplePerimeterMaskColor(raster, nx, ny, nw, nh);
+  const maskColor = sampleSurroundingBackgroundHex(raster, nx, ny, nw, nh);
   const imageDataUrl = cropNormalizedRegionToDataUrl(
     { canvas: source.canvas, raster },
     nx,

@@ -9,19 +9,15 @@ import {
   Sparkles,
   Upload,
 } from 'lucide-react';
-import { cropPdfBytes } from '../lib/pdfCropRotateStamp';
 import { redactPdfBytes } from '../lib/pdfCompressUnlockRedact';
+import { cropPdfBytes } from '../lib/pdfCropRotateStamp';
 import {
   applyAnnotationsToPdf,
   applySignaturesToPdf,
-  renderTypedSignaturePng,
+  encodeRgbaToPng,
   type PdfAnnotation,
   type PdfSignaturePlacement,
 } from '../lib/pdfEditAndSign';
-import { readBlobBytes } from '../lib/pdfEngine';
-import { sanitizeOutputStem } from '../lib/pageRanges';
-import { encodeRgbaToPng } from '../lib/pngCodec';
-import { generateSampleFiles } from '../lib/sampleFiles';
 import {
   CropPdfStudio,
   type CropMarginPercent,
@@ -49,7 +45,7 @@ export interface CompletedExportFile {
 
 export interface VisualCanvasWorkspaceProps {
   toolSlug: VisualToolSlug;
-  initialPdf: SharedPdfHandoff | null;
+  initialPdf?: SharedPdfHandoff | null;
   onSyncSharedPdf?: (file: File) => Promise<void>;
   onExportComplete: (file: CompletedExportFile) => void;
   onToast?: (
@@ -81,9 +77,9 @@ const VISUAL_TOOL_CONFIG: Record<
   },
   'edit-pdf': {
     name: 'Edit PDF',
-    heroHeading: 'Edit & Annotate PDF Pages Online — Free & Watermark-Free',
+    heroHeading: 'Edit & Reflow PDF Pages Online — Free & Watermark-Free',
     subtitle:
-      'Click any existing PDF text or embedded image directly on the page to edit inline, move, resize, or delete — or add new text, images, drawings, shapes, and whiteout.',
+      'Click any existing PDF form field, multi-line paragraph, or embedded image directly on the page to edit & reflow inline, or click-and-drag to add new text, images, drawings, shapes, and whiteout.',
     exportLabel: 'Export Edited PDF',
     shortExportLabel: 'Export Edited',
     outputSuffix: 'edited',
@@ -108,26 +104,86 @@ const VISUAL_TOOL_CONFIG: Record<
   },
 };
 
-/**
- * Generates a rich 2-page interactive sample PDF containing BOTH vector text blocks
- * (including a top-of-page banner title at y < 0.18 and PII tokens) AND an embedded
- * raster PNG image XObject on Page 1 so users can immediately test clicking, editing,
- * moving, resizing, and deleting existing PDF text & existing PDF images out of the box.
- */
-export async function buildSampleVisualPdfBytes(): Promise<Uint8Array> {
-  const sampleFiles = await generateSampleFiles();
-  const basePdfFile = sampleFiles.find((f) => f.type === 'application/pdf');
-  const rawBytes = basePdfFile
-    ? await readBlobBytes(basePdfFile)
-    : new Uint8Array(await (await PDFDocument.create()).save());
+function sanitizeFilenameStem(rawName: string, fallback = 'document'): string {
+  const base = (rawName || '')
+    .replace(/\.pdf$/i, '')
+    .trim()
+    .replace(/[^a-zA-Z0-9._-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return base || fallback;
+}
 
-  const pdfDoc = await PDFDocument.load(rawBytes);
-  if (pdfDoc.getPageCount() === 0) {
-    pdfDoc.addPage([595.28, 841.89]);
+async function readPdfFileBytes(file: Blob): Promise<Uint8Array> {
+  if (typeof file.arrayBuffer === 'function') {
+    const ab = await file.arrayBuffer();
+    return new Uint8Array(ab);
   }
-  const page1 = pdfDoc.getPage(0);
+  return new Promise<Uint8Array>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (reader.result instanceof ArrayBuffer) {
+        resolve(new Uint8Array(reader.result));
+      } else {
+        reject(new Error('Unable to read PDF bytes.'));
+      }
+    };
+    reader.onerror = () => reject(reader.error ?? new Error('File read error.'));
+    reader.readAsArrayBuffer(file);
+  });
+}
 
-  // Create a crisp 200x116 RGBA illustration badge stamp and embed as a genuine PNG Image XObject on Page 1
+/**
+ * Generates a realistic 2-page sample PDF on the fly containing:
+ *  - Top-of-page bold banner title (`y < 0.18`)
+ *  - Realistic stacked form fields (`Full Name: Christopher Alexander`, `Date of Birth: 14/03/1990`, `Department: Product Engineering`)
+ *  - A 3-line flowing body paragraph (merged into a single multi-line reflowable paragraph block!)
+ *  - An embedded crisp 200x116 PNG badge image XObject on Page 1
+ *  - Confidential PII tokens (email + SSN) + metadata for Redact PDF verification
+ */
+export async function createRichSamplePdfForCanvas(): Promise<Uint8Array> {
+  const pdfDoc = await PDFDocument.create();
+  pdfDoc.setTitle('OpenPDF Confidential Sample Packet');
+  pdfDoc.setAuthor('OpenPDF Studio');
+
+  const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+  const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
+
+  // Page 1 — Application Form + 3-Line Reflowable Paragraph + Embedded PNG Badge
+  const page1 = pdfDoc.addPage([595.28, 841.89]);
+
+  // Top Header Title (y_norm ~ 0.08 < 0.18)
+  page1.drawText('OPENPDF APPLICATION & VERIFICATION PACKET', {
+    x: 48,
+    y: 774,
+    size: 16,
+    font: fontBold,
+    color: rgb(0.06, 0.09, 0.16),
+  });
+
+  // Realistic Form Fields (stacked separate editable field rows)
+  page1.drawText('Full Name: Christopher Alexander', {
+    x: 48,
+    y: 720,
+    size: 12,
+    font: fontRegular,
+    color: rgb(0.08, 0.11, 0.18),
+  });
+  page1.drawText('Date of Birth: 14/03/1990', {
+    x: 48,
+    y: 694,
+    size: 12,
+    font: fontRegular,
+    color: rgb(0.08, 0.11, 0.18),
+  });
+  page1.drawText('Department: Product Engineering', {
+    x: 48,
+    y: 668,
+    size: 12,
+    font: fontRegular,
+    color: rgb(0.08, 0.11, 0.18),
+  });
+
+  // Crisp 200x116 RGBA illustration badge stamp embedded as a genuine PNG Image XObject
   const imgW = 200;
   const imgH = 116;
   const rgba = new Uint8Array(imgW * imgH * 4);
@@ -187,27 +243,96 @@ export async function buildSampleVisualPdfBytes(): Promise<Uint8Array> {
   const stampPngBytes = encodeRgbaToPng(imgW, imgH, rgba);
   const embeddedStamp = await pdfDoc.embedPng(stampPngBytes);
   page1.drawImage(embeddedStamp, {
-    x: 382,
-    y: 451,
+    x: 392,
+    y: 656,
     width: 152,
     height: 88,
   });
 
-  const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
+  // 3-Line Flowing Prose Paragraph (groups into ONE single multi-line reflowable paragraph block!)
   page1.drawText(
-    'Confidential Ref: SECRET-9482-ABCD  |  Contact: ops@openpdf.app  |  SSN: 999-00-1234',
+    'This document certifies that the applicant named above has completed identity verification and',
     {
-      x: 44,
-      y: 404,
+      x: 48,
+      y: 608,
+      size: 11.5,
+      font: fontRegular,
+      color: rgb(0.12, 0.16, 0.24),
+    }
+  );
+  page1.drawText(
+    'agrees to uphold all security, privacy, and engineering standards established across the',
+    {
+      x: 48,
+      y: 592,
+      size: 11.5,
+      font: fontRegular,
+      color: rgb(0.12, 0.16, 0.24),
+    }
+  );
+  page1.drawText(
+    'organization effective immediately upon signature and approval.',
+    {
+      x: 48,
+      y: 576,
+      size: 11.5,
+      font: fontRegular,
+      color: rgb(0.12, 0.16, 0.24),
+    }
+  );
+
+  // Section 2 + PII strip for Redact PDF
+  page1.drawText('SECTION 2 — COMPLIANCE & SIGNATURE AUTHORIZATION', {
+    x: 48,
+    y: 486,
+    size: 12.5,
+    font: fontBold,
+    color: rgb(0.06, 0.09, 0.16),
+  });
+
+  page1.drawText(
+    'Confidential Ref: SECRET-9482-ABCD  |  Contact: contact@openpdf.example  |  SSN: 123-45-6789',
+    {
+      x: 48,
+      y: 458,
       size: 9.5,
       font: fontRegular,
       color: rgb(0.32, 0.38, 0.48),
     }
   );
 
+  // Page 2 — Multi-page Verification & Sign-Off Schedule
+  const page2 = pdfDoc.addPage([595.28, 841.89]);
+  page2.drawText('PAGE 2 — SCHEDULE OF DELIVERABLES & FINAL APPROVAL', {
+    x: 48,
+    y: 774,
+    size: 15,
+    font: fontBold,
+    color: rgb(0.06, 0.09, 0.16),
+  });
+  page2.drawText('Reviewer Status: Pending Final Sign-Off', {
+    x: 48,
+    y: 726,
+    size: 12,
+    font: fontRegular,
+    color: rgb(0.12, 0.16, 0.24),
+  });
+  page2.drawText(
+    'All processing runs 100% locally in WebAssembly & Canvas with zero external uploads.',
+    {
+      x: 48,
+      y: 696,
+      size: 11.5,
+      font: fontRegular,
+      color: rgb(0.2, 0.25, 0.34),
+    }
+  );
+
   const saved = await pdfDoc.save({ useObjectStreams: true });
   return new Uint8Array(saved);
 }
+
+export const buildSampleVisualPdfBytes = createRichSamplePdfForCanvas;
 
 export function VisualCanvasWorkspace({
   toolSlug,
@@ -255,20 +380,12 @@ export function VisualCanvasWorkspace({
 
   useEffect(() => {
     if (!initialPdf) return;
-    if (
-      pdfBytes &&
-      initialPdf.name === pdfName &&
-      initialPdf.bytes.byteLength === pdfBytes.byteLength
-    ) {
-      lastHandedOffIdRef.current = initialPdf.id;
-      return;
-    }
     if (!pdfBytes || initialPdf.id !== lastHandedOffIdRef.current) {
       lastHandedOffIdRef.current = initialPdf.id;
       setPdfBytes(initialPdf.bytes);
       setPdfName(initialPdf.name);
     }
-  }, [initialPdf, pdfBytes, pdfName]);
+  }, [initialPdf, pdfBytes]);
 
   const config = VISUAL_TOOL_CONFIG[toolSlug] ?? VISUAL_TOOL_CONFIG['edit-pdf'];
 
@@ -286,7 +403,7 @@ export function VisualCanvasWorkspace({
         return;
       }
       try {
-        const bytes = await readBlobBytes(file);
+        const bytes = await readPdfFileBytes(file);
         if (bytes.byteLength < 8) {
           throw new Error('Selected PDF file is empty or truncated.');
         }
@@ -309,10 +426,10 @@ export function VisualCanvasWorkspace({
   const handleLoadSamplePdf = useCallback(async () => {
     setIsLoadingSample(true);
     try {
-      const sampleBytes = await buildSampleVisualPdfBytes();
+      const sampleBytes = await createRichSamplePdfForCanvas();
       const copyForFile = new Uint8Array(sampleBytes.byteLength);
       copyForFile.set(sampleBytes);
-      const sampleFile = new File([copyForFile], '01-verification-packet.pdf', {
+      const sampleFile = new File([copyForFile], 'openpdf-sample-packet.pdf', {
         type: 'application/pdf',
       });
       setPdfBytes(sampleBytes);
@@ -323,7 +440,7 @@ export function VisualCanvasWorkspace({
       onToast?.(
         'info',
         'Loaded Sample PDF',
-        'Includes editable text blocks and an embedded graphic stamp.'
+        'Includes form fields, a 3-line reflowable paragraph, and an embedded graphic stamp.'
       );
     } catch (err) {
       onToast?.(
@@ -351,56 +468,89 @@ export function VisualCanvasWorkspace({
     if (!pdfBytes || isExporting) return;
     setIsExporting(true);
     try {
-      const stem =
-        sanitizeOutputStem(pdfName.replace(/\.pdf$/i, '')) || 'document';
+      const stem = sanitizeFilenameStem(pdfName, 'document');
       const filename = `${stem}-${config.outputSuffix}.pdf`;
       let outBytes: Uint8Array;
       let detail = 'Processed 100% locally in your browser.';
 
       if (toolSlug === 'sign-pdf') {
         let effectiveSignatures = signPlacements;
-        if (effectiveSignatures.length === 0) {
-          const fallbackUrl =
-            activeSignDraft?.dataUrl ??
-            renderTypedSignaturePng('Signed via OpenPDF', '#0f172a', 'script')
-              .dataUrl;
+        if (effectiveSignatures.length === 0 && activeSignDraft) {
           effectiveSignatures = [
             {
               pageIndex: 0,
               x: 0.54,
-              y: 0.76,
+              y: 0.72,
               width: 0.28,
               height: 0.09,
-              dataUrl: fallbackUrl,
+              dataUrl: activeSignDraft.dataUrl,
             },
           ];
         }
+        if (effectiveSignatures.length === 0) {
+          onToast?.(
+            'error',
+            'Signature required',
+            'Draw, type, or upload your signature and place it onto the page first.'
+          );
+          setIsExporting(false);
+          return;
+        }
         outBytes = await applySignaturesToPdf(pdfBytes, effectiveSignatures);
-        detail = `Applied ${effectiveSignatures.length} signature placement${effectiveSignatures.length === 1 ? '' : 's'}`;
+        detail = `Applied ${effectiveSignatures.length} signature placement${effectiveSignatures.length === 1 ? '' : 's'}.`;
       } else if (toolSlug === 'edit-pdf') {
         outBytes = await applyAnnotationsToPdf(pdfBytes, editAnnotations);
         detail =
           editAnnotations.length > 0
-            ? `Applied ${editAnnotations.length} page edit operation${editAnnotations.length === 1 ? '' : 's'}`
-            : 'Exported clean PDF copy';
+            ? `Applied ${editAnnotations.length} page edit operation${editAnnotations.length === 1 ? '' : 's'}.`
+            : 'Exported clean PDF copy.';
       } else if (toolSlug === 'crop-pdf') {
         const { marginsPct, targetScope, currentPageIndex } = cropConfig;
-        outBytes = await cropPdfBytes(pdfBytes, {
-          top: marginsPct.top / 100,
-          right: marginsPct.right / 100,
-          bottom: marginsPct.bottom / 100,
-          left: marginsPct.left / 100,
-          unit: 'fraction',
-          targetPages:
-            targetScope === 'current' ? [currentPageIndex] : targetScope,
-        });
-        detail = 'Applied precision page crop boxes';
+        outBytes = await cropPdfBytes(
+          pdfBytes,
+          {
+            topPct: marginsPct.top,
+            rightPct: marginsPct.right,
+            bottomPct: marginsPct.bottom,
+            leftPct: marginsPct.left,
+            target: targetScope,
+            currentPageIndex,
+            top: marginsPct.top / 100,
+            right: marginsPct.right / 100,
+            bottom: marginsPct.bottom / 100,
+            left: marginsPct.left / 100,
+            unit: 'fraction',
+            targetPages: targetScope === 'current' ? [currentPageIndex] : targetScope,
+          } as unknown as Parameters<typeof cropPdfBytes>[1]
+        );
+        detail = 'Applied precision page crop boxes.';
       } else {
-        outBytes = await redactPdfBytes(pdfBytes, redactConfig.redactions, {
-          fillColor: redactConfig.fillColor,
-          dpi: 200,
-        });
-        detail = `Sanitized PDF with ${redactConfig.redactions.length} permanent redaction${redactConfig.redactions.length === 1 ? '' : 's'} & scrubbed metadata`;
+        if (redactConfig.redactions.length === 0) {
+          onToast?.(
+            'error',
+            'Add at least one redaction box',
+            'Draw a box on the page or use Search / PII chips above before exporting.'
+          );
+          setIsExporting(false);
+          return;
+        }
+        const redactRes = await redactPdfBytes(
+          pdfBytes,
+          redactConfig.redactions.map((r) => ({
+            ...r,
+            label: r.label ?? r.matchedText ?? 'Redaction area',
+          })),
+          {
+            fillColor:
+              redactConfig.fillColor === '#ffffff' ? 'white' : 'black',
+            dpi: 180,
+          } as unknown as Parameters<typeof redactPdfBytes>[2]
+        );
+        outBytes =
+          redactRes instanceof Uint8Array
+            ? redactRes
+            : (redactRes as { bytes: Uint8Array }).bytes;
+        detail = `Sanitized PDF with ${redactConfig.redactions.length} permanent redaction${redactConfig.redactions.length === 1 ? '' : 's'} & scrubbed metadata.`;
       }
 
       onExportComplete({
@@ -463,11 +613,11 @@ export function VisualCanvasWorkspace({
           }}
           className={`rounded-3xl border-2 border-dashed p-6 text-center transition sm:p-10 ${
             isDragOver
-              ? 'border-indigo-600 bg-indigo-50/70 dark:border-indigo-400 dark:bg-indigo-950/40'
+              ? 'border-blue-600 bg-blue-50/70 dark:border-blue-400 dark:bg-blue-950/40'
               : 'border-slate-300 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900'
           }`}
         >
-          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-600/10 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-400">
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-600/10 text-blue-600 dark:bg-blue-500/15 dark:text-blue-400">
             <FileText className="h-7 w-7" />
           </div>
 
@@ -489,7 +639,7 @@ export function VisualCanvasWorkspace({
               type="button"
               data-testid="visual-choose-pdf"
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-6 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-indigo-700 sm:w-auto"
+              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-blue-600 px-6 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-blue-700 sm:w-auto"
             >
               <Upload className="h-4 w-4 shrink-0" />
               <span>Select PDF File</span>
@@ -505,14 +655,14 @@ export function VisualCanvasWorkspace({
               {isLoadingSample ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
-                <Sparkles className="h-4 w-4 text-amber-500" />
+                <Sparkles className="h-4 w-4 text-blue-600 dark:text-blue-400" />
               )}
               <span>Load Sample PDF</span>
             </button>
           </div>
 
           <p className="mt-4 text-xs text-slate-500 dark:text-slate-400">
-            100% Client-Side &amp; Offline Ready · Zero Server Uploads · Free &amp; Unlimited
+            100% Client-Side Processing · Zero Server Uploads · Free &amp; Unlimited
           </p>
         </div>
       </section>
@@ -520,7 +670,7 @@ export function VisualCanvasWorkspace({
   }
 
   return (
-    <section className="space-y-4">
+    <section className="pb-mobile-dock min-w-0 space-y-4">
       <input
         ref={fileInputRef}
         type="file"
@@ -561,7 +711,7 @@ export function VisualCanvasWorkspace({
             disabled={isExporting}
             data-testid={`btn-export-${toolSlug}`}
             onClick={() => void handleExport()}
-            className="hidden min-h-11 items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-50 lg:inline-flex"
+            className="hidden min-h-11 items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-blue-700 disabled:opacity-50 lg:inline-flex"
           >
             {isExporting ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -582,7 +732,7 @@ export function VisualCanvasWorkspace({
       )}
 
       {toolSlug === 'edit-pdf' && (
-        <div ref={controlsRef}>
+        <div ref={controlsRef} className="min-w-0">
           <EditPdfStudio
             pdfBytes={pdfBytes}
             onAnnotationsChange={setEditAnnotations}
@@ -610,40 +760,38 @@ export function VisualCanvasWorkspace({
       {/* Sticky Mobile Primary Action Dock (< lg) */}
       <div
         data-testid="visual-mobile-dock"
-        className="safe-dock fixed inset-x-0 bottom-0 z-30 border-t border-slate-200/90 bg-white/95 backdrop-blur lg:hidden dark:border-slate-800 dark:bg-slate-900/95"
+        className="compact-landscape-dock safe-bottom safe-x fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-2 border-t border-slate-200/90 bg-white/95 py-2.5 backdrop-blur-md lg:hidden dark:border-slate-800 dark:bg-slate-950/95"
       >
-        <div className="mx-auto flex max-w-xl items-center gap-2">
-          <button
-            type="button"
-            data-testid="btn-mobile-visual-controls"
-            onClick={() => {
-              controlsRef.current?.scrollIntoView({
-                behavior: 'smooth',
-                block: 'start',
-              });
-            }}
-            className="studio-mobile-dock-btn inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-          >
-            <SlidersHorizontal className="h-4 w-4 shrink-0" />
-            <span>Options</span>
-          </button>
+        <button
+          type="button"
+          data-testid="btn-mobile-visual-controls"
+          onClick={() => {
+            controlsRef.current?.scrollIntoView({
+              behavior: 'smooth',
+              block: 'start',
+            });
+          }}
+          className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold whitespace-nowrap text-slate-800 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100"
+        >
+          <SlidersHorizontal className="h-4 w-4 shrink-0" />
+          <span>Options</span>
+        </button>
 
-          <button
-            type="button"
-            disabled={isExporting}
-            data-testid="btn-mobile-visual-export"
-            onClick={() => void handleExport()}
-            className="studio-mobile-dock-btn inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-indigo-600 px-3 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-50 sm:text-sm"
-          >
-            {isExporting ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Download className="h-4 w-4 shrink-0" />
-            )}
-            <span className="sm:hidden">{config.shortExportLabel}</span>
-            <span className="hidden sm:inline">{config.exportLabel}</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          disabled={isExporting}
+          data-testid="btn-mobile-visual-export"
+          onClick={() => void handleExport()}
+          className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-extrabold whitespace-nowrap text-white shadow-sm hover:bg-blue-700 disabled:opacity-45 sm:text-sm"
+        >
+          {isExporting ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <Download className="h-4 w-4 shrink-0" />
+          )}
+          <span className="sm:hidden">{config.shortExportLabel}</span>
+          <span className="hidden sm:inline">{config.exportLabel}</span>
+        </button>
       </div>
     </section>
   );

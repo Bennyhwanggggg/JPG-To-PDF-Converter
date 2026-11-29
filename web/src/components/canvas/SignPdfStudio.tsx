@@ -31,8 +31,8 @@ import {
 
 export interface PlacedSignatureItem extends PdfSignaturePlacement {
   id: string;
-  pageIndex: number;
   aspectRatio: number;
+  isStarterDefault?: boolean;
 }
 
 export interface SignPdfStudioProps {
@@ -60,6 +60,25 @@ function todayIsoDate(): string {
   const m = String(now.getMonth() + 1).padStart(2, '0');
   const d = String(now.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
+}
+
+function createStarterSignaturePlacement(): PlacedSignatureItem | null {
+  const starter = renderTypedSignatureDataUrl('Alex Rivera', 'cursive', '#0f172a');
+  if (!starter) return null;
+  return {
+    id: nextSigId(),
+    pageIndex: 0,
+    applyToAllPages: false,
+    x: 0.56,
+    y: 0.76,
+    width: 0.28,
+    height: 0.085,
+    dataUrl: starter.dataUrl,
+    pngBytes: starter.pngBytes,
+    aspectRatio: starter.aspectRatio,
+    includeCaption: false,
+    isStarterDefault: true,
+  };
 }
 
 export const SignPdfStudio: React.FC<SignPdfStudioProps> = ({
@@ -96,7 +115,10 @@ export const SignPdfStudio: React.FC<SignPdfStudioProps> = ({
     undo,
     redo,
     reset,
-  } = useUndoRedoHistory<PlacedSignatureItem[]>([]);
+  } = useUndoRedoHistory<PlacedSignatureItem[]>(() => {
+    const starter = createStarterSignaturePlacement();
+    return starter ? [starter] : [];
+  });
 
   const pageCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const pageStageRef = useRef<HTMLDivElement | null>(null);
@@ -122,17 +144,16 @@ export const SignPdfStudio: React.FC<SignPdfStudioProps> = ({
     };
   }, []);
 
-  // Propagate placed signatures + active draft upward
   useEffect(() => {
     onSignaturesChange(placedSignatures, activeSignature);
   }, [placedSignatures, activeSignature, onSignaturesChange]);
 
-  // Open PDF document when pdfBytes changes
   useEffect(() => {
     let cancelled = false;
     let openedDoc: PDFDocumentProxy | null = null;
 
-    reset([]);
+    const starter = createStarterSignaturePlacement();
+    reset(starter ? [starter] : []);
     setSelectedSigId(null);
     setCurrentPage(0);
 
@@ -161,7 +182,6 @@ export const SignPdfStudio: React.FC<SignPdfStudioProps> = ({
     };
   }, [pdfBytes, reset]);
 
-  // Render active PDF page onto canvas
   useEffect(() => {
     let cancelled = false;
     const canvas = pageCanvasRef.current;
@@ -199,6 +219,31 @@ export const SignPdfStudio: React.FC<SignPdfStudioProps> = ({
     [pageSizePt]
   );
 
+  const handleSignatureAssetChange = useCallback(
+    (nextSig: ActiveSignatureAsset | null) => {
+      setActiveSignature(nextSig);
+      if (nextSig) {
+        // Automatically replace untouched starter signature in-place when user draws/types/uploads!
+        setPresentLive((curr) => {
+          if (curr.length === 1 && curr[0].isStarterDefault) {
+            const width = curr[0].width;
+            const height = computeNormalizedHeight(width, nextSig.aspectRatio);
+            return [
+              {
+                ...curr[0],
+                dataUrl: nextSig.dataUrl,
+                aspectRatio: nextSig.aspectRatio,
+                height,
+              },
+            ];
+          }
+          return curr;
+        });
+      }
+    },
+    [computeNormalizedHeight, setPresentLive]
+  );
+
   const placeSignatureAt = useCallback(
     (
       asset: ActiveSignatureAsset,
@@ -211,25 +256,48 @@ export const SignPdfStudio: React.FC<SignPdfStudioProps> = ({
       const x = clamp(centerX - width / 2, 0.02, Math.max(0.02, 0.98 - width));
       const y = clamp(centerY - height / 2, 0.02, Math.max(0.02, 0.98 - height));
 
-      const id = nextSigId();
-      const wantsCap = includeCaption || Boolean(signerName.trim());
-      const newPlacement: PlacedSignatureItem = {
-        id,
-        pageIndex: currentPage,
-        applyToAllPages,
-        x,
-        y,
-        width,
-        height,
-        dataUrl: asset.dataUrl,
-        aspectRatio: asset.aspectRatio,
-        signerName: signerName.trim() || undefined,
-        dateText: wantsCap ? dateText.trim() || undefined : undefined,
-        includeCaption: wantsCap,
-      };
+      const existing = placedSignaturesRef.current;
+      // Replace untouched starter placeholder when user explicitly places their first custom signature
+      if (existing.length === 1 && existing[0].isStarterDefault) {
+        const replacedId = existing[0].id;
+        commit([
+          {
+            id: replacedId,
+            pageIndex: currentPage,
+            applyToAllPages,
+            x,
+            y,
+            width,
+            height,
+            dataUrl: asset.dataUrl,
+            aspectRatio: asset.aspectRatio,
+            signerName: signerName.trim() || undefined,
+            dateText: dateText.trim() || undefined,
+            includeCaption,
+            isStarterDefault: false,
+          },
+        ]);
+        setSelectedSigId(replacedId);
+      } else {
+        const id = nextSigId();
+        const newPlacement: PlacedSignatureItem = {
+          id,
+          pageIndex: currentPage,
+          applyToAllPages,
+          x,
+          y,
+          width,
+          height,
+          dataUrl: asset.dataUrl,
+          aspectRatio: asset.aspectRatio,
+          signerName: signerName.trim() || undefined,
+          dateText: dateText.trim() || undefined,
+          includeCaption,
+        };
+        commit((prev) => [...prev, newPlacement]);
+        setSelectedSigId(id);
+      }
 
-      commit((prev) => [...prev, newPlacement]);
-      setSelectedSigId(id);
       showToast(
         `Signature placed on Page ${currentPage + 1} — drag to move or resize`
       );
@@ -254,6 +322,7 @@ export const SignPdfStudio: React.FC<SignPdfStudioProps> = ({
       dateText,
       includeCaption,
       commit,
+      placedSignaturesRef,
       showToast,
     ]
   );
@@ -262,11 +331,11 @@ export const SignPdfStudio: React.FC<SignPdfStudioProps> = ({
     (sigOverride?: ActiveSignatureAsset) => {
       const asset = sigOverride ?? activeSignature;
       if (!asset) return;
-      const samePageCount = placedSignaturesRef.current.filter(
-        (s) => s.pageIndex === currentPage || s.applyToAllPages
+      const nonStarterCount = placedSignaturesRef.current.filter(
+        (s) => !s.isStarterDefault && (s.pageIndex === currentPage || s.applyToAllPages)
       ).length;
-      const offset = (samePageCount % 4) * 0.03;
-      placeSignatureAt(asset, 0.5 + offset, 0.54 + offset, {
+      const offset = (nonStarterCount % 4) * 0.03;
+      placeSignatureAt(asset, 0.56 + offset, 0.72 + offset, {
         scrollStageIntoView: true,
       });
     },
@@ -280,18 +349,27 @@ export const SignPdfStudio: React.FC<SignPdfStudioProps> = ({
       '#0f172a'
     );
     if (!rendered) return;
-    placeSignatureAt(
+    const id = nextSigId();
+    const width = 0.2;
+    const height = computeNormalizedHeight(width, rendered.aspectRatio);
+    commit((prev) => [
+      ...prev,
       {
+        id,
+        pageIndex: currentPage,
+        applyToAllPages: false,
+        x: 0.68,
+        y: 0.82,
+        width,
+        height,
         dataUrl: rendered.dataUrl,
         aspectRatio: rendered.aspectRatio,
-        sourceMode: 'type',
-        inkColor: '#0f172a',
+        includeCaption: false,
       },
-      0.74,
-      0.78,
-      { scrollStageIntoView: true, customWidth: 0.2 }
-    );
-  }, [dateText, placeSignatureAt]);
+    ]);
+    setSelectedSigId(id);
+    showToast(`Date stamp placed on Page ${currentPage + 1}`);
+  }, [computeNormalizedHeight, commit, currentPage, dateText, showToast]);
 
   const deleteSelectedSignature = useCallback(() => {
     if (!selectedSigId) return;
@@ -341,7 +419,7 @@ export const SignPdfStudio: React.FC<SignPdfStudioProps> = ({
     const stage = pageStageRef.current;
     if (!stage) return;
 
-    if (activeSignature) {
+    if (activeSignature && !selectedSigId) {
       const rect = stage.getBoundingClientRect();
       const normX = clamp((e.clientX - rect.left) / Math.max(1, rect.width), 0, 1);
       const normY = clamp((e.clientY - rect.top) / Math.max(1, rect.height), 0, 1);
@@ -382,7 +460,7 @@ export const SignPdfStudio: React.FC<SignPdfStudioProps> = ({
       mode,
       startClientX: e.clientX,
       startClientY: e.clientY,
-      origItem: { ...item },
+      origItem: { ...item, isStarterDefault: false },
       beforeSnapshot: placedSignaturesRef.current,
       hasMoved: false,
     };
@@ -416,6 +494,7 @@ export const SignPdfStudio: React.FC<SignPdfStudioProps> = ({
         if (g.mode === 'move') {
           return {
             ...it,
+            isStarterDefault: false,
             x: clamp(o.x + dx, 0, Math.max(0, 1 - o.width)),
             y: clamp(o.y + dy, 0, Math.max(0, 1 - o.height)),
           };
@@ -445,6 +524,7 @@ export const SignPdfStudio: React.FC<SignPdfStudioProps> = ({
         const nextH = clamp(nextW * ratio, 0.025, 1 - nextY);
         return {
           ...it,
+          isStarterDefault: false,
           x: clamp(nextX, 0, 1 - nextW),
           y: clamp(nextY, 0, 1 - nextH),
           width: nextW,
@@ -479,82 +559,74 @@ export const SignPdfStudio: React.FC<SignPdfStudioProps> = ({
     visiblePageSignatures.find((s) => s.id === selectedSigId) ?? null;
 
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[380px_minmax(0,1fr)] lg:items-start">
-      {/* Left / Top Column: Signature Draw / Type / Upload Creator */}
-      <div ref={controlsContainerRef} className="space-y-3">
+    <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[380px_minmax(0,1fr)] lg:items-start">
+      <div ref={controlsContainerRef} className="min-w-0 space-y-3">
         <SignatureCreatorPanel
           activeSignature={activeSignature}
-          onSignatureChange={setActiveSignature}
+          onSignatureChange={handleSignatureAssetChange}
           onPlaceSignatureOnPage={handlePlaceCenteredFromButton}
           onPlaceDateStampOnPage={handlePlaceDateStamp}
           signerName={signerName}
           onSignerNameChange={(val) => {
             setSignerName(val);
-            if (val.trim()) setIncludeCaption(true);
-            if (selectedSigId) {
-              setPresentLive((curr) =>
-                curr.map((s) =>
-                  s.id === selectedSigId
-                    ? {
-                        ...s,
-                        signerName: val.trim() || undefined,
-                        includeCaption: Boolean(val.trim()) || includeCaption,
-                      }
-                    : s
-                )
-              );
-            }
+            setPresentLive((curr) =>
+              curr.map((s) =>
+                s.id === selectedSigId || (curr.length === 1 && s.isStarterDefault)
+                  ? {
+                      ...s,
+                      signerName: val.trim() || undefined,
+                      includeCaption: Boolean(val.trim() || s.includeCaption),
+                    }
+                  : s
+              )
+            );
           }}
           dateText={dateText}
           onDateTextChange={(val) => {
             setDateText(val);
-            if (selectedSigId) {
-              setPresentLive((curr) =>
-                curr.map((s) =>
-                  s.id === selectedSigId
-                    ? { ...s, dateText: val.trim() || undefined }
-                    : s
-                )
-              );
-            }
+            setPresentLive((curr) =>
+              curr.map((s) =>
+                s.id === selectedSigId || (curr.length === 1 && s.isStarterDefault)
+                  ? { ...s, dateText: val.trim() || undefined }
+                  : s
+              )
+            );
           }}
           includeCaption={includeCaption}
           onIncludeCaptionChange={(checked) => {
             setIncludeCaption(checked);
-            if (selectedSigId) {
-              commit((curr) =>
-                curr.map((s) =>
-                  s.id === selectedSigId
-                    ? {
-                        ...s,
-                        includeCaption: checked,
-                        signerName:
-                          signerName.trim() || s.signerName || 'Authorized Signer',
-                        dateText: dateText.trim() || s.dateText || todayIsoDate(),
-                      }
-                    : s
-                )
-              );
-            }
+            commit((curr) =>
+              curr.map((s) =>
+                s.id === selectedSigId || curr.length === 1
+                  ? {
+                      ...s,
+                      includeCaption: checked,
+                      signerName:
+                        signerName.trim() || s.signerName || 'Authorized Signer',
+                      dateText: dateText.trim() || s.dateText || todayIsoDate(),
+                    }
+                  : s
+              )
+            );
           }}
           applyToAllPages={applyToAllPages}
           onApplyToAllPagesChange={(checked) => {
             setApplyToAllPages(checked);
-            if (selectedSigId) {
-              commit((curr) =>
-                curr.map((s) =>
-                  s.id === selectedSigId ? { ...s, applyToAllPages: checked } : s
-                )
-              );
-            }
+            commit((curr) =>
+              curr.map((s) =>
+                s.id === selectedSigId || curr.length === 1
+                  ? { ...s, applyToAllPages: checked }
+                  : s
+              )
+            );
           }}
           pageCount={pageCount}
         />
 
         <div className="rounded-2xl border border-slate-200 bg-white p-3.5 text-xs text-slate-600 shadow-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-100">
-              <FileSignature className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+              <FileSignature className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
               <span data-testid="placed-signatures-count">
                 {placedSignatures.length === 0
                   ? 'No signatures placed yet'
@@ -578,8 +650,7 @@ export const SignPdfStudio: React.FC<SignPdfStudioProps> = ({
         </div>
       </div>
 
-      {/* Right / Bottom Column: Interactive PDF Page Stage */}
-      <div className="space-y-2.5">
+      <div className="min-w-0 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white px-3 py-2 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-center gap-1">
             <button
@@ -598,7 +669,7 @@ export const SignPdfStudio: React.FC<SignPdfStudioProps> = ({
               className="px-2 text-xs font-semibold text-slate-700 dark:text-slate-200 sm:text-sm"
               data-testid="sign-page-indicator"
             >
-              Page {currentPage + 1} / {pageCount}
+              Page {currentPage + 1} of {pageCount}
             </span>
             <button
               type="button"
@@ -666,39 +737,16 @@ export const SignPdfStudio: React.FC<SignPdfStudioProps> = ({
               className="block h-auto w-full rounded-lg"
             />
 
-            {visiblePageSignatures.length === 0 && (
-              <div
-                data-testid="signature-placement-box"
-                data-signature-placeholder="true"
-                style={{
-                  left: '54%',
-                  top: '76%',
-                  width: '36%',
-                  minHeight: '9%',
-                }}
-                className="pointer-events-none absolute z-10 flex flex-col items-center justify-center rounded-lg border-2 border-dashed border-blue-400/70 bg-blue-50/45 px-2 py-1.5 text-center"
-              >
-                <span className="text-[11px] font-semibold text-blue-700">
-                  Signature Zone
-                </span>
-                <span className="text-[10px] text-blue-600/80">
-                  {activeSignature
-                    ? 'Tap anywhere or click "Place Signature on Page"'
-                    : 'Draw, type, or upload above to sign'}
-                </span>
-              </div>
-            )}
-
-            {visiblePageSignatures.map((sig) => {
+            {visiblePageSignatures.map((sig, idx) => {
               const isSelected = sig.id === selectedSigId;
               const captionPreview =
                 sig.includeCaption !== false && (sig.signerName || sig.dateText)
                   ? [
-                      sig.signerName ? `Signed by: ${sig.signerName}` : '',
-                      sig.dateText ? `Date: ${sig.dateText}` : '',
+                      sig.signerName ? `Signed by ${sig.signerName}` : '',
+                      sig.dateText || '',
                     ]
                       .filter(Boolean)
-                      .join('  |  ')
+                      .join(' • ')
                   : '';
 
               return (
@@ -706,7 +754,9 @@ export const SignPdfStudio: React.FC<SignPdfStudioProps> = ({
                   key={sig.id}
                   data-placed-sig-root="true"
                   data-placed-signature="true"
-                  data-testid="signature-placement-box"
+                  data-testid={
+                    idx === 0 ? 'signature-placement-box' : 'placed-signature-item'
+                  }
                   onPointerDown={(e) => startSigInteraction(e, sig, 'move')}
                   onPointerMove={handleSigPointerMove}
                   onPointerUp={finishSigInteraction}
@@ -868,9 +918,9 @@ export const SignPdfStudio: React.FC<SignPdfStudioProps> = ({
                       )
                     );
                     showToast(
-                      nextAll
-                        ? `Applied signature across all ${pageCount} pages`
-                        : 'Scoped to current page only'
+                      !nextAll
+                        ? 'Scoped to current page only'
+                        : `Applied signature across all ${pageCount} pages`
                     );
                   }}
                   className={`inline-flex min-h-9 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold transition ${

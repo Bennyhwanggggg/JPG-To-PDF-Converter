@@ -1,13 +1,14 @@
 import {
   LineCapStyle,
   PDFDocument,
-  PDFFont,
-  PDFImage,
+  type PDFFont,
+  type PDFImage,
+  type PDFPage,
   StandardFonts,
+  degrees,
   rgb,
   type Color,
 } from 'pdf-lib';
-import { encodeRgbaToPng, parseHexRgb255 } from './pngCodec';
 
 export type AnnotationLayer = 'source-mask' | 'source-replacement' | 'user';
 export type PdfFontFamily = 'sans' | 'serif' | 'mono';
@@ -47,7 +48,7 @@ export interface TextPdfAnnotation extends BaseAnnotation {
   y: number;
   width?: number;
   height?: number;
-  text?: string;
+  text: string;
   fontSize?: number;
   fontFamily?: PdfFontFamily;
   bold?: boolean;
@@ -84,7 +85,6 @@ export interface RectOrHighlightPdfAnnotation extends BaseAnnotation {
   colorHex?: string;
   backgroundColorHex?: string;
   strokeWidth?: number;
-  points?: NormalizedPoint[];
 }
 
 export interface EllipsePdfAnnotation extends BaseAnnotation {
@@ -96,6 +96,7 @@ export interface EllipsePdfAnnotation extends BaseAnnotation {
   height: number;
   strokeColor?: string;
   fillColor?: string;
+  color?: string;
   colorHex?: string;
   backgroundColorHex?: string;
   strokeWidth?: number;
@@ -124,11 +125,7 @@ export interface LinePdfAnnotation extends BaseAnnotation {
 export interface InkPdfAnnotation extends BaseAnnotation {
   kind?: 'ink' | 'pen' | 'highlighter';
   type?: 'ink' | 'pen' | 'highlighter';
-  points?: NormalizedPoint[];
-  x?: number;
-  y?: number;
-  width?: number;
-  height?: number;
+  points: InkPoint[];
   strokeColor?: string;
   color?: string;
   colorHex?: string;
@@ -147,46 +144,47 @@ export interface ImagePdfAnnotation extends BaseAnnotation {
   imageBytes?: Uint8Array | string;
   dataUrl?: string;
   imageDataUrl?: string;
+  mimeType?: 'image/png' | 'image/jpeg' | string;
   imageMimeType?: string;
-  mimeType?: 'image/png' | 'image/jpeg';
 }
 
-export interface PdfAnnotationItem extends BaseAnnotation {
-  id?: string;
+export interface PdfAnnotationItem {
+  id: string;
   pageIndex: number;
-  kind?: AnnotationKind;
-  type?: AnnotationKind;
-  x?: number;
-  y?: number;
-  width?: number;
-  height?: number;
-  x1?: number;
-  y1?: number;
-  x2?: number;
-  y2?: number;
-  endX?: number;
-  endY?: number;
+  kind: AnnotationKind;
+  layer?: AnnotationLayer;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
   text?: string;
   fontSize?: number;
   fontFamily?: PdfFontFamily;
   bold?: boolean;
   italic?: boolean;
-  color?: string;
   colorHex?: string;
+  color?: string;
+  backgroundColorHex?: string;
+  backgroundColor?: string;
   fillColor?: string;
   strokeColor?: string;
-  backgroundColor?: string;
-  backgroundColorHex?: string;
-  padding?: number;
   strokeWidth?: number;
   thickness?: number;
-  isHighlighter?: boolean;
+  opacity?: number;
+  padding?: number;
   points?: NormalizedPoint[];
+  endX?: number;
+  endY?: number;
+  x1?: number;
+  y1?: number;
+  x2?: number;
+  y2?: number;
+  isHighlighter?: boolean;
   imageBytes?: Uint8Array | string;
-  dataUrl?: string;
-  imageDataUrl?: string;
   imageMimeType?: string;
-  mimeType?: 'image/png' | 'image/jpeg';
+  mimeType?: string;
+  imageDataUrl?: string;
+  dataUrl?: string;
 }
 
 export type TextAnnotation = TextPdfAnnotation;
@@ -229,6 +227,165 @@ export interface PdfSignaturePlacement {
 }
 
 export type SignaturePlacement = PdfSignaturePlacement;
+
+const PNG_CRC_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) {
+      c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    }
+    table[n] = c >>> 0;
+  }
+  return table;
+})();
+
+function crc32Bytes(bytes: Uint8Array): number {
+  let c = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) {
+    c = PNG_CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+  }
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function adler32Bytes(bytes: Uint8Array): number {
+  let a = 1;
+  let b = 0;
+  const mod = 65521;
+  for (let i = 0; i < bytes.length; i++) {
+    a = (a + bytes[i]) % mod;
+    b = (b + a) % mod;
+  }
+  return ((b << 16) | a) >>> 0;
+}
+
+function createPngChunk(typeAscii: string, data: Uint8Array): Uint8Array {
+  const chunk = new Uint8Array(12 + data.length);
+  const view = new DataView(chunk.buffer);
+  view.setUint32(0, data.length, false);
+  for (let i = 0; i < 4; i++) {
+    chunk[4 + i] = typeAscii.charCodeAt(i);
+  }
+  chunk.set(data, 8);
+  const crc = crc32Bytes(chunk.subarray(4, 8 + data.length));
+  view.setUint32(8 + data.length, crc, false);
+  return chunk;
+}
+
+/**
+ * Self-contained RFC-2083 RGBA8 PNG encoder (stored DEFLATE blocks) so signature & lifted-region
+ * cropping works identically in both browser and headless Node/Vitest environments.
+ */
+export function encodeRgbaToPng(
+  width: number,
+  height: number,
+  rgba: Uint8Array | Uint8ClampedArray
+): Uint8Array {
+  const w = Math.max(1, Math.floor(width));
+  const h = Math.max(1, Math.floor(height));
+  const rowBytes = w * 4 + 1;
+  const rawScanlines = new Uint8Array(rowBytes * h);
+
+  for (let y = 0; y < h; y++) {
+    const rowStart = y * rowBytes;
+    rawScanlines[rowStart] = 0;
+    const srcStart = y * w * 4;
+    const copyLen = Math.min(w * 4, Math.max(0, rgba.length - srcStart));
+    if (copyLen > 0) {
+      rawScanlines.set(rgba.subarray(srcStart, srcStart + copyLen), rowStart + 1);
+    }
+  }
+
+  const maxBlock = 65535;
+  const numBlocks = Math.max(1, Math.ceil(rawScanlines.length / maxBlock));
+  const zlibData = new Uint8Array(2 + numBlocks * 5 + rawScanlines.length + 4);
+  zlibData[0] = 0x78;
+  zlibData[1] = 0x01;
+
+  let offset = 2;
+  for (let b = 0; b < numBlocks; b++) {
+    const start = b * maxBlock;
+    const end = Math.min(rawScanlines.length, start + maxBlock);
+    const len = end - start;
+    zlibData[offset++] = b === numBlocks - 1 ? 1 : 0;
+    zlibData[offset++] = len & 0xff;
+    zlibData[offset++] = (len >>> 8) & 0xff;
+    const nlen = ~len & 0xffff;
+    zlibData[offset++] = nlen & 0xff;
+    zlibData[offset++] = (nlen >>> 8) & 0xff;
+    zlibData.set(rawScanlines.subarray(start, end), offset);
+    offset += len;
+  }
+
+  const adler = adler32Bytes(rawScanlines);
+  new DataView(zlibData.buffer, offset, 4).setUint32(0, adler, false);
+
+  const ihdr = new Uint8Array(13);
+  const ihdrView = new DataView(ihdr.buffer);
+  ihdrView.setUint32(0, w, false);
+  ihdrView.setUint32(4, h, false);
+  ihdr[8] = 8;
+  ihdr[9] = 6;
+
+  const signature = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const ihdrChunk = createPngChunk('IHDR', ihdr);
+  const idatChunk = createPngChunk('IDAT', zlibData);
+  const iendChunk = createPngChunk('IEND', new Uint8Array(0));
+
+  const out = new Uint8Array(
+    signature.length + ihdrChunk.length + idatChunk.length + iendChunk.length
+  );
+  let pos = 0;
+  for (const part of [signature, ihdrChunk, idatChunk, iendChunk]) {
+    out.set(part, pos);
+    pos += part.length;
+  }
+  return out;
+}
+
+export function parseHexRgb255(hex: string): { r: number; g: number; b: number } {
+  const cleaned = (hex || '').trim().replace(/^#/, '');
+  if (/^[0-9a-fA-F]{3}$/.test(cleaned)) {
+    return {
+      r: parseInt(cleaned[0] + cleaned[0], 16),
+      g: parseInt(cleaned[1] + cleaned[1], 16),
+      b: parseInt(cleaned[2] + cleaned[2], 16),
+    };
+  }
+  if (/^[0-9a-fA-F]{6,8}$/.test(cleaned)) {
+    return {
+      r: parseInt(cleaned.slice(0, 2), 16),
+      g: parseInt(cleaned.slice(2, 4), 16),
+      b: parseInt(cleaned.slice(4, 6), 16),
+    };
+  }
+  return { r: 15, g: 23, b: 42 };
+}
+
+/**
+ * Clamps canvas backing dimensions strictly below iOS Mobile Safari's 16,777,216-pixel ceiling.
+ */
+export function clampDimensionsForWebKitCanvas(
+  width: number,
+  height: number
+): { width: number; height: number } {
+  const maxPixels = 16_777_216;
+  const maxSide = 4096;
+  let w = Math.max(1, Math.round(width));
+  let h = Math.max(1, Math.round(height));
+
+  if (w > maxSide || h > maxSide) {
+    const sideScale = maxSide / Math.max(w, h);
+    w = Math.max(1, Math.floor(w * sideScale));
+    h = Math.max(1, Math.floor(h * sideScale));
+  }
+  if (w * h > maxPixels) {
+    const areaScale = Math.sqrt(maxPixels / (w * h));
+    w = Math.max(1, Math.floor(w * areaScale));
+    h = Math.max(1, Math.floor(h * areaScale));
+  }
+  return { width: w, height: h };
+}
 
 const UNICODE_WINANSI_REPLACEMENTS: Array<[RegExp, string]> = [
   [/\u2192|\u2794|\u279C|\u27A1/g, '->'],
@@ -316,6 +473,109 @@ export function sortAnnotationsForExport<T extends { layer?: AnnotationLayer }>(
     .map((entry) => entry.item);
 }
 
+/**
+ * Width-aware multi-line word wrapper for WYSIWYG PDF text export.
+ * Respects explicit `\n` newlines, performs soft word wrapping against `maxWidthPt`
+ * using `font.widthOfTextAtSize`, and falls back to character-level breaking for
+ * ultra-long unbroken tokens (e.g. URLs or IDs) so text never runs off the right margin.
+ */
+export function wrapTextLines(
+  safeText: string,
+  font: PDFFont,
+  fontSizePt: number,
+  maxWidthPt?: number
+): string[] {
+  const rawParagraphs = safeText.split('\n');
+  if (
+    maxWidthPt === undefined ||
+    !Number.isFinite(maxWidthPt) ||
+    maxWidthPt <= 0
+  ) {
+    return rawParagraphs;
+  }
+
+  // Allow tiny +1.5pt tolerance for browser vs PDF Helvetica kerning parity
+  const limitPt = Math.max(fontSizePt * 0.8, maxWidthPt + 1.5);
+  const outLines: string[] = [];
+
+  const splitOverlongToken = (token: string): string[] => {
+    const pieces: string[] = [];
+    let current = '';
+    for (const ch of token) {
+      const next = current + ch;
+      if (current.length > 0 && font.widthOfTextAtSize(next, fontSizePt) > limitPt) {
+        pieces.push(current);
+        current = ch;
+      } else {
+        current = next;
+      }
+    }
+    if (current.length > 0) {
+      pieces.push(current);
+    }
+    return pieces.length > 0 ? pieces : [''];
+  };
+
+  for (const para of rawParagraphs) {
+    if (para.length === 0) {
+      outLines.push('');
+      continue;
+    }
+
+    const leadingMatch = para.match(/^\s+/);
+    const leadingSpaces = leadingMatch ? leadingMatch[0] : '';
+    const trimmedRest = para.slice(leadingSpaces.length);
+    if (trimmedRest.length === 0) {
+      outLines.push('');
+      continue;
+    }
+
+    const words = trimmedRest.split(/\s+/).filter((w) => w.length > 0);
+    let currentLine = '';
+
+    for (let wIdx = 0; wIdx < words.length; wIdx++) {
+      const word = words[wIdx];
+      const prefix = wIdx === 0 ? leadingSpaces : '';
+
+      if (currentLine.length === 0) {
+        const initialCandidate = `${prefix}${word}`;
+        if (font.widthOfTextAtSize(initialCandidate, fontSizePt) <= limitPt) {
+          currentLine = initialCandidate;
+        } else {
+          const broken = splitOverlongToken(initialCandidate);
+          for (let b = 0; b < broken.length - 1; b++) {
+            outLines.push(broken[b]);
+          }
+          currentLine = broken[broken.length - 1];
+        }
+        continue;
+      }
+
+      const candidate = `${currentLine} ${word}`;
+      if (font.widthOfTextAtSize(candidate, fontSizePt) <= limitPt) {
+        currentLine = candidate;
+      } else {
+        outLines.push(currentLine);
+        if (font.widthOfTextAtSize(word, fontSizePt) <= limitPt) {
+          currentLine = word;
+        } else {
+          const broken = splitOverlongToken(word);
+          for (let b = 0; b < broken.length - 1; b++) {
+            outLines.push(broken[b]);
+          }
+          currentLine = broken[broken.length - 1];
+        }
+      }
+    }
+
+    if (currentLine.length > 0) {
+      outLines.push(currentLine);
+    }
+  }
+
+  return outLines.length > 0 ? outLines : [''];
+}
+
 function hexToPdfColor(hex: string | undefined, fallbackHex = '#0f172a'): Color {
   const { r, g, b } = parseHexRgb255(hex || fallbackHex);
   return rgb(r / 255, g / 255, b / 255);
@@ -331,6 +591,52 @@ function clampOpacity(value: number | undefined, fallback = 1): number {
   return Math.max(0.02, Math.min(1, value));
 }
 
+interface PageVisualTransform {
+  boxX: number;
+  boxY: number;
+  boxW: number;
+  boxH: number;
+  rot: 0 | 90 | 180 | 270;
+  visW: number;
+  visH: number;
+  toPdf: (nx: number, ny: number) => { x: number; y: number };
+}
+
+function createPageVisualTransform(page: PDFPage): PageVisualTransform {
+  const crop = page.getCropBox();
+  const rawRot = ((page.getRotation().angle % 360) + 360) % 360;
+  const rot: 0 | 90 | 180 | 270 =
+    rawRot === 90 || rawRot === 180 || rawRot === 270 ? rawRot : 0;
+  const visW = rot === 90 || rot === 270 ? crop.height : crop.width;
+  const visH = rot === 90 || rot === 270 ? crop.width : crop.height;
+
+  const toPdf = (nx: number, ny: number): { x: number; y: number } => {
+    const vx = nx * visW;
+    const vy = (1 - ny) * visH;
+    switch (rot) {
+      case 0:
+        return { x: crop.x + vx, y: crop.y + vy };
+      case 90:
+        return { x: crop.x + vy, y: crop.y + (crop.height - vx) };
+      case 180:
+        return { x: crop.x + (crop.width - vx), y: crop.y + (crop.height - vy) };
+      case 270:
+        return { x: crop.x + (crop.width - vy), y: crop.y + vx };
+    }
+  };
+
+  return {
+    boxX: crop.x,
+    boxY: crop.y,
+    boxW: crop.width,
+    boxH: crop.height,
+    rot,
+    visW,
+    visH,
+    toPdf,
+  };
+}
+
 export function decodeBase64ToBytes(base64: string): Uint8Array {
   const cleaned = base64.replace(/\s+/g, '');
   if (typeof atob === 'function') {
@@ -341,8 +647,9 @@ export function decodeBase64ToBytes(base64: string): Uint8Array {
     }
     return out;
   }
-  const maybeBuffer = (globalThis as { Buffer?: { from(s: string, enc: string): Uint8Array } })
-    .Buffer;
+  const maybeBuffer = (
+    globalThis as { Buffer?: { from(s: string, enc: string): Uint8Array } }
+  ).Buffer;
   if (maybeBuffer) {
     return new Uint8Array(maybeBuffer.from(cleaned, 'base64'));
   }
@@ -375,8 +682,8 @@ function resolveImagePayload(input: {
   imageDataUrl?: string;
   imageBytes?: Uint8Array | string;
   pngBytes?: Uint8Array;
+  mimeType?: string;
   imageMimeType?: string;
-  mimeType?: 'image/png' | 'image/jpeg';
 }): { bytes: Uint8Array; isPng: boolean; cacheKey: string } | null {
   const stringInput =
     typeof input.imageBytes === 'string'
@@ -400,17 +707,17 @@ function resolveImagePayload(input: {
   }
 
   const rawBytes =
-    input.pngBytes instanceof Uint8Array
+    input.pngBytes instanceof Uint8Array && input.pngBytes.byteLength > 0
       ? input.pngBytes
-      : input.imageBytes instanceof Uint8Array
+      : input.imageBytes instanceof Uint8Array && input.imageBytes.byteLength > 0
         ? input.imageBytes
         : null;
 
-  if (rawBytes && rawBytes.byteLength > 0) {
-    const mime = input.mimeType || input.imageMimeType || '';
+  if (rawBytes) {
+    const declaredMime = (input.mimeType || input.imageMimeType || '').toLowerCase();
     const isPng =
       Boolean(input.pngBytes) ||
-      mime.includes('png') ||
+      declaredMime.includes('png') ||
       (rawBytes.length >= 4 &&
         rawBytes[0] === 0x89 &&
         rawBytes[1] === 0x50 &&
@@ -465,8 +772,9 @@ function resolveStandardFontEnum(
 }
 
 /**
- * Applies structured normalized (`0..1` top-left CropBox) annotations onto a PDF document.
- * Strictly honors the 3-pass Z-order (`source-mask` -> `source-replacement` -> `user`).
+ * Applies structured normalized (`0..1` top-left visual CropBox) annotations onto a PDF document.
+ * Strictly honors the 3-pass Z-order (`source-mask` -> `source-replacement` -> `user`)
+ * and performs exact width-aware multi-line word wrapping for `text` annotations.
  */
 export async function applyAnnotationsToPdf(
   pdfBytes: Uint8Array,
@@ -478,7 +786,10 @@ export async function applyAnnotationsToPdf(
 
   const pdfDoc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
   const pages = pdfDoc.getPages();
-  if (pages.length === 0 || !annotations || annotations.length === 0) {
+  if (pages.length === 0) {
+    throw new Error('Cannot annotate a PDF with zero pages.');
+  }
+  if (!annotations || annotations.length === 0) {
     return new Uint8Array(await pdfDoc.save({ useObjectStreams: true }));
   }
 
@@ -514,76 +825,157 @@ export async function applyAnnotationsToPdf(
   for (const ann of ordered) {
     if (ann.pageIndex < 0 || ann.pageIndex >= pages.length) continue;
     const page = pages[ann.pageIndex];
-    const box = page.getCropBox();
-    const kind =
+    const tf = createPageVisualTransform(page);
+    const rawKind =
       (ann as { kind?: string; type?: string }).kind ??
       (ann as { type?: string }).type;
 
-    if (kind === 'mask' || kind === 'whiteout') {
+    if (rawKind === 'mask' || rawKind === 'whiteout') {
       const m = ann as MaskPdfAnnotation;
       const nx = clamp01(m.x);
       const ny = clamp01(m.y);
       const nw = Math.max(0.001, Math.min(1 - nx, m.width));
       const nh = Math.max(0.001, Math.min(1 - ny, m.height));
+      const bl = tf.toPdf(nx, ny + nh);
       page.drawRectangle({
-        x: box.x + nx * box.width,
-        y: box.y + box.height - (ny + nh) * box.height,
-        width: nw * box.width,
-        height: nh * box.height,
+        x: bl.x,
+        y: bl.y,
+        width: nw * tf.visW,
+        height: nh * tf.visH,
         color: hexToPdfColor(m.fillColor ?? m.color ?? m.colorHex, '#ffffff'),
         opacity: clampOpacity(m.opacity, 1),
         borderWidth: 0,
+        rotate: tf.rot === 0 ? undefined : degrees(tf.rot),
       });
       continue;
     }
 
-    // Handle 'highlighter' that passes freehand points OR rectangle box
     if (
-      kind === 'ink' ||
-      kind === 'pen' ||
-      (kind === 'highlighter' &&
-        Array.isArray((ann as InkPdfAnnotation).points) &&
-        ((ann as InkPdfAnnotation).points?.length ?? 0) > 0)
+      rawKind === 'rect' ||
+      rawKind === 'rectangle' ||
+      rawKind === 'highlight' ||
+      rawKind === 'highlighter'
     ) {
+      // Note: freehand highlighter with `points` is handled in the ink branch below
+      const maybePoints = (ann as { points?: InkPoint[] }).points;
+      if (rawKind === 'highlighter' && Array.isArray(maybePoints) && maybePoints.length > 0) {
+        // Fall through to ink branch
+      } else {
+        const r = ann as RectOrHighlightPdfAnnotation;
+        const nx = clamp01(r.x);
+        const ny = clamp01(r.y);
+        const nw = Math.max(0, Math.min(1 - nx, r.width));
+        const nh = Math.max(0, Math.min(1 - ny, r.height));
+        if (nw <= 0 || nh <= 0) continue;
+
+        const isHighlight = rawKind === 'highlight' || rawKind === 'highlighter';
+        const fillHex =
+          r.fillColor ??
+          r.backgroundColorHex ??
+          (isHighlight ? r.color ?? r.colorHex ?? '#facc15' : undefined);
+        const strokeHex =
+          r.strokeColor ??
+          (!isHighlight ? r.colorHex ?? (!fillHex ? r.color ?? '#dc2626' : undefined) : undefined);
+        const opacity = clampOpacity(r.opacity, isHighlight ? 0.38 : 1);
+        const bl = tf.toPdf(nx, ny + nh);
+
+        page.drawRectangle({
+          x: bl.x,
+          y: bl.y,
+          width: nw * tf.visW,
+          height: nh * tf.visH,
+          color: fillHex ? hexToPdfColor(fillHex, '#facc15') : undefined,
+          opacity: fillHex ? opacity : undefined,
+          borderColor: strokeHex ? hexToPdfColor(strokeHex, '#dc2626') : undefined,
+          borderOpacity: strokeHex ? opacity : undefined,
+          borderWidth: strokeHex ? Math.max(0.5, r.strokeWidth ?? 2) : 0,
+          rotate: tf.rot === 0 ? undefined : degrees(tf.rot),
+        });
+        continue;
+      }
+    }
+
+    if (rawKind === 'ellipse') {
+      const e = ann as EllipsePdfAnnotation;
+      const nx = clamp01(e.x);
+      const ny = clamp01(e.y);
+      const nw = Math.max(0, Math.min(1 - nx, e.width));
+      const nh = Math.max(0, Math.min(1 - ny, e.height));
+      if (nw <= 0 || nh <= 0) continue;
+
+      const rx = (nw * tf.visW) / 2;
+      const ry = (nh * tf.visH) / 2;
+      const opacity = clampOpacity(e.opacity, 1);
+      const fillHex = e.fillColor ?? e.backgroundColorHex;
+      const strokeHex =
+        e.strokeColor ?? e.colorHex ?? (!fillHex ? e.color ?? '#2563eb' : undefined);
+      const center = tf.toPdf(nx + nw / 2, ny + nh / 2);
+
+      page.drawEllipse({
+        x: center.x,
+        y: center.y,
+        xScale: rx,
+        yScale: ry,
+        color: fillHex ? hexToPdfColor(fillHex, '#dbeafe') : undefined,
+        opacity: fillHex ? opacity : undefined,
+        borderColor: strokeHex ? hexToPdfColor(strokeHex, '#2563eb') : undefined,
+        borderOpacity: strokeHex ? opacity : undefined,
+        borderWidth: strokeHex ? Math.max(0.5, e.strokeWidth ?? 2) : 0,
+        rotate: tf.rot === 0 ? undefined : degrees(tf.rot),
+      });
+      continue;
+    }
+
+    if (rawKind === 'line') {
+      const l = ann as LinePdfAnnotation;
+      const x1 = clamp01(l.x1 ?? l.x ?? 0);
+      const y1 = clamp01(l.y1 ?? l.y ?? 0);
+      const x2 = clamp01(l.x2 ?? l.endX ?? (l.x ?? 0) + (l.width ?? 0.2));
+      const y2 = clamp01(l.y2 ?? l.endY ?? (l.y ?? 0) + (l.height ?? 0));
+      page.drawLine({
+        start: tf.toPdf(x1, y1),
+        end: tf.toPdf(x2, y2),
+        thickness: Math.max(0.5, Math.min(48, l.strokeWidth ?? l.thickness ?? 2.2)),
+        color: hexToPdfColor(l.strokeColor ?? l.color ?? l.colorHex, '#0f172a'),
+        opacity: clampOpacity(l.opacity, 1),
+        lineCap: LineCapStyle.Round,
+      });
+      continue;
+    }
+
+    if (rawKind === 'ink' || rawKind === 'pen' || rawKind === 'highlighter') {
       const ink = ann as InkPdfAnnotation;
-      const pts = ink.points ?? [];
-      if (pts.length === 0) continue;
-      const isHi = Boolean(ink.isHighlighter || kind === 'highlighter');
+      if (!ink.points || ink.points.length === 0) continue;
+      const isHighlighter = Boolean(ink.isHighlighter || rawKind === 'highlighter');
       const color = hexToPdfColor(
         ink.strokeColor ?? ink.color ?? ink.colorHex,
-        isHi ? '#facc15' : '#0f172a'
+        isHighlighter ? '#facc15' : '#0f172a'
       );
       const thickness = Math.max(
         0.5,
         Math.min(
           48,
-          ink.thickness ?? ink.strokeWidth ?? (isHi ? 14 : 2.5)
+          ink.thickness ?? ink.strokeWidth ?? (isHighlighter ? 14 : 2.5)
         )
       );
-      const opacity = clampOpacity(ink.opacity, isHi ? 0.35 : 1);
+      const opacity = clampOpacity(ink.opacity, isHighlighter ? 0.35 : 1);
 
-      if (pts.length === 1) {
-        const pt = pts[0];
+      if (ink.points.length === 1) {
+        const pt = tf.toPdf(clamp01(ink.points[0].x), clamp01(ink.points[0].y));
         page.drawCircle({
-          x: box.x + clamp01(pt.x) * box.width,
-          y: box.y + box.height - clamp01(pt.y) * box.height,
+          x: pt.x,
+          y: pt.y,
           size: thickness / 2,
           color,
           opacity,
         });
       } else {
-        for (let i = 1; i < pts.length; i++) {
-          const p0 = pts[i - 1];
-          const p1 = pts[i];
+        for (let i = 1; i < ink.points.length; i++) {
+          const p0 = ink.points[i - 1];
+          const p1 = ink.points[i];
           page.drawLine({
-            start: {
-              x: box.x + clamp01(p0.x) * box.width,
-              y: box.y + box.height - clamp01(p0.y) * box.height,
-            },
-            end: {
-              x: box.x + clamp01(p1.x) * box.width,
-              y: box.y + box.height - clamp01(p1.y) * box.height,
-            },
+            start: tf.toPdf(clamp01(p0.x), clamp01(p0.y)),
+            end: tf.toPdf(clamp01(p1.x), clamp01(p1.y)),
             thickness,
             color,
             opacity,
@@ -594,95 +986,7 @@ export async function applyAnnotationsToPdf(
       continue;
     }
 
-    if (
-      kind === 'rect' ||
-      kind === 'rectangle' ||
-      kind === 'highlight' ||
-      kind === 'highlighter'
-    ) {
-      const r = ann as RectOrHighlightPdfAnnotation;
-      const nx = clamp01(r.x);
-      const ny = clamp01(r.y);
-      const nw = Math.max(0, Math.min(1 - nx, r.width));
-      const nh = Math.max(0, Math.min(1 - ny, r.height));
-      if (nw <= 0 || nh <= 0) continue;
-
-      const isHighlight = kind === 'highlight' || kind === 'highlighter';
-      const fillHex =
-        r.fillColor ??
-        r.backgroundColorHex ??
-        (isHighlight ? r.color ?? r.colorHex ?? '#facc15' : undefined);
-      const strokeHex =
-        r.strokeColor ??
-        (!isHighlight ? r.colorHex ?? (!fillHex ? '#dc2626' : undefined) : undefined);
-      const opacity = clampOpacity(r.opacity, isHighlight ? 0.38 : 1);
-
-      page.drawRectangle({
-        x: box.x + nx * box.width,
-        y: box.y + box.height - (ny + nh) * box.height,
-        width: nw * box.width,
-        height: nh * box.height,
-        color: fillHex ? hexToPdfColor(fillHex, '#facc15') : undefined,
-        opacity: fillHex ? opacity : undefined,
-        borderColor: strokeHex ? hexToPdfColor(strokeHex, '#dc2626') : undefined,
-        borderOpacity: strokeHex ? opacity : undefined,
-        borderWidth: strokeHex ? Math.max(0.5, r.strokeWidth ?? 2) : 0,
-      });
-      continue;
-    }
-
-    if (kind === 'ellipse') {
-      const e = ann as EllipsePdfAnnotation;
-      const nx = clamp01(e.x);
-      const ny = clamp01(e.y);
-      const nw = Math.max(0, Math.min(1 - nx, e.width));
-      const nh = Math.max(0, Math.min(1 - ny, e.height));
-      if (nw <= 0 || nh <= 0) continue;
-
-      const rx = (nw * box.width) / 2;
-      const ry = (nh * box.height) / 2;
-      const opacity = clampOpacity(e.opacity, 1);
-      const fillHex = e.fillColor ?? e.backgroundColorHex;
-      const strokeHex = e.strokeColor ?? e.colorHex ?? (!fillHex ? '#2563eb' : undefined);
-
-      page.drawEllipse({
-        x: box.x + nx * box.width + rx,
-        y: box.y + box.height - (ny + nh) * box.height + ry,
-        xScale: rx,
-        yScale: ry,
-        color: fillHex ? hexToPdfColor(fillHex, '#dbeafe') : undefined,
-        opacity: fillHex ? opacity : undefined,
-        borderColor: strokeHex ? hexToPdfColor(strokeHex, '#2563eb') : undefined,
-        borderOpacity: strokeHex ? opacity : undefined,
-        borderWidth: strokeHex ? Math.max(0.5, e.strokeWidth ?? 2) : 0,
-      });
-      continue;
-    }
-
-    if (kind === 'line') {
-      const l = ann as LinePdfAnnotation;
-      const x1 = clamp01(l.x1 ?? l.x ?? 0);
-      const y1 = clamp01(l.y1 ?? l.y ?? 0);
-      const x2 = clamp01(l.x2 ?? l.endX ?? (l.x ?? 0) + (l.width ?? 0.2));
-      const y2 = clamp01(l.y2 ?? l.endY ?? (l.y ?? 0) + (l.height ?? 0));
-      page.drawLine({
-        start: {
-          x: box.x + x1 * box.width,
-          y: box.y + box.height - y1 * box.height,
-        },
-        end: {
-          x: box.x + x2 * box.width,
-          y: box.y + box.height - y2 * box.height,
-        },
-        thickness: Math.max(0.5, Math.min(48, l.strokeWidth ?? l.thickness ?? 2.2)),
-        color: hexToPdfColor(l.strokeColor ?? l.color ?? l.colorHex, '#0f172a'),
-        opacity: clampOpacity(l.opacity, 1),
-        lineCap: LineCapStyle.Round,
-      });
-      continue;
-    }
-
-    if (kind === 'image') {
+    if (rawKind === 'image') {
       const imgAnn = ann as ImagePdfAnnotation;
       const embedded = await getEmbeddedImage(imgAnn);
       if (!embedded) continue;
@@ -692,33 +996,39 @@ export async function applyAnnotationsToPdf(
       const nh = Math.max(0, Math.min(1 - ny, imgAnn.height));
       if (nw <= 0 || nh <= 0) continue;
 
+      const bl = tf.toPdf(nx, ny + nh);
       page.drawImage(embedded, {
-        x: box.x + nx * box.width,
-        y: box.y + box.height - (ny + nh) * box.height,
-        width: nw * box.width,
-        height: nh * box.height,
+        x: bl.x,
+        y: bl.y,
+        width: nw * tf.visW,
+        height: nh * tf.visH,
         opacity: clampOpacity(imgAnn.opacity, 1),
+        rotate: tf.rot === 0 ? undefined : degrees(tf.rot),
       });
       continue;
     }
 
-    if (kind === 'text') {
+    if (rawKind === 'text') {
       const t = ann as TextPdfAnnotation;
       const font = await getFont(t.fontFamily, t.bold, t.italic);
       const safeText = toWinAnsiSafe(t.text ?? '', font);
       if (!safeText.trim()) continue;
 
       const fontSize = Math.max(6, Math.min(144, t.fontSize ?? 14));
-      const lineHeight = fontSize * 1.24;
-      const lines = safeText.split('\n');
+      const lineHeight = fontSize * 1.28;
       const bgHex = t.backgroundColor ?? t.backgroundColorHex;
       const hasBg = Boolean(bgHex && bgHex !== 'transparent');
-      const pad = Math.max(0, t.padding ?? (hasBg ? 4 : 0));
+      const pad = Math.max(0, t.padding ?? 0);
       const nx = clamp01(t.x);
       const ny = clamp01(t.y);
-      const pdfLeft = box.x + nx * box.width;
-      const pdfTop = box.y + box.height - ny * box.height;
       const opacity = clampOpacity(t.opacity, 1);
+
+      const availableWidthPt =
+        t.width !== undefined && Number.isFinite(t.width) && t.width > 0
+          ? Math.max(fontSize, t.width * tf.visW - pad * 2)
+          : undefined;
+
+      const lines = wrapTextLines(safeText, font, fontSize, availableWidthPt);
 
       if (hasBg && bgHex) {
         let maxLineW = 0;
@@ -728,21 +1038,28 @@ export async function applyAnnotationsToPdf(
         }
         const bgWidth = Math.max(
           4,
-          t.width && t.width > 0 ? t.width * box.width : maxLineW + pad * 2
+          t.width && t.width > 0 ? t.width * tf.visW : maxLineW + Math.max(6, pad * 2)
         );
-        const bgHeight = Math.max(
-          fontSize,
-          t.height && t.height > 0
-            ? t.height * box.height
-            : lines.length * lineHeight + pad * 2
-        );
+        const tightLinesHeight =
+          (Math.max(1, lines.length) - 1) * lineHeight + fontSize * 1.18 + pad * 2;
+        const bgHeight =
+          t.layer === 'source-replacement'
+            ? Math.max(fontSize, tightLinesHeight)
+            : Math.max(
+                fontSize,
+                tightLinesHeight,
+                t.height && t.height > 0 ? t.height * tf.visH : 0
+              );
+        const bl = tf.toPdf(nx, ny + bgHeight / tf.visH);
         page.drawRectangle({
-          x: pdfLeft,
-          y: pdfTop - bgHeight,
+          x: bl.x,
+          y: bl.y,
           width: bgWidth,
           height: bgHeight,
           color: hexToPdfColor(bgHex, '#ffffff'),
           opacity,
+          borderWidth: 0,
+          rotate: tf.rot === 0 ? undefined : degrees(tf.rot),
         });
       }
 
@@ -750,14 +1067,21 @@ export async function applyAnnotationsToPdf(
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
         if (!line) continue;
-        const baselineY = pdfTop - pad - fontSize * 0.85 - i * lineHeight;
+        // CSS line-height 1.28 places Line 1 baseline at ~0.90 * fontSize from top of box
+        // (half-leading 0.14 + cap/ascender ~0.76), keeping edited fields dead-level with adjacent labels.
+        const baselineOffsetPt = pad + fontSize * 0.90 + i * lineHeight;
+        const pt = tf.toPdf(
+          nx + pad / Math.max(1, tf.visW),
+          ny + baselineOffsetPt / Math.max(1, tf.visH)
+        );
         page.drawText(line, {
-          x: pdfLeft + pad,
-          y: baselineY,
+          x: pt.x,
+          y: pt.y,
           size: fontSize,
           font,
           color: textColor,
           opacity,
+          rotate: tf.rot === 0 ? undefined : degrees(tf.rot),
         });
       }
     }
@@ -780,7 +1104,10 @@ export async function applySignaturesToPdf(
 
   const pdfDoc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
   const pages = pdfDoc.getPages();
-  if (pages.length === 0 || !signatures || signatures.length === 0) {
+  if (pages.length === 0) {
+    throw new Error('Cannot sign a PDF with zero pages.');
+  }
+  if (!signatures || signatures.length === 0) {
     return new Uint8Array(await pdfDoc.save({ useObjectStreams: true }));
   }
 
@@ -790,7 +1117,7 @@ export async function applySignaturesToPdf(
   for (const sig of signatures) {
     const resolved = resolveImagePayload(sig);
     if (!resolved) {
-      throw new Error('Signature placement requires `dataUrl` or `imageBytes`.');
+      throw new Error('Signature placement requires `dataUrl`, `pngBytes`, or `imageBytes`.');
     }
 
     let embedded = imageCache.get(resolved.cacheKey);
@@ -826,18 +1153,15 @@ export async function applySignaturesToPdf(
 
     for (const pIdx of targetIndices) {
       const page = pages[pIdx];
-      const box = page.getCropBox();
-      const totalW = nw * box.width;
-      const totalH = nh * box.height;
-      const pdfX = box.x + nx * box.width;
-      const pdfBottomY = box.y + box.height - (ny + nh) * box.height;
+      const tf = createPageVisualTransform(page);
+      const totalW = nw * tf.visW;
+      const totalH = nh * tf.visH;
 
       const captionFontSize = safeCaption
         ? Math.max(6.5, Math.min(10, totalH * 0.16))
         : 0;
       const captionBandH = safeCaption ? captionFontSize * 1.45 : 0;
       const imgAreaH = Math.max(8, totalH - captionBandH);
-      const imgAreaY = pdfBottomY + captionBandH;
 
       const scale = Math.min(
         totalW / Math.max(1, embedded.width),
@@ -845,15 +1169,21 @@ export async function applySignaturesToPdf(
       );
       const drawW = embedded.width * scale;
       const drawH = embedded.height * scale;
-      const drawX = pdfX + (totalW - drawW) / 2;
-      const drawY = imgAreaY + (imgAreaH - drawH) / 2;
+
+      const offsetVisualX = (totalW - drawW) / 2;
+      const offsetVisualBottomY = captionBandH + (imgAreaH - drawH) / 2;
+      const imgBottomLeft = tf.toPdf(
+        nx + offsetVisualX / Math.max(1, tf.visW),
+        ny + nh - offsetVisualBottomY / Math.max(1, tf.visH)
+      );
 
       page.drawImage(embedded, {
-        x: drawX,
-        y: drawY,
+        x: imgBottomLeft.x,
+        y: imgBottomLeft.y,
         width: drawW,
         height: drawH,
         opacity,
+        rotate: tf.rot === 0 ? undefined : degrees(tf.rot),
       });
 
       if (safeCaption && captionFont) {
@@ -862,13 +1192,15 @@ export async function applySignaturesToPdf(
         if (rawW > totalW && rawW > 0) {
           fittedSize = Math.max(5.5, (fittedSize * totalW) / rawW);
         }
+        const capPt = tf.toPdf(nx, Math.min(0.995, ny + nh - 1 / Math.max(1, tf.visH)));
         page.drawText(safeCaption, {
-          x: pdfX,
-          y: Math.max(box.y + 2, pdfBottomY + 1),
+          x: capPt.x,
+          y: capPt.y,
           size: fittedSize,
           font: captionFont,
           color: captionColor,
           opacity,
+          rotate: tf.rot === 0 ? undefined : degrees(tf.rot),
         });
       }
     }
@@ -944,7 +1276,7 @@ export function cropRgbaInkBounds(
 
 /**
  * Exports a drawn or typed HTML `<canvas>` into a tightly auto-cropped transparent PNG `dataUrl`
- * (`{ dataUrl, aspectRatio, width, height }`), releasing temporary canvas memory immediately.
+ * (`{ dataUrl, pngBytes, aspectRatio, width, height }`), releasing temporary canvas memory immediately.
  */
 export function exportCroppedSignatureCanvasDataUrl(
   canvas: HTMLCanvasElement,
@@ -1089,7 +1421,6 @@ export function renderTypedSignatureDataUrl(
     canvas.height = 0;
   }
 
-  // Headless / jsdom deterministic bitmap fallback so unit tests without 2D Canvas still receive valid PNG ink bytes
   const { r, g, b } = parseHexRgb255(colorHex);
   const w = Math.max(80, Math.min(480, trimmed.length * 18 + 24));
   const h = 48;
@@ -1121,7 +1452,7 @@ export function renderTypedSignatureDataUrl(
 export function renderTypedSignaturePng(
   text: string,
   colorHex = '#0f172a',
-  fontStyle: 'script' | 'serif' | 'mono' | 'sans' | 'cursive' = 'script'
+  fontStyle: TypedSignatureStyle = 'script'
 ): { pngBytes: Uint8Array; dataUrl: string } {
   const res = renderTypedSignatureDataUrl(text || 'Signature', fontStyle, colorHex);
   if (res) {

@@ -6,19 +6,25 @@ export interface UndoRedoState<T> {
   future: T[];
 }
 
-export function useUndoRedoHistory<T>(initialPresent: T, maxDepth = 40) {
-  const [history, setHistory] = useState<UndoRedoState<T>>({
-    past: [],
-    present: initialPresent,
-    future: [],
+export function useUndoRedoHistory<T>(
+  initialPresent: T | (() => T),
+  maxDepth = 40
+) {
+  const [history, setHistory] = useState<UndoRedoState<T>>(() => {
+    const resolved =
+      typeof initialPresent === 'function'
+        ? (initialPresent as () => T)()
+        : initialPresent;
+    return {
+      past: [],
+      present: resolved,
+      future: [],
+    };
   });
 
   const presentRef = useRef<T>(history.present);
   presentRef.current = history.present;
 
-  /**
-   * Updates `present` directly during live pointer drags without pushing intermediate snapshots.
-   */
   const setPresentLive = useCallback((updater: T | ((prev: T) => T)) => {
     setHistory((curr) => {
       const nextPresent =
@@ -33,9 +39,6 @@ export function useUndoRedoHistory<T>(initialPresent: T, maxDepth = 40) {
     });
   }, []);
 
-  /**
-   * Commits a discrete user action onto the undo stack and clears redo history.
-   */
   const commit = useCallback(
     (updater: T | ((prev: T) => T)) => {
       setHistory((curr) => {
@@ -60,10 +63,6 @@ export function useUndoRedoHistory<T>(initialPresent: T, maxDepth = 40) {
     [maxDepth]
   );
 
-  /**
-   * Commits a completed drag/resize gesture using the snapshot captured at `pointerdown`
-   * so clicking Undo reverses the entire gesture in one clean step.
-   */
   const commitFromSnapshot = useCallback(
     (beforeGesture: T, finalPresent?: T) => {
       setHistory((curr) => {
@@ -138,9 +137,14 @@ export function isEditableFormElement(target: EventTarget | null): boolean {
   return Boolean(target.isContentEditable);
 }
 
-export function isImeComposingKeyEvent(event: KeyboardEvent | React.KeyboardEvent): boolean {
+export function isImeComposingKeyEvent(
+  event: KeyboardEvent | React.KeyboardEvent
+): boolean {
   const native = 'nativeEvent' in event ? event.nativeEvent : event;
-  return Boolean(native.isComposing || (native as KeyboardEvent & { keyCode?: number }).keyCode === 229);
+  return Boolean(
+    native.isComposing ||
+      (native as KeyboardEvent & { keyCode?: number }).keyCode === 229
+  );
 }
 
 export function useCanvasKeyboardShortcuts(options: {

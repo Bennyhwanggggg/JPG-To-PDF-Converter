@@ -1,28 +1,52 @@
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { describe, expect, it } from 'vitest';
-import { encodeRgbaToPngBytes, findTextRedactionMatches } from '../src/lib/pdfCompressUnlockRedact';
+import { findTextRedactionMatches } from '../src/lib/pdfCompressUnlockRedact';
 import {
   applyAnnotationsToPdf,
   applySignaturesToPdf,
+  encodeBytesToBase64,
+  encodeRgbaToPng,
+  wrapTextLines,
 } from '../src/lib/pdfEditAndSign';
 
 function toPngDataUrl(pngBytes: Uint8Array): string {
-  return `data:image/png;base64,${Buffer.from(pngBytes).toString('base64')}`;
+  return `data:image/png;base64,${encodeBytesToBase64(pngBytes)}`;
 }
 
 function makeTestPng(width = 48, height = 20): Uint8Array {
-  const rgba = new Uint8ClampedArray(width * height * 4);
+  const rgba = new Uint8Array(width * height * 4);
   for (let i = 0; i < width * height; i++) {
     rgba[i * 4] = 20;
     rgba[i * 4 + 1] = 40;
     rgba[i * 4 + 2] = 160;
     rgba[i * 4 + 3] = 255;
   }
-  return encodeRgbaToPngBytes(rgba, width, height);
+  return encodeRgbaToPng(width, height, rgba);
 }
 
-describe('pdfEditAndSign — Interactive Edit PDF annotations & Sign PDF engines', () => {
-  it('applies text, rect, highlight, ellipse, line, freehand ink, and image annotations including Unicode safely', async () => {
+describe('pdfEditAndSign — Width-aware wrapping, annotations & Sign PDF engines', () => {
+  it('wraps multi-line paragraphs and ultra-long unbroken tokens strictly within maxWidthPt', async () => {
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+
+    const prose =
+      'This paragraph contains multiple flowing sentences that must wrap cleanly within the target column width.\nExplicit second paragraph line.';
+    const wrapped = wrapTextLines(prose, font, 12, 220);
+    expect(wrapped.length).toBeGreaterThanOrEqual(4);
+    expect(wrapped[wrapped.length - 1]).toBe('Explicit second paragraph line.');
+    for (const ln of wrapped) {
+      expect(font.widthOfTextAtSize(ln, 12)).toBeLessThanOrEqual(222);
+    }
+
+    const longUrl = `https://openpdf.bennyhwang.me/${'verylongtoken'.repeat(8)}`;
+    const urlLines = wrapTextLines(longUrl, font, 12, 180);
+    expect(urlLines.length).toBeGreaterThanOrEqual(3);
+    for (const ln of urlLines) {
+      expect(font.widthOfTextAtSize(ln, 12)).toBeLessThanOrEqual(182);
+    }
+  });
+
+  it('applies wrapped text, rect, highlight, ellipse, line, ink, and image annotations including Unicode safely', async () => {
     const baseDoc = await PDFDocument.create();
     baseDoc.addPage([600, 800]);
     baseDoc.addPage([600, 800]);
@@ -36,7 +60,8 @@ describe('pdfEditAndSign — Interactive Edit PDF annotations & Sign PDF engines
         pageIndex: 0,
         x: 0.1,
         y: 0.12,
-        text: 'Approved ✅ → Section 1 • Café — 東京 2026 🚀\nSecond Annotation Line',
+        width: 0.42,
+        text: 'Approved ✅ → Section 1 • Café — 東京 2026 🚀\nSecond Annotation Line that wraps cleanly when exceeding box width',
         fontSize: 14,
         bold: true,
         color: '#111827',
@@ -46,7 +71,7 @@ describe('pdfEditAndSign — Interactive Edit PDF annotations & Sign PDF engines
         kind: 'highlight',
         pageIndex: 0,
         x: 0.1,
-        y: 0.25,
+        y: 0.28,
         width: 0.45,
         height: 0.04,
       },
@@ -54,7 +79,7 @@ describe('pdfEditAndSign — Interactive Edit PDF annotations & Sign PDF engines
         kind: 'rect',
         pageIndex: 0,
         x: 0.1,
-        y: 0.35,
+        y: 0.36,
         width: 0.3,
         height: 0.1,
         strokeColor: '#dc2626',
@@ -65,7 +90,7 @@ describe('pdfEditAndSign — Interactive Edit PDF annotations & Sign PDF engines
         kind: 'ellipse',
         pageIndex: 0,
         x: 0.5,
-        y: 0.35,
+        y: 0.36,
         width: 0.25,
         height: 0.1,
         strokeColor: '#2563eb',
@@ -109,13 +134,16 @@ describe('pdfEditAndSign — Interactive Edit PDF annotations & Sign PDF engines
     const loaded = await PDFDocument.load(annotatedBytes);
     expect(loaded.getPageCount()).toBe(2);
 
-    const textMatches = await findTextRedactionMatches(annotatedBytes, 'Approved [OK]');
+    const textMatches = await findTextRedactionMatches(
+      annotatedBytes,
+      'Approved [OK]'
+    );
     expect(textMatches).toHaveLength(1);
     expect(textMatches[0].pageIndex).toBe(0);
 
     const line2Matches = await findTextRedactionMatches(
       annotatedBytes,
-      'Second Annotation Line',
+      'Second Annotation Line'
     );
     expect(line2Matches).toHaveLength(1);
   });

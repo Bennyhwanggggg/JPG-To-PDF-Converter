@@ -53,7 +53,6 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
     height: 841.89,
   });
   const [targetScope, setTargetScope] = useState<CropTargetScope>('all');
-  const [canvasReady, setCanvasReady] = useState<boolean>(false);
 
   const {
     present: margins,
@@ -119,12 +118,10 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
     if (!pdfDoc || !canvas) return;
     const desiredW = Math.max(640, Math.round(stageRef.current?.clientWidth || 760));
 
-    setCanvasReady(false);
     renderPdfPageOntoCanvas(pdfDoc, currentPage, canvas, desiredW)
       .then((m) => {
         if (!cancelled) {
           setPageSizePt({ width: m.pageWidthPt, height: m.pageHeightPt });
-          setCanvasReady(true);
         }
       })
       .catch(() => {});
@@ -158,10 +155,7 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
     moved: boolean;
   } | null>(null);
 
-  const beginCropDrag = (
-    e: React.PointerEvent,
-    mode: DragMode
-  ) => {
+  const beginCropDrag = (e: React.PointerEvent, mode: DragMode) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     e.stopPropagation();
     e.preventDefault();
@@ -201,7 +195,7 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
     g.moved = true;
 
     const o = g.origMargins;
-    const minRemaining = 10; // Keep at least 10% width/height
+    const minRemaining = 10;
 
     if (g.mode === 'draw-new') {
       const p0x = clamp(((g.startX - rect.left) / Math.max(1, rect.width)) * 100, 0, 100);
@@ -212,7 +206,14 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
       const right = 100 - Math.max(p0x, p1x);
       const top = Math.min(p0y, p1y);
       const bottom = 100 - Math.max(p0y, p1y);
-      if (100 - left - right >= minRemaining && 100 - top - bottom >= minRemaining) {
+      if (
+        100 - left - right >= minRemaining &&
+        100 - top - bottom >= minRemaining &&
+        left <= 45 &&
+        right <= 45 &&
+        top <= 45 &&
+        bottom <= 45
+      ) {
         setPresentLive({
           top: Math.round(top * 10) / 10,
           right: Math.round(right * 10) / 10,
@@ -226,13 +227,17 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
     if (g.mode === 'move') {
       const boxW = 100 - o.left - o.right;
       const boxH = 100 - o.top - o.bottom;
-      const nextLeft = clamp(o.left + dxPct, 0, 100 - boxW);
-      const nextTop = clamp(o.top + dyPct, 0, 100 - boxH);
+      const maxLeft = Math.min(45, 100 - boxW);
+      const minLeft = Math.max(0, 55 - boxW);
+      const maxTop = Math.min(45, 100 - boxH);
+      const minTop = Math.max(0, 55 - boxH);
+      const nextLeft = clamp(o.left + dxPct, minLeft, maxLeft);
+      const nextTop = clamp(o.top + dyPct, minTop, maxTop);
       setPresentLive({
         left: Math.round(nextLeft * 10) / 10,
-        right: Math.round((100 - nextLeft - boxW) * 10) / 10,
+        right: Math.round(clamp(100 - nextLeft - boxW, 0, 45) * 10) / 10,
         top: Math.round(nextTop * 10) / 10,
-        bottom: Math.round((100 - nextTop - boxH) * 10) / 10,
+        bottom: Math.round(clamp(100 - nextTop - boxH, 0, 45) * 10) / 10,
       });
       return;
     }
@@ -243,16 +248,16 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
     let nextRight = o.right;
 
     if (g.mode.includes('n')) {
-      nextTop = clamp(o.top + dyPct, 0, 100 - o.bottom - minRemaining);
+      nextTop = clamp(o.top + dyPct, 0, Math.min(45, 100 - o.bottom - minRemaining));
     }
     if (g.mode.includes('s')) {
-      nextBottom = clamp(o.bottom - dyPct, 0, 100 - o.top - minRemaining);
+      nextBottom = clamp(o.bottom - dyPct, 0, Math.min(45, 100 - o.top - minRemaining));
     }
     if (g.mode.includes('w')) {
-      nextLeft = clamp(o.left + dxPct, 0, 100 - o.right - minRemaining);
+      nextLeft = clamp(o.left + dxPct, 0, Math.min(45, 100 - o.right - minRemaining));
     }
     if (g.mode.includes('e')) {
-      nextRight = clamp(o.right - dxPct, 0, 100 - o.left - minRemaining);
+      nextRight = clamp(o.right - dxPct, 0, Math.min(45, 100 - o.left - minRemaining));
     }
 
     setPresentLive({
@@ -297,9 +302,8 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
   const croppedMmH = Math.round((croppedPtH * 25.4) / 72);
 
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
-      {/* Interactive Visual Crop Stage */}
-      <div className="space-y-2.5">
+    <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
+      <div className="min-w-0 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white px-3 py-2 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-center gap-1">
             <button
@@ -325,7 +329,6 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
             </button>
           </div>
 
-          {/* Live Dimensions Badge */}
           <div
             className="inline-flex items-center gap-1.5 rounded-xl bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-800 dark:bg-blue-950/60 dark:text-blue-200"
             data-testid="crop-live-dimensions"
@@ -362,7 +365,6 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
           <div
             ref={stageRef}
             data-testid="visual-page-stage"
-            data-canvas-ready={canvasReady ? 'true' : 'false'}
             onPointerDown={(e) => beginCropDrag(e, 'draw-new')}
             onPointerMove={handleCropPointerMove}
             onPointerUp={finishCropDrag}
@@ -375,7 +377,6 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
               className="block h-auto w-full rounded-lg"
             />
 
-            {/* Dimmed Outside Crop Masks */}
             <div
               style={{ height: `${margins.top}%` }}
               className="pointer-events-none absolute inset-x-0 top-0 bg-slate-950/45"
@@ -401,7 +402,6 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
               className="pointer-events-none absolute right-0 bg-slate-950/45"
             />
 
-            {/* Interactive Crop Box Overlay */}
             <div
               data-testid="crop-box-overlay"
               onPointerDown={(e) => beginCropDrag(e, 'move')}
@@ -417,14 +417,12 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
               }}
               className="absolute z-20 cursor-move border-2 border-blue-600 shadow-sm"
             >
-              {/* Rule-of-thirds subtle grid */}
               <div className="pointer-events-none absolute inset-0 grid grid-cols-3 grid-rows-3">
                 {Array.from({ length: 9 }).map((_, idx) => (
                   <div key={idx} className="border border-white/35" />
                 ))}
               </div>
 
-              {/* 4 Corner + 4 Edge Resize Handles */}
               {(
                 [
                   { mode: 'nw', cls: '-left-3 -top-3 cursor-nwse-resize' },
@@ -457,10 +455,9 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
         </div>
       </div>
 
-      {/* Inspector Controls */}
       <div
         ref={controlsContainerRef}
-        className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+        className="min-w-0 space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900"
       >
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-bold text-slate-900 dark:text-white">
@@ -476,7 +473,6 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
           </button>
         </div>
 
-        {/* Quick Presets */}
         <div className="grid grid-cols-3 gap-1.5">
           {(
             [
@@ -498,7 +494,6 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
           ))}
         </div>
 
-        {/* Numeric Top / Right / Bottom / Left Inputs */}
         <div className="grid grid-cols-2 gap-2.5">
           {(
             [
@@ -508,7 +503,10 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
               { key: 'left', label: 'Left %', testId: 'input-crop-left' },
             ] as const
           ).map((f) => (
-            <label key={f.key} className="block space-y-1 text-xs font-medium text-slate-600 dark:text-slate-300">
+            <label
+              key={f.key}
+              className="block space-y-1 text-xs font-medium text-slate-600 dark:text-slate-300"
+            >
               <span>{f.label}</span>
               <input
                 type="number"
@@ -524,7 +522,6 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
           ))}
         </div>
 
-        {/* Scope Selector */}
         <label className="block space-y-1 text-xs font-semibold text-slate-700 dark:text-slate-200">
           <span>Apply Crop To</span>
           <select

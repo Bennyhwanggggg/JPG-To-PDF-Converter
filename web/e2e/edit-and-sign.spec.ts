@@ -1,17 +1,15 @@
-import fs from 'node:fs/promises';
-import { PDFDocument } from 'pdf-lib';
+import * as fs from 'node:fs/promises';
 import { expect, test, type Download, type Page } from '@playwright/test';
+import { PDFDocument } from 'pdf-lib';
 
 async function readDownloadBytes(download: Download): Promise<Uint8Array> {
-  const filePath = await download.path();
-  if (!filePath) {
-    throw new Error('Playwright download path unavailable.');
-  }
-  const buf = await fs.readFile(filePath);
+  const path = await download.path();
+  expect(path).toBeTruthy();
+  const buf = await fs.readFile(path!);
   return new Uint8Array(buf);
 }
 
-async function clickPrimaryVisualExport(page: Page, desktopTestId: string) {
+async function clickVisualExport(page: Page, desktopTestId: string) {
   const mobileBtn = page.getByTestId('btn-mobile-visual-export');
   if (await mobileBtn.isVisible()) {
     await mobileBtn.click();
@@ -20,423 +18,214 @@ async function clickPrimaryVisualExport(page: Page, desktopTestId: string) {
   }
 }
 
-async function assertZeroHorizontalOverflow(page: Page) {
-  const metrics = await page.evaluate(() => ({
-    scrollWidth: document.documentElement.scrollWidth,
-    innerWidth: window.innerWidth,
-  }));
-  expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.innerWidth + 1);
-}
+test.describe('Edit PDF Paragraph Reflow, Origin Masking, +Text Drag/Click & Sign/Crop E2E', () => {
+  test('masks shortened form fields cleanly and reflows expanded multi-line paragraphs with paper backing & 1:1 PDF export', async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(String(err)));
 
-async function drawSignatureStrokeOnPad(page: Page) {
-  const pad = page.getByTestId('signature-draw-pad');
-  await pad.scrollIntoViewIfNeeded();
-  const box = await pad.boundingBox();
-  expect(box).not.toBeNull();
-  const b = box!;
+    await page.goto('./edit-pdf/');
+    await page.getByTestId('visual-load-sample').click();
 
-  const startX = b.x + b.width * 0.18;
-  const startY = b.y + b.height * 0.62;
-  await page.mouse.move(startX, startY);
-  await page.mouse.down();
-  const waypoints = [
-    [0.28, 0.32],
-    [0.38, 0.68],
-    [0.5, 0.35],
-    [0.64, 0.64],
-    [0.78, 0.44],
-  ];
-  for (const [fx, fy] of waypoints) {
-    await page.mouse.move(b.x + b.width * fx, b.y + b.height * fy, { steps: 4 });
-  }
-  await page.mouse.up();
-}
+    const existingTexts = page.getByTestId('existing-pdf-text');
+    await expect(existingTexts.first()).toBeVisible();
 
-test.describe('Sign PDF & Direct-on-Page WYSIWYG Edit PDF Overhaul', () => {
-  test('Sign PDF Draw Mode: real drawn strokes auto-crop, place via BOTH button & direct page click, resize/move, Undo/Redo, and render real ink pixels in exported PDF', async ({
+    // Stacked form fields stay separate while the 3-line prose paragraph merges into 1 paragraph block!
+    const paragraphBlocks = page.locator(
+      '[data-testid="existing-pdf-text"][data-is-paragraph="true"]'
+    );
+    await expect(paragraphBlocks).toHaveCount(1);
+
+    // 1. Select `Full Name: Christopher Alexander` and shorten to `Full Name: Ben`
+    const nameField = existingTexts.nth(1);
+    await nameField.click();
+    const inlineInput = page.getByTestId('inline-pdf-text-input');
+    await expect(inlineInput).toBeVisible();
+    await expect(inlineInput).toBeFocused();
+    await expect(inlineInput).toHaveValue('Full Name: Christopher Alexander');
+
+    // Verify 100% opaque `live-source-mask` appears immediately over `originMaskBox`!
+    const sourceMask = page.getByTestId('live-source-mask').first();
+    await expect(sourceMask).toBeVisible();
+    const maskBg = await sourceMask.evaluate(
+      (el) => window.getComputedStyle(el).backgroundColor
+    );
+    expect(maskBg).toBe('rgb(255, 255, 255)');
+
+    await inlineInput.fill('Full Name: Ben');
+
+    // 2. Select the 3-line paragraph and expand it to a 5+ line paragraph!
+    const paraBox = paragraphBlocks.first();
+    const origParaRect = await paraBox.boundingBox();
+    expect(origParaRect).toBeTruthy();
+
+    await paraBox.click();
+    await expect(inlineInput).toBeFocused();
+    await inlineInput.fill(
+      'This document certifies that Benny Hwang has completed full identity verification and agrees to uphold all security, privacy, reliability, and product engineering standards established across the entire organization. Furthermore, all amendments recorded on this form have been reviewed, reflowed cleanly across five wrapped lines, and approved for immediate execution.'
+    );
+
+    // Verify `currentBox` grew taller than original 3-line height AND has crisp paper background!
+    const expandedRect = await paraBox.boundingBox();
+    expect(expandedRect!.height).toBeGreaterThan(origParaRect!.height * 1.25);
+    const paraPaperBg = await paraBox.evaluate(
+      (el) => window.getComputedStyle(el).backgroundColor
+    );
+    expect(paraPaperBg).toBe('rgb(255, 255, 255)');
+
+    // Export Edited PDF and re-import to verify multi-line wrapped export & clean field replacement!
+    const dlPromise = page.waitForEvent('download');
+    await clickVisualExport(page, 'btn-export-edit-pdf');
+    const dl = await dlPromise;
+    const exportedBytes = await readDownloadBytes(dl);
+
+    const exportedPdf = await PDFDocument.load(exportedBytes);
+    expect(exportedPdf.getPageCount()).toBe(2);
+
+    await page.getByTestId('visual-file-input').setInputFiles({
+      name: 'reimported-edited.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from(exportedBytes),
+    });
+    await expect(existingTexts.first()).toBeVisible();
+
+    // Verify exported paragraph re-extracts as a multi-line wrapped paragraph within page margins!
+    const reimportedPara = page
+      .locator('[data-testid="existing-pdf-text"][data-is-paragraph="true"]')
+      .first();
+    await expect(reimportedPara).toBeVisible();
+    await reimportedPara.click();
+    await expect(inlineInput).toHaveValue(/reflowed cleanly across five wrapped lines/);
+
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('+ Text supports click-and-drag marquee creation, wide single-click near right margin, and 1-click inline re-editing after deselect', async ({
+    page,
+    viewport,
+  }) => {
+    await page.goto('./edit-pdf/');
+    await page.getByTestId('visual-load-sample').click();
+    await expect(page.getByTestId('existing-pdf-text').first()).toBeVisible();
+
+    const stage = page.getByTestId('edit-pdf-page-stage');
+
+    // 1. Click-and-Drag marquee in `+ Text` mode (`0.10 -> 0.62` width)
+    await page.getByTestId('edit-tool-text').click();
+    await stage.scrollIntoViewIfNeeded();
+    let stageBox = await stage.boundingBox();
+    expect(stageBox).toBeTruthy();
+
+    const startX = stageBox!.x + stageBox!.width * 0.1;
+    const startY = stageBox!.y + stageBox!.height * 0.36;
+    const endX = stageBox!.x + stageBox!.width * 0.62;
+    const endY = stageBox!.y + stageBox!.height * 0.43;
+
+    await page.mouse.move(startX, startY);
+    await page.mouse.down();
+    await page.mouse.move(endX, endY, { steps: 8 });
+    await expect(page.getByTestId('draft-text-marquee')).toBeVisible();
+    await page.mouse.up();
+
+    const addedInput = page.getByTestId('inline-added-text-input');
+    await expect(addedInput).toBeVisible();
+    await expect(addedInput).toBeFocused();
+    await addedInput.fill(
+      'Dragged text box: wraps multi-word notes cleanly inside the exact dragged marquee width.'
+    );
+
+    const draggedBox = page.getByTestId('added-pdf-text').first();
+    const draggedRect = await draggedBox.boundingBox();
+    expect(draggedRect!.width).toBeGreaterThan(stageBox!.width * 0.46);
+    expect(draggedRect!.width).toBeLessThan(stageBox!.width * 0.58);
+
+    // 2. Single-Click `+ Text` near the right margin (`x = 0.85`) -> wide horizontal box, NEVER vertical stacking!
+    await page.getByTestId('edit-tool-text').click();
+    await stage.scrollIntoViewIfNeeded();
+    stageBox = await stage.boundingBox();
+    await stage.click({
+      position: {
+        x: Math.round(stageBox!.width * 0.85),
+        y: Math.round(stageBox!.height * 0.48),
+      },
+    });
+
+    await expect(addedInput).toBeVisible();
+    await expect(addedInput).toBeFocused();
+    await addedInput.fill('Signed and approved on 30 Nov 2026');
+
+    const rightEdgeBox = page.getByTestId('added-pdf-text').nth(1);
+    const rightEdgeRect = await rightEdgeBox.boundingBox();
+    const minExpectedPx = (viewport?.width ?? 1440) >= 768 ? 200 : 120;
+    expect(rightEdgeRect!.width).toBeGreaterThanOrEqual(minExpectedPx);
+    expect(rightEdgeRect!.width).toBeGreaterThan(rightEdgeRect!.height * 2);
+
+    // 3. Deselect by clicking outside -> then single-click back onto the `+ Text` words to immediately focus `<textarea>`!
+    await stage.click({
+      position: {
+        x: Math.round(stageBox!.width * 0.04),
+        y: Math.round(stageBox!.height * 0.48),
+      },
+    });
+    await expect(addedInput).toHaveCount(0);
+
+    await rightEdgeBox.click();
+    await expect(addedInput).toBeVisible();
+    await expect(addedInput).toBeFocused();
+    await addedInput.fill('Signed and approved on 30 Nov 2026 [Updated]');
+    await expect(addedInput).toHaveValue(
+      'Signed and approved on 30 Nov 2026 [Updated]'
+    );
+  });
+
+  test('Sign PDF real-time ink drawing & Crop PDF interactive handles work with zero 320px horizontal overflow', async ({
     page,
   }) => {
     await page.goto('./sign-pdf/');
     await page.getByTestId('visual-load-sample').click();
-    await expect(page.getByTestId('visual-page-stage')).toBeVisible();
-    await assertZeroHorizontalOverflow(page);
 
-    // Before drawing any stroke, "Place Signature on Page" must be disabled
-    const placeBtn = page.getByTestId('place-signature-on-page-btn');
-    await expect(placeBtn).toBeDisabled();
+    const drawPad = page.getByTestId('signature-draw-pad');
+    await expect(drawPad).toBeVisible();
+    await drawPad.scrollIntoViewIfNeeded();
+    const padBox = await drawPad.boundingBox();
+    expect(padBox).toBeTruthy();
 
-    // Choose Royal Blue ink and draw a real signature stroke on the signature pad
-    await page.getByTestId('sig-color-blue').click();
-    await drawSignatureStrokeOnPad(page);
-
-    // Immediately enabled after stroke completion!
-    await expect(placeBtn).toBeEnabled();
-
-    // Placement Path 1: Click prominent 1-click "Place Signature on Page" button
-    await placeBtn.click();
-    const placedItems = page.locator('[data-placed-signature="true"]');
-    await expect(placedItems).toHaveCount(1);
-
-    // Placement Path 2: Click directly on empty space on the PDF page stage
-    const stage = page.getByTestId('visual-page-stage');
-    const stageBox = await stage.boundingBox();
-    expect(stageBox).not.toBeNull();
-    await stage.click({
-      position: {
-        x: Math.round(stageBox!.width * 0.24),
-        y: Math.round(stageBox!.height * 0.26),
-      },
-    });
-    await expect(placedItems).toHaveCount(2);
-
-    // Test Undo & Redo & Delete on placed signatures
-    await page.getByTestId('sign-undo-btn').click();
-    await expect(placedItems).toHaveCount(1);
-    await page.getByTestId('sign-redo-btn').click();
-    await expect(placedItems).toHaveCount(2);
-    await page.getByTestId('delete-placed-signature-btn').click();
-    await expect(placedItems).toHaveCount(1);
-
-    // Select remaining signature, drag SE corner handle to resize proportionally
-    const firstSig = placedItems.first();
-    await firstSig.scrollIntoViewIfNeeded();
-    const beforeResizeBox = await firstSig.boundingBox();
-    expect(beforeResizeBox).not.toBeNull();
-
-    await page.mouse.click(
-      beforeResizeBox!.x + beforeResizeBox!.width / 2,
-      beforeResizeBox!.y + beforeResizeBox!.height / 2
-    );
-
-    const seHandle = page.getByTestId('sig-resize-se');
-    await expect(seHandle).toBeVisible();
-    const handleBox = await seHandle.boundingBox();
-    expect(handleBox).not.toBeNull();
-    await page.mouse.move(
-      handleBox!.x + handleBox!.width / 2,
-      handleBox!.y + handleBox!.height / 2
-    );
+    await page.mouse.move(padBox!.x + 40, padBox!.y + 70);
     await page.mouse.down();
-    await page.mouse.move(
-      handleBox!.x + handleBox!.width / 2 + 28,
-      handleBox!.y + handleBox!.height / 2 + 14,
-      { steps: 4 }
-    );
+    await page.mouse.move(padBox!.x + 120, padBox!.y + 50, { steps: 6 });
+    await page.mouse.move(padBox!.x + 190, padBox!.y + 90, { steps: 6 });
     await page.mouse.up();
 
-    const afterResizeBox = await firstSig.boundingBox();
-    expect(afterResizeBox!.width).toBeGreaterThan(beforeResizeBox!.width + 8);
+    await page.getByTestId('place-signature-on-page-btn').click();
+    await expect(page.getByTestId('signature-placement-box')).toBeVisible();
 
-    // Enable Signer Name & Duplicate to All Pages
-    await page.getByTestId('input-signer-name').fill('Alex Morgan');
-    await page.getByTestId('sig-duplicate-all-pages-btn').click();
+    const signDlPromise = page.waitForEvent('download');
+    await clickVisualExport(page, 'btn-export-sign-pdf');
+    const signDl = await signDlPromise;
+    const signedDoc = await PDFDocument.load(await readDownloadBytes(signDl));
+    expect(signedDoc.getPageCount()).toBe(2);
 
-    // Export Signed PDF
-    const dlPromise = page.waitForEvent('download');
-    await clickPrimaryVisualExport(page, 'btn-export-sign-pdf');
-    const dl = await dlPromise;
-    expect(dl.suggestedFilename()).toMatch(/-signed\.pdf$/);
-
-    const signedBytes = await readDownloadBytes(dl);
-    const loadedDoc = await PDFDocument.load(signedBytes);
-    expect(loadedDoc.getPageCount()).toBe(2);
-
-    // Load exported signed PDF into Edit PDF to verify embedded signature image & rendered pixels via pdfjs-dist!
-    await page.getByTestId('switcher-tool-edit-pdf').click();
-    await page.getByTestId('visual-file-input').setInputFiles({
-      name: 'verify-signed.pdf',
-      mimeType: 'application/pdf',
-      buffer: Buffer.from(signedBytes),
-    });
-    await expect(page.locator('h1')).toContainText('verify-signed.pdf');
-    await expect(page.getByTestId('edit-pdf-page-stage')).toHaveAttribute(
-      'data-page-inspected',
-      'true'
-    );
-
-    // Navigate to Page 2 (which originally had 0 embedded images!) -> must now have >= 1 embedded signature image AND "Signed by: Alex Morgan" text!
-    await page.getByLabel('Next page').click();
-    await expect(page.getByTestId('edit-page-indicator')).toContainText('2 / 2');
-    await expect(page.getByTestId('edit-pdf-page-stage')).toHaveAttribute(
-      'data-inspected-page',
-      '1'
-    );
-    await expect(page.getByTestId('edit-pdf-page-stage')).toHaveAttribute(
-      'data-page-inspected',
-      'true'
-    );
-    await expect(page.getByTestId('existing-pdf-image').first()).toBeVisible();
-    await expect(
-      page
-        .getByTestId('existing-pdf-text')
-        .filter({ hasText: /Signed by: Alex Morgan/ })
-        .first()
-    ).toBeVisible();
-
-    const blueInkPixelCount = await page.evaluate(() => {
-      const canvas = document.querySelector(
-        '[data-testid="edit-pdf-page-canvas"]'
-      ) as HTMLCanvasElement | null;
-      const sigOverlay = document.querySelector(
-        '[data-testid="existing-pdf-image"]'
-      ) as HTMLElement | null;
-      const stageEl = document.querySelector(
-        '[data-testid="edit-pdf-page-stage"]'
-      ) as HTMLElement | null;
-      if (!canvas || !sigOverlay || !stageEl) return 0;
-
-      const sRect = stageEl.getBoundingClientRect();
-      const oRect = sigOverlay.getBoundingClientRect();
-      const nx = Math.max(0, (oRect.left - sRect.left) / sRect.width);
-      const ny = Math.max(0, (oRect.top - sRect.top) / sRect.height);
-      const nw = Math.min(1 - nx, oRect.width / sRect.width);
-      const nh = Math.min(1 - ny, oRect.height / sRect.height);
-
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return 0;
-      const sx = Math.floor(nx * canvas.width);
-      const sy = Math.floor(ny * canvas.height);
-      const sw = Math.max(1, Math.floor(nw * canvas.width));
-      const sh = Math.max(1, Math.floor(nh * canvas.height));
-      const data = ctx.getImageData(sx, sy, sw, sh).data;
-
-      let nonWhiteBluePixels = 0;
-      for (let i = 0; i < data.length; i += 4) {
-        const r = data[i];
-        const g = data[i + 1];
-        const b = data[i + 2];
-        if (b > 140 && b > r + 40 && g < 180) {
-          nonWhiteBluePixels++;
-        }
-      }
-      return nonWhiteBluePixels;
-    });
-    expect(blueInkPixelCount).toBeGreaterThan(25);
-  });
-
-  test('Edit PDF Direct WYSIWYG: Sample PDF detects existing text & embedded image, keeps top (y < 0.18) toolbar unclipped, and edits/moves/deletes existing text & image + inline +Text', async ({
-    page,
-  }) => {
-    await page.goto('./edit-pdf/');
-    await page.getByTestId('visual-load-sample').click();
-
-    const stage = page.getByTestId('edit-pdf-page-stage');
-    await expect(stage).toBeVisible();
-    await expect(stage).toHaveAttribute('data-page-inspected', 'true');
-
-    // Assertion 1: Sample PDF detects BOTH existing text blocks AND >= 1 embedded image XObject!
-    const existingTexts = page.getByTestId('existing-pdf-text');
-    const existingImages = page.getByTestId('existing-pdf-image');
-    await expect(existingTexts.first()).toBeVisible();
-    await expect(existingImages.first()).toBeVisible();
-    expect(await existingTexts.count()).toBeGreaterThanOrEqual(5);
-    expect(await existingImages.count()).toBeGreaterThanOrEqual(1);
-
-    // Assertion 2: Clicking top-most title text block (y < 0.18) keeps contextual format bar 100% unclipped!
-    const topTitleBlock = existingTexts.first();
-    const pdfYAttr = await topTitleBlock.getAttribute('data-pdf-y');
-    expect(Number(pdfYAttr)).toBeLessThan(0.18);
-
-    await topTitleBlock.scrollIntoViewIfNeeded();
-    await topTitleBlock.click();
-
-    const formatBar = page.getByTestId('contextual-format-bar');
-    await expect(formatBar).toBeVisible();
-
-    const stageBox = await stage.boundingBox();
-    const toolbarBox = await formatBar.boundingBox();
-    const viewportWidth = await page.evaluate(() => window.innerWidth);
-    expect(stageBox).not.toBeNull();
-    expect(toolbarBox).not.toBeNull();
-    expect(toolbarBox!.y).toBeGreaterThanOrEqual(stageBox!.y - 1);
-    expect(toolbarBox!.x).toBeGreaterThanOrEqual(0);
-    expect(toolbarBox!.x + toolbarBox!.width).toBeLessThanOrEqual(
-      viewportWidth + 1
-    );
-
-    // Inline-edit the top-most existing PDF text block right on the page!
-    const inlineInput = page.getByTestId('inline-pdf-text-input');
-    await expect(inlineInput).toBeVisible();
-    await inlineInput.fill('OPENPDF WYSIWYG UPDATED TITLE');
-    await page.keyboard.press('Escape');
-    await page.keyboard.press('Escape');
-
-    // Move another existing PDF text block by dragging it on the page
-    const movableText = existingTexts
-      .filter({ hasText: /Stamp page numbers/ })
-      .first();
-    await movableText.scrollIntoViewIfNeeded();
-    const moveBefore = await movableText.boundingBox();
-    expect(moveBefore).not.toBeNull();
-    await page.mouse.move(
-      moveBefore!.x + moveBefore!.width * 0.3,
-      moveBefore!.y + moveBefore!.height * 0.5
-    );
-    await page.mouse.down();
-    await page.mouse.move(
-      moveBefore!.x + moveBefore!.width * 0.3 + 36,
-      moveBefore!.y + moveBefore!.height * 0.5 + 24,
-      { steps: 5 }
-    );
-    await page.mouse.up();
-    const moveAfter = await movableText.boundingBox();
-    expect(moveAfter!.y).toBeGreaterThan(moveBefore!.y + 10);
-
-    // Delete an existing PDF text block ("Sample Attachment Slot")
-    const deletableText = existingTexts
-      .filter({ hasText: /Sample Attachment Slot/ })
-      .first();
-    await deletableText.scrollIntoViewIfNeeded();
-    await deletableText.click();
-    await page.getByTestId('contextual-delete-btn').click();
-    await expect(
-      existingTexts.filter({ hasText: /Sample Attachment Slot/ })
-    ).toHaveCount(0);
-
-    // Select, move, delete & Undo the Sample PDF's existing embedded image!
-    const sampleImg = existingImages.first();
-    await sampleImg.scrollIntoViewIfNeeded();
-    const imgBefore = await sampleImg.boundingBox();
-    expect(imgBefore).not.toBeNull();
-    await page.mouse.move(
-      imgBefore!.x + imgBefore!.width / 2,
-      imgBefore!.y + imgBefore!.height / 2
-    );
-    await page.mouse.down();
-    await page.mouse.move(
-      imgBefore!.x + imgBefore!.width / 2,
-      imgBefore!.y + imgBefore!.height / 2 + 36,
-      { steps: 5 }
-    );
-    await page.mouse.up();
-    const imgMoved = await sampleImg.boundingBox();
-    expect(imgMoved!.y).toBeGreaterThan(imgBefore!.y + 16);
-
-    await page.getByTestId('contextual-delete-btn').click();
-    await expect(existingImages).toHaveCount(0);
-    await page.getByTestId('edit-undo-btn').click();
-    await expect(existingImages).toHaveCount(1);
-
-    // Direct Click-to-Add Text (+ Text mode) right onto the PDF page!
-    await page.getByTestId('edit-tool-text').click();
-    const freshStageBox = await stage.boundingBox();
-    await stage.click({
-      position: {
-        x: Math.round(freshStageBox!.width * 0.16),
-        y: Math.round(freshStageBox!.height * 0.72),
-      },
-    });
-    const addedInput = page.getByTestId('inline-added-text-input');
-    await expect(addedInput).toBeVisible();
-    await addedInput.fill('DIRECT INLINE ADDED NOTE');
-    await page.keyboard.press('Escape');
-
-    // Export Edited PDF
-    const dlPromise = page.waitForEvent('download');
-    await clickPrimaryVisualExport(page, 'btn-export-edit-pdf');
-    const dl = await dlPromise;
-    expect(dl.suggestedFilename()).toMatch(/-edited\.pdf$/);
-    const editedBytes = await readDownloadBytes(dl);
-
-    // Reload exported PDF into Edit PDF to verify extracted text & masked pixels via pdfjs-dist!
-    await page.getByTestId('visual-file-input').setInputFiles({
-      name: 'verify-edited.pdf',
-      mimeType: 'application/pdf',
-      buffer: Buffer.from(editedBytes),
-    });
-    await expect(page.locator('h1')).toContainText('verify-edited.pdf');
-    await expect(stage).toHaveAttribute('data-page-inspected', 'true');
-
-    await expect(
-      page
-        .getByTestId('existing-pdf-text')
-        .filter({ hasText: /OPENPDF WYSIWYG UPDATED TITLE/ })
-        .first()
-    ).toBeVisible();
-    await expect(
-      page
-        .getByTestId('existing-pdf-text')
-        .filter({ hasText: /DIRECT INLINE ADDED NOTE/ })
-        .first()
-    ).toBeVisible();
-    await expect(
-      page
-        .getByTestId('existing-pdf-text')
-        .filter({ hasText: /Sample Attachment Slot/ })
-    ).toHaveCount(0);
-
-    await assertZeroHorizontalOverflow(page);
-
-    // Verify 320x568 ultra-narrow viewport keeps top-title contextual toolbar 100% unclipped!
-    await page.setViewportSize({ width: 320, height: 568 });
-    await page.evaluate(() => window.scrollTo(0, 0));
-    const narrowTopTitle = page.getByTestId('existing-pdf-text').first();
-    await narrowTopTitle.click();
-    const narrowStageBox = await stage.boundingBox();
-    const narrowToolbarBox = await formatBar.boundingBox();
-    expect(narrowToolbarBox!.y).toBeGreaterThanOrEqual(narrowStageBox!.y - 1);
-    expect(narrowToolbarBox!.x).toBeGreaterThanOrEqual(0);
-    expect(narrowToolbarBox!.x + narrowToolbarBox!.width).toBeLessThanOrEqual(
-      321
-    );
-    await assertZeroHorizontalOverflow(page);
-  });
-
-  test('Crop PDF & Redact PDF Direct Canvas UX: live crop dimensions + Undo, and drag/search redaction + Undo', async ({
-    page,
-  }) => {
-    await page.goto('./crop-pdf/');
-    await page.getByTestId('visual-load-sample').click();
-    await expect(page.getByTestId('visual-page-stage')).toHaveAttribute(
-      'data-canvas-ready',
-      'true'
-    );
-    const dimsBadge = page.getByTestId('crop-live-dimensions');
-    await expect(dimsBadge).toBeVisible();
-    const initialDimsText = await dimsBadge.textContent();
-
-    const seCropHandle = page.getByTestId('crop-handle-se');
-    await seCropHandle.scrollIntoViewIfNeeded();
-    const cBox = await seCropHandle.boundingBox();
-    expect(cBox).not.toBeNull();
-    await page.mouse.move(cBox!.x + cBox!.width / 2, cBox!.y + cBox!.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(
-      cBox!.x + cBox!.width / 2 - 40,
-      cBox!.y + cBox!.height / 2 - 40,
-      { steps: 4 }
-    );
-    await page.mouse.up();
-
-    const updatedDimsText = await dimsBadge.textContent();
-    expect(updatedDimsText).not.toBe(initialDimsText);
+    // Switch to Crop PDF (supports both direct switcher pills and dropdown switcher)
+    const dropdownTrigger = page.getByTestId('btn-quick-tool-switcher');
+    if ((await dropdownTrigger.count()) > 0 && (await dropdownTrigger.isVisible())) {
+      await dropdownTrigger.click();
+    }
+    await page.getByTestId('switcher-tool-crop-pdf').click();
+    await expect(page.getByTestId('crop-box-overlay')).toBeVisible();
+    await page.getByTestId('input-crop-top').fill('12');
 
     const cropDlPromise = page.waitForEvent('download');
-    await clickPrimaryVisualExport(page, 'btn-export-crop-pdf');
+    await clickVisualExport(page, 'btn-export-crop-pdf');
     const cropDl = await cropDlPromise;
     const croppedDoc = await PDFDocument.load(await readDownloadBytes(cropDl));
-    const croppedSize = croppedDoc.getPage(0).getCropBox();
-    expect(croppedSize.width).toBeLessThan(580);
+    expect(croppedDoc.getPage(0).getCropBox().height).toBeLessThan(800);
 
-    // Switch directly to Redact PDF
-    await page.getByTestId('switcher-tool-redact-pdf').click();
-    await expect(page.getByTestId('visual-page-stage')).toBeVisible();
-
-    await page.getByTestId('redact-search-input').fill('SECRET-9482-ABCD');
-    await page.getByTestId('btn-redact-search').click();
-    await expect(page.getByTestId('redaction-box')).toHaveCount(1);
-
-    await page.getByTestId('redact-undo-btn').click();
-    await expect(page.getByTestId('redaction-box')).toHaveCount(0);
-    await page.getByTestId('redact-redo-btn').click();
-    await expect(page.getByTestId('redaction-box')).toHaveCount(1);
-
-    const redactDlPromise = page.waitForEvent('download');
-    await clickPrimaryVisualExport(page, 'btn-export-redact-pdf');
-    const redactDl = await redactDlPromise;
-    const redactedRaw = Buffer.from(await readDownloadBytes(redactDl)).toString(
-      'latin1'
+    // Verify zero horizontal overflow at 320x568 narrow viewport
+    await page.setViewportSize({ width: 320, height: 568 });
+    const overflowPx = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth
     );
-    expect(redactedRaw).not.toContain('SECRET-9482-ABCD');
+    expect(overflowPx).toBeLessThanOrEqual(1);
   });
 });

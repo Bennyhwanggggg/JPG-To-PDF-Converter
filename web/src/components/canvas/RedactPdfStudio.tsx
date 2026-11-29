@@ -10,10 +10,7 @@ import {
   Undo2,
   X,
 } from 'lucide-react';
-import {
-  findTextRedactionMatches,
-  type RedactionRegion,
-} from '../../lib/pdfCompressUnlockRedact';
+import { findTextRedactionMatches } from '../../lib/pdfCompressUnlockRedact';
 import {
   isImeComposingKeyEvent,
   useCanvasKeyboardShortcuts,
@@ -24,8 +21,14 @@ import {
   renderPdfPageOntoCanvas,
 } from './pdfCanvasRenderer';
 
-export interface RedactBoxItem extends RedactionRegion {
+export interface RedactBoxItem {
   id: string;
+  pageIndex: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  label?: string;
   matchedText?: string;
 }
 
@@ -175,14 +178,25 @@ export const RedactPdfStudio: React.FC<RedactPdfStudioProps> = ({
     onEscape: () => setSelectedBoxId(null),
   });
 
-  const runSearchAndMark = async (query: string, useRegex = false) => {
+  const runSearchAndMark = async (
+    query: string,
+    useRegex = false,
+    labelPrefix?: string
+  ) => {
     if (!query.trim()) return;
     setIsSearching(true);
     try {
-      const matches = await findTextRedactionMatches(pdfBytes, query, {
-        useRegex,
-      });
-      if (matches.length === 0) {
+      const rawMatches = await findTextRedactionMatches(
+        pdfBytes,
+        query,
+        {
+          isRegex: useRegex,
+          useRegex,
+          labelPrefix,
+        } as unknown as Parameters<typeof findTextRedactionMatches>[2]
+      );
+
+      if (rawMatches.length === 0) {
         onToast?.(
           'info',
           'No matches found',
@@ -193,19 +207,28 @@ export const RedactPdfStudio: React.FC<RedactPdfStudioProps> = ({
         return;
       }
 
-      const addedItems: RedactBoxItem[] = matches.map((m) => ({
-        id: nextRedactId(),
-        pageIndex: m.pageIndex,
-        x: Math.max(0, m.x - 0.004),
-        y: Math.max(0, m.y - 0.003),
-        width: Math.min(1 - Math.max(0, m.x - 0.004), m.width + 0.008),
-        height: Math.min(1 - Math.max(0, m.y - 0.003), m.height + 0.006),
-        label: m.text,
-        matchedText: m.text,
-      }));
+      const addedItems: RedactBoxItem[] = rawMatches.map((m) => {
+        const matchLabel =
+          (m as { text?: string; label?: string }).text ??
+          (m as { label?: string }).label ??
+          labelPrefix ??
+          query;
+        const x = Math.max(0, m.x - 0.004);
+        const y = Math.max(0, m.y - 0.003);
+        return {
+          id: nextRedactId(),
+          pageIndex: m.pageIndex,
+          x,
+          y,
+          width: Math.min(1 - x, m.width + 0.008),
+          height: Math.min(1 - y, m.height + 0.006),
+          label: matchLabel,
+          matchedText: matchLabel,
+        };
+      });
 
       commit((curr) => [...curr, ...addedItems]);
-      setCurrentPage(matches[0].pageIndex);
+      setCurrentPage(rawMatches[0].pageIndex);
       onToast?.(
         'success',
         `Marked ${addedItems.length} redaction${addedItems.length === 1 ? '' : 's'}`,
@@ -222,7 +245,6 @@ export const RedactPdfStudio: React.FC<RedactPdfStudioProps> = ({
     }
   };
 
-  // Drag-to-draw redaction rectangle directly on page
   const drawGestureRef = useRef<{
     pointerId: number;
     startX: number;
@@ -241,7 +263,10 @@ export const RedactPdfStudio: React.FC<RedactPdfStudioProps> = ({
   const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     const target = e.target as HTMLElement;
-    if (target.closest('[data-redaction-box]') || target.closest('[data-redact-remove]')) {
+    if (
+      target.closest('[data-redaction-box]') ||
+      target.closest('[data-redact-remove]')
+    ) {
       return;
     }
     e.preventDefault();
@@ -295,7 +320,7 @@ export const RedactPdfStudio: React.FC<RedactPdfStudioProps> = ({
     const id = nextRedactId();
     commit((curr) => [
       ...curr,
-      { id, pageIndex: currentPage, x, y, width, height },
+      { id, pageIndex: currentPage, x, y, width, height, label: 'Manual area' },
     ]);
     setSelectedBoxId(id);
   };
@@ -303,13 +328,11 @@ export const RedactPdfStudio: React.FC<RedactPdfStudioProps> = ({
   const pageRedactions = redactions.filter((r) => r.pageIndex === currentPage);
 
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
-      {/* Left: Search Bar + Interactive Redaction Stage */}
-      <div className="space-y-2.5">
-        {/* Search & PII Quick-Scan Bar */}
+    <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
+      <div className="min-w-0 space-y-2.5">
         <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <div className="flex flex-wrap gap-2">
-            <div className="relative min-w-[180px] flex-1">
+            <div className="relative min-w-[160px] flex-1">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
@@ -348,7 +371,13 @@ export const RedactPdfStudio: React.FC<RedactPdfStudioProps> = ({
                   key={pii.id}
                   type="button"
                   data-testid={pii.testId}
-                  onClick={() => void runSearchAndMark(pii.pattern, true)}
+                  onClick={() =>
+                    void runSearchAndMark(
+                      pii.pattern,
+                      true,
+                      pii.label.replace(/^\+\s*/, '')
+                    )
+                  }
                   className="min-h-9 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                 >
                   {pii.label}
@@ -403,7 +432,6 @@ export const RedactPdfStudio: React.FC<RedactPdfStudioProps> = ({
           </div>
         </div>
 
-        {/* Interactive Drag-to-Redact Page Stage */}
         <div className="flex justify-center rounded-2xl border border-slate-200 bg-slate-100/80 p-2 sm:p-4 dark:border-slate-800 dark:bg-slate-950/70">
           <div
             ref={stageRef}
@@ -475,10 +503,9 @@ export const RedactPdfStudio: React.FC<RedactPdfStudioProps> = ({
         </div>
       </div>
 
-      {/* Right Column: Redaction Summary & Fill Style */}
       <div
         ref={controlsContainerRef}
-        className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+        className="min-w-0 space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900"
       >
         <div className="flex items-center justify-between">
           <h2 className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-900 dark:text-white">

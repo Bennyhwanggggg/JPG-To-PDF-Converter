@@ -10,11 +10,11 @@ import {
   Type,
 } from 'lucide-react';
 import {
+  clampDimensionsForWebKitCanvas,
   exportCroppedSignatureCanvasDataUrl,
   renderTypedSignatureDataUrl,
   type TypedSignatureStyle,
 } from '../../lib/pdfEditAndSign';
-import { clampDimensionsForWebKit } from './pdfCanvasRenderer';
 
 export interface ActiveSignatureAsset {
   dataUrl: string;
@@ -24,9 +24,9 @@ export interface ActiveSignatureAsset {
 }
 
 export const SIGNATURE_INK_COLORS = [
-  { id: 'black', label: 'Black ink', hex: '#0f172a' },
-  { id: 'blue', label: 'Blue ink', hex: '#1d4ed8' },
-  { id: 'crimson', label: 'Crimson ink', hex: '#be123c' },
+  { id: 'black', label: 'Midnight Black', hex: '#0f172a' },
+  { id: 'blue', label: 'Royal Blue', hex: '#1d4ed8' },
+  { id: 'crimson', label: 'Crimson Ink', hex: '#be123c' },
 ] as const;
 
 export const STROKE_WIDTH_PRESETS = [
@@ -56,7 +56,7 @@ function extractInitials(fullName: string): string {
     .trim()
     .split(/\s+/)
     .filter(Boolean);
-  if (parts.length === 0) return 'AM';
+  if (parts.length === 0) return 'JS';
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return parts
     .slice(0, 3)
@@ -86,10 +86,9 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
 
   const [typedText, setTypedText] = useState<string>('');
   const [typedStyle, setTypedStyle] = useState<TypedSignatureStyle>('cursive');
-  const [uploadedAsset, setUploadedAsset] = useState<ActiveSignatureAsset | null>(
-    null
-  );
   const [uploadName, setUploadName] = useState<string>('');
+  const [uploadedAsset, setUploadedAsset] =
+    useState<ActiveSignatureAsset | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
   const drawCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -134,7 +133,6 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
     }
   }, [onSignatureChange, tab]);
 
-  // Recompute typed signature whenever text, font style, or ink color changes in Type mode
   useEffect(() => {
     if (tab !== 'type') return;
     if (!typedText.trim()) {
@@ -177,7 +175,7 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
     try {
       canvas.setPointerCapture(e.pointerId);
     } catch {
-      // Synthetic pointer events in headless tests may omit active pointer registration
+      // ignore synthetic events
     }
 
     const pt = toCanvasBackingPoint(canvas, e.clientX, e.clientY);
@@ -188,7 +186,7 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
 
     const ctx = canvas.getContext('2d');
     if (ctx) {
-      const r = Math.max(1.4, (strokePx * pt.scale) / 2);
+      const r = Math.max(1.2, (strokePx * pt.scale) / 2);
       ctx.fillStyle = inkColor;
       ctx.beginPath();
       ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
@@ -214,7 +212,7 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
     if (!ctx) return;
 
     ctx.strokeStyle = inkColor;
-    ctx.lineWidth = Math.max(1.6, strokePx * pt.scale);
+    ctx.lineWidth = Math.max(1.5, strokePx * pt.scale);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
@@ -272,7 +270,7 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
         const naturalW = Math.max(1, img.naturalWidth || img.width || 320);
         const naturalH = Math.max(1, img.naturalHeight || img.height || 120);
         const scale = Math.min(1, 960 / Math.max(naturalW, naturalH));
-        const clamped = clampDimensionsForWebKit(
+        const clamped = clampDimensionsForWebKitCanvas(
           Math.max(1, Math.round(naturalW * scale)),
           Math.max(1, Math.round(naturalH * scale))
         );
@@ -340,14 +338,13 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
 
   return (
     <div
-      className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-4"
+      className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-4"
       data-testid="signature-creator-panel"
     >
       <h2 className="mb-2.5 text-sm font-bold text-slate-900 dark:text-white">
         Create Signature
       </h2>
 
-      {/* Mode Switcher Tabs */}
       <div className="mb-3 flex items-center justify-between gap-2">
         <div
           className="grid flex-1 grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800"
@@ -360,7 +357,7 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
             aria-selected={tab === 'draw'}
             data-testid="sig-tab-draw"
             onClick={() => handleTabSwitch('draw')}
-            className={`flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-semibold transition sm:text-sm ${
+            className={`flex min-h-11 items-center justify-center gap-1 rounded-lg px-1.5 text-xs font-semibold transition sm:gap-1.5 sm:px-2 sm:text-sm ${
               tab === 'draw'
                 ? 'bg-white text-blue-700 shadow-sm dark:bg-slate-900 dark:text-blue-400'
                 : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
@@ -375,7 +372,7 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
             aria-selected={tab === 'type'}
             data-testid="sig-tab-type"
             onClick={() => handleTabSwitch('type')}
-            className={`flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-semibold transition sm:text-sm ${
+            className={`flex min-h-11 items-center justify-center gap-1 rounded-lg px-1.5 text-xs font-semibold transition sm:gap-1.5 sm:px-2 sm:text-sm ${
               tab === 'type'
                 ? 'bg-white text-blue-700 shadow-sm dark:bg-slate-900 dark:text-blue-400'
                 : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
@@ -390,7 +387,7 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
             aria-selected={tab === 'upload'}
             data-testid="sig-tab-upload"
             onClick={() => handleTabSwitch('upload')}
-            className={`flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-semibold transition sm:text-sm ${
+            className={`flex min-h-11 items-center justify-center gap-1 rounded-lg px-1.5 text-xs font-semibold transition sm:gap-1.5 sm:px-2 sm:text-sm ${
               tab === 'upload'
                 ? 'bg-white text-blue-700 shadow-sm dark:bg-slate-900 dark:text-blue-400'
                 : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
@@ -402,7 +399,6 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
         </div>
       </div>
 
-      {/* Ink Color & Thickness Row (for Draw & Type) */}
       {tab !== 'upload' && (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5" role="group" aria-label="Ink color">
@@ -437,7 +433,7 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
           </div>
 
           {tab === 'draw' && (
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1">
               {STROKE_WIDTH_PRESETS.map((preset) => (
                 <button
                   key={preset.id}
@@ -457,7 +453,7 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
                 data-testid="sig-clear-canvas-btn"
                 onClick={clearDrawCanvas}
                 disabled={!hasDrawnInk}
-                className="ml-1 inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-200 px-2 text-xs font-medium text-slate-600 transition hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-200 px-2 text-xs font-medium text-slate-600 transition hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
               >
                 <Eraser className="h-3.5 w-3.5" />
                 <span>Clear Pad</span>
@@ -467,7 +463,6 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
         </div>
       )}
 
-      {/* Draw Pad kept mounted across tab switches so drawn strokes never vanish */}
       <div
         className={
           tab === 'draw'
@@ -475,9 +470,9 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
             : 'hidden'
         }
       >
-        <div className="pointer-events-none absolute inset-x-5 bottom-7 border-b border-slate-300/90 dark:border-slate-700">
-          <span className="absolute -top-5 left-0 text-[11px] font-medium text-slate-400">
-            Sign here (mouse, trackpad, finger, or Apple Pencil)
+        <div className="pointer-events-none absolute inset-x-4 bottom-7 border-b border-slate-300/90 dark:border-slate-700">
+          <span className="absolute -top-5 left-0 truncate text-[11px] font-medium text-slate-400">
+            Sign here (mouse, trackpad, or touch)
           </span>
         </div>
 
@@ -503,7 +498,7 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
 
       {tab === 'type' && (
         <div className="space-y-2.5">
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <label htmlFor="sig-type-input" className="sr-only">
               Type your signature or initials
             </label>
@@ -512,9 +507,9 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
               type="text"
               value={typedText}
               onChange={(e) => setTypedText(e.target.value)}
-              placeholder="Type your name or initials (e.g. Alex Morgan)"
+              placeholder="Type your name or initials"
               data-testid="input-typed-signature"
-              className="min-h-11 flex-1 rounded-xl border border-slate-300 bg-white px-3.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+              className="min-h-11 min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
             />
             <button
               type="button"
@@ -543,7 +538,7 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
                 key={opt.id}
                 type="button"
                 onClick={() => setTypedStyle(opt.id)}
-                className={`min-h-11 rounded-xl border px-2.5 py-1.5 text-left transition ${
+                className={`min-h-11 min-w-0 rounded-xl border px-2.5 py-1.5 text-left transition ${
                   typedStyle === opt.id
                     ? 'border-blue-600 bg-blue-50/80 text-blue-800 dark:border-blue-500 dark:bg-blue-950/50 dark:text-blue-200'
                     : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
@@ -594,7 +589,6 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
         </div>
       )}
 
-      {/* Prominent 1-Click Place Signature on Page Button + Quick Date Stamp */}
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <button
           type="button"
@@ -605,7 +599,7 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
               onPlaceSignatureOnPage(activeSignature);
             }
           }}
-          className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500 dark:disabled:bg-slate-800 dark:disabled:text-slate-500"
+          className="inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl bg-blue-600 px-3 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500 sm:px-4 sm:text-sm dark:disabled:bg-slate-800 dark:disabled:text-slate-500"
         >
           <Sparkles className="h-4 w-4 shrink-0" />
           <span>Place Signature on Page</span>
@@ -617,7 +611,7 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
             data-testid="place-date-stamp-btn"
             onClick={onPlaceDateStampOnPage}
             title="Stamp today's date onto the page"
-            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 sm:text-sm"
+            className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 sm:text-sm"
           >
             <Calendar className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
             <span>+ Date</span>
@@ -625,20 +619,19 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
         )}
       </div>
 
-      <p className="mt-2 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-        <Stamp className="h-3.5 w-3.5 shrink-0 text-blue-600 dark:text-blue-400" />
+      <p className="mt-2 flex items-start gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+        <Stamp className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-600 dark:text-blue-400" />
         <span>
           {canPlaceSignature
             ? 'Ready! Click "Place Signature on Page" or tap anywhere directly on the PDF page.'
             : tab === 'draw'
-              ? 'Draw at least one stroke above to enable placing onto the PDF page.'
+              ? 'Draw at least one stroke above to customize, or drag the starter signature on the page.'
               : tab === 'type'
                 ? 'Type your name or initials above to place onto the PDF page.'
                 : 'Upload a PNG, JPG, WebP, or SVG signature stamp above.'}
         </span>
       </p>
 
-      {/* Signer Name, Date Caption & Multi-Page Controls */}
       <div className="mt-3 space-y-2 rounded-xl border border-slate-200/80 bg-slate-50/70 p-2.5 dark:border-slate-800 dark:bg-slate-950/40">
         <label className="flex min-h-8 cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
           <input
