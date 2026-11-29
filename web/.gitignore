@@ -1,0 +1,22 @@
+# Dependencies
+node_modules/
+
+# Production build
+dist/
+dist-ssr/
+
+# Vite cache
+.vite/
+
+# Playwright & test artifacts
+playwright-report/
+test-results/
+blob-report/
+playwright/.cache/
+coverage/
+
+# Logs & OS files
+*.log
+npm-debug.log*
+.DS_Store
+*.local

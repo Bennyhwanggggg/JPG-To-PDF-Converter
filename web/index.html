@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      try {
+        var savedTheme = localStorage.getItem('pdf-studio-theme');
+        if (savedTheme === 'dark' || savedTheme === 'light') {
+          document.querySelector('meta[name="color-scheme"]').content = savedTheme;
+          document.documentElement.dataset.theme = savedTheme;
+          if (savedTheme === 'dark') document.documentElement.classList.add('dark');
+        } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+          document.documentElement.dataset.theme = 'dark';
+          document.documentElement.classList.add('dark');
+        } else {
+          document.documentElement.dataset.theme = 'light';
+        }
+      } catch (e) {}
+    </script>
+    <title>PDF &amp; Image Studio — 100% Client-Side Converter, Merger &amp; Splitter</title>
+    <meta
+      name="description"
+      content="Convert images (JPG, PNG, WebP, GIF, BMP, SVG, AVIF, TIFF, ICO) to PDF, render PDFs to high-DPI images, and visually merge, reorder, rotate, and split PDF pages — 100% in your browser with zero server uploads."
+    />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%234f46e5'/%3E%3Cpath d='M18 14h18l10 10v26a4 4 0 0 1-4 4H18a4 4 0 0 1-4-4V18a4 4 0 0 1 4-4z' fill='%23fff'/%3E%3Cpath d='M36 14v10h10' fill='%23c7d2fe'/%3E%3Ccircle cx='25' cy='34' r='4' fill='%234f46e5'/%3E%3Cpath d='M20 46l8-9 6 6 5-5 5 8H20z' fill='%236366f1'/%3E%3C/svg%3E"
+    />
+  </head>
+  <body class="min-h-screen antialiased selection:bg-indigo-500/20 selection:text-indigo-600 dark:selection:text-indigo-300">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
