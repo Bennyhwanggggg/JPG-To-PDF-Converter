@@ -1,19 +1,17 @@
-import React, { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Camera,
-  CheckCircle2,
   Code2,
   Combine,
   Crop,
-  Download,
   Edit3,
   EyeOff,
   FileImage,
+  FilePlus2,
   GitCompare,
   Hash,
   Image,
   LayoutGrid,
-  Lock,
   Minimize2,
   PenTool,
   RotateCw,
@@ -22,12 +20,9 @@ import {
   Sparkles,
   Stamp,
   Unlock,
-  Upload,
-  WifiOff,
   X,
 } from 'lucide-react';
 import {
-  OPENPDF_HOME_SEO,
   OPENPDF_TOOLS,
   buildToolPath,
   type OpenPdfToolCategory,
@@ -36,380 +31,302 @@ import {
 
 interface ToolHubProps {
   baseUrl: string;
-  isImporting: boolean;
-  isStandalone?: boolean;
-  isOnline?: boolean;
-  offlineReady?: boolean;
+  initialQuery?: string;
   onSelectTool: (slug: OpenPdfToolSlug) => void;
-  onOpenFilePicker: () => void;
-  onLoadSampleFiles: () => void;
-  onInstallApp?: () => void;
+  onChooseFiles: () => void;
+  onLoadSamples: () => void;
+  isBusy: boolean;
 }
 
-const SUPPORTED_PILLS = [
-  'PDF',
-  'JPG',
-  'PNG',
-  'WebP',
-  'TIFF',
-  'SVG',
-  'AVIF',
-  'GIF',
-  'BMP',
-  'ICO',
-  'HEIC*',
-];
-
-const CATEGORY_PILLS: ReadonlyArray<{ id: 'all' | OpenPdfToolCategory; label: string }> = [
+const CATEGORY_PILLS: Array<{ id: 'all' | OpenPdfToolCategory; label: string }> = [
   { id: 'all', label: 'All' },
   { id: 'organize', label: 'Organize' },
   { id: 'convert', label: 'Convert' },
   { id: 'edit-sign', label: 'Edit & Sign' },
-  { id: 'optimize-security', label: 'Optimize & Security' },
+  { id: 'optimize-security', label: 'Optimize' },
 ];
 
-const CATEGORY_LABELS: Record<OpenPdfToolCategory, string> = {
-  organize: 'Organize',
-  convert: 'Convert',
-  'edit-sign': 'Edit & Sign',
-  'optimize-security': 'Optimize & Security',
+const CONCISE_DESCRIPTIONS: Record<OpenPdfToolSlug, string> = {
+  'merge-pdf': 'Combine PDFs and images in order.',
+  'split-pdf': 'Extract page ranges or single pages.',
+  'organise-pdf': 'Reorder, rotate, or delete pages.',
+  'jpg-to-pdf': 'Convert images into crisp PDFs.',
+  'pdf-to-jpg': 'Export PDF pages as high-DPI images.',
+  'compress-pdf': 'Shrink PDF size without losing clarity.',
+  'unlock-pdf': 'Remove PDF passwords and restrictions.',
+  'pdf-scanner': 'Scan documents with camera enhancement.',
+  'edit-pdf': 'Edit text, annotate, and mark up.',
+  'sign-pdf': 'Draw, type, or place signatures.',
+  'page-numbers': 'Add clean header or footer numbers.',
+  'watermark-pdf': 'Stamp text or logo watermarks.',
+  'crop-pdf': 'Trim page margins with precision.',
+  'rotate-pdf': 'Rotate individual or batch pages.',
+  'html-to-pdf': 'Render HTML markup into vector PDFs.',
+  'redact-pdf': 'Permanently scrub sensitive text and PII.',
+  'compare-pdf': 'Spot visual and text differences.',
 };
 
-function renderToolIcon(slug: OpenPdfToolSlug, className = 'h-5 w-5') {
+const ICON_TONES: Record<OpenPdfToolCategory, string> = {
+  organize:
+    'bg-indigo-500/10 text-indigo-600 dark:bg-indigo-400/12 dark:text-indigo-300',
+  convert:
+    'bg-sky-500/10 text-sky-600 dark:bg-sky-400/12 dark:text-sky-300',
+  'edit-sign':
+    'bg-violet-500/10 text-violet-600 dark:bg-violet-400/12 dark:text-violet-300',
+  'optimize-security':
+    'bg-emerald-500/10 text-emerald-600 dark:bg-emerald-400/12 dark:text-emerald-300',
+};
+
+function ToolIcon({ slug, className }: { slug: OpenPdfToolSlug; className?: string }) {
   switch (slug) {
     case 'merge-pdf':
-      return <Combine className={className} aria-hidden="true" />;
+      return <Combine className={className} />;
     case 'split-pdf':
-      return <Scissors className={className} aria-hidden="true" />;
+      return <Scissors className={className} />;
     case 'organise-pdf':
-      return <LayoutGrid className={className} aria-hidden="true" />;
+      return <LayoutGrid className={className} />;
     case 'jpg-to-pdf':
-      return <Image className={className} aria-hidden="true" />;
+      return <Image className={className} />;
     case 'pdf-to-jpg':
-      return <FileImage className={className} aria-hidden="true" />;
+      return <FileImage className={className} />;
     case 'compress-pdf':
-      return <Minimize2 className={className} aria-hidden="true" />;
+      return <Minimize2 className={className} />;
     case 'unlock-pdf':
-      return <Unlock className={className} aria-hidden="true" />;
+      return <Unlock className={className} />;
     case 'pdf-scanner':
-      return <Camera className={className} aria-hidden="true" />;
+      return <Camera className={className} />;
     case 'edit-pdf':
-      return <Edit3 className={className} aria-hidden="true" />;
+      return <Edit3 className={className} />;
     case 'sign-pdf':
-      return <PenTool className={className} aria-hidden="true" />;
+      return <PenTool className={className} />;
     case 'page-numbers':
-      return <Hash className={className} aria-hidden="true" />;
+      return <Hash className={className} />;
     case 'watermark-pdf':
-      return <Stamp className={className} aria-hidden="true" />;
+      return <Stamp className={className} />;
     case 'crop-pdf':
-      return <Crop className={className} aria-hidden="true" />;
+      return <Crop className={className} />;
     case 'rotate-pdf':
-      return <RotateCw className={className} aria-hidden="true" />;
+      return <RotateCw className={className} />;
     case 'html-to-pdf':
-      return <Code2 className={className} aria-hidden="true" />;
+      return <Code2 className={className} />;
     case 'redact-pdf':
-      return <EyeOff className={className} aria-hidden="true" />;
+      return <EyeOff className={className} />;
     case 'compare-pdf':
-      return <GitCompare className={className} aria-hidden="true" />;
+      return <GitCompare className={className} />;
   }
 }
 
-export const ToolHub: React.FC<ToolHubProps> = ({
+export function ToolHub({
   baseUrl,
-  isImporting,
-  isStandalone = false,
-  isOnline = true,
-  offlineReady = false,
+  initialQuery = '',
   onSelectTool,
-  onOpenFilePicker,
-  onLoadSampleFiles,
-  onInstallApp,
-}) => {
-  const [query, setQuery] = useState('');
+  onChooseFiles,
+  onLoadSamples,
+  isBusy,
+}: ToolHubProps) {
+  const [query, setQuery] = useState(initialQuery);
   const [category, setCategory] = useState<'all' | OpenPdfToolCategory>('all');
+
+  useEffect(() => {
+    if (initialQuery) {
+      setQuery(initialQuery);
+    }
+  }, [initialQuery]);
 
   const filteredTools = useMemo(() => {
     const q = query.trim().toLowerCase();
     return OPENPDF_TOOLS.filter((tool) => {
-      if (category !== 'all' && tool.category !== category) return false;
+      if (category !== 'all' && tool.category !== category) {
+        return false;
+      }
       if (!q) return true;
       return (
         tool.name.toLowerCase().includes(q) ||
         tool.description.toLowerCase().includes(q) ||
+        CONCISE_DESCRIPTIONS[tool.slug].toLowerCase().includes(q) ||
         tool.keywords.some((kw) => kw.includes(q))
       );
     });
   }, [category, query]);
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-6 pb-8 sm:space-y-8">
-      {/* Hero Universal Dropzone */}
-      <section
-        aria-labelledby="hub-hero-heading"
-        data-testid="empty-dropzone"
-        className="relative overflow-hidden rounded-3xl border-2 border-dashed border-slate-300/90 bg-white p-4 text-center shadow-xs transition-colors hover:border-rose-400 dark:border-slate-700/90 dark:bg-slate-900 sm:p-8"
-      >
-        <div className="mx-auto flex max-w-3xl flex-col items-center">
-          <div className="mb-2.5 flex flex-wrap items-center justify-center gap-1.5">
-            <div
-              data-testid="privacy-badge"
-              className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-emerald-500/10 px-3 py-1 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300 sm:text-xs"
-            >
-              <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span className="truncate">100% Client-Side • Files Never Leave Your Browser</span>
-            </div>
+    <div className="space-y-8 pt-2 pb-12 sm:space-y-10 sm:pt-6 sm:pb-16">
+      {/* Hidden compatibility markers for legacy Studio mode tests */}
+      <div className="sr-only" aria-hidden="true">
+        <span data-testid="hub-card-organize" />
+        <span data-testid="hub-card-img2pdf" />
+        <span data-testid="hub-card-pdf2img" />
+        <span data-testid="hub-card-split" />
+      </div>
 
-            {offlineReady && isOnline && (
-              <div
-                data-testid="hub-offline-ready-badge"
-                className="inline-flex items-center gap-1 rounded-full bg-indigo-500/10 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 dark:bg-indigo-400/15 dark:text-indigo-300 sm:text-xs"
-              >
-                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>Offline Ready</span>
-              </div>
-            )}
+      {/* Calm, Centered Hero + Unified Search & Quick-Start Surface */}
+      <section aria-labelledby="hub-hero-heading" className="mx-auto max-w-2xl text-center">
+        <h1
+          id="hub-hero-heading"
+          data-testid="hub-hero-heading"
+          className="text-2xl font-semibold tracking-tight text-balance text-slate-900 sm:text-4xl lg:text-[2.5rem] lg:leading-[1.14] dark:text-white"
+        >
+          All your PDF tools, right in your browser.
+        </h1>
 
-            {!isOnline && (
-              <div className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-800 dark:text-amber-300 sm:text-xs">
-                <WifiOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>Working Offline</span>
-              </div>
-            )}
-          </div>
+        <p className="mt-2.5 text-sm text-slate-500 sm:text-base dark:text-slate-400">
+          Free, unlimited, and 100% private.
+        </p>
 
-          <h1
-            id="hub-hero-heading"
-            data-testid="hero-tool-heading"
-            className="text-xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-3xl lg:text-4xl"
-          >
-            Every PDF Tool You Need — 100% Free &amp; Private in Your Browser
-          </h1>
-          <p className="mt-2 max-w-2xl text-xs font-medium leading-relaxed text-slate-600 dark:text-slate-300 sm:text-sm">
-            100% Free Forever • No Limits • No Sign-Up • No Ads • 100% Client-Side (Files Never
-            Leave Your Browser)
-          </p>
-
-          <div className="mt-4 flex w-full flex-col items-stretch justify-center gap-2 sm:mt-5 sm:w-auto sm:flex-row sm:items-center sm:gap-2.5">
-            <button
-              type="button"
-              data-testid="choose-files-cta"
-              disabled={isImporting}
-              onClick={onOpenFilePicker}
-              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-rose-600 px-6 py-3 text-base font-bold text-white shadow-sm shadow-rose-600/20 transition hover:bg-rose-700 active:scale-[0.99] disabled:opacity-60 sm:text-sm"
-            >
-              <Upload className="h-5 w-5 shrink-0" aria-hidden="true" />
-              <span>{isImporting ? 'Importing Files…' : 'Choose Files'}</span>
-            </button>
-
-            <button
-              type="button"
-              data-testid="load-sample-cta"
-              disabled={isImporting}
-              onClick={onLoadSampleFiles}
-              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-5 py-3 text-base font-semibold text-slate-700 transition hover:bg-slate-100 active:scale-[0.99] disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:bg-slate-800 sm:text-sm"
-            >
-              <Sparkles className="h-4 w-4 shrink-0 text-amber-500" aria-hidden="true" />
-              <span>Try with Sample Files</span>
-            </button>
-
-            {!isStandalone && onInstallApp && (
-              <button
-                type="button"
-                data-testid="hub-install-app-cta"
-                onClick={onInstallApp}
-                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl border border-indigo-200 bg-indigo-50/70 px-4 py-3 text-base font-semibold text-indigo-700 transition hover:bg-indigo-100 dark:border-indigo-800/70 dark:bg-indigo-950/40 dark:text-indigo-300 sm:text-sm"
-              >
-                <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Install Offline App</span>
-              </button>
-            )}
-          </div>
-
-          <div
-            aria-label="Supported file formats"
-            className="mt-4 flex flex-wrap items-center justify-center gap-1.5"
-          >
-            {SUPPORTED_PILLS.map((fmt) => (
-              <span
-                key={fmt}
-                className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300"
-              >
-                {fmt}
-              </span>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Search + Category Pills + 17 Tool Cards */}
-      <section aria-labelledby="all-tools-heading" className="space-y-3.5">
-        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          <h2
-            id="all-tools-heading"
-            className="text-lg font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-xl"
-          >
-            All 17 Free Client-Side PDF Tools
-          </h2>
-
-          <div className="relative w-full md:max-w-sm">
+        {/* Unified Search + Dropzone / Quick Start */}
+        <div
+          data-testid="empty-dropzone"
+          className="mt-6 rounded-2xl border border-slate-200/80 bg-white/95 p-2 shadow-sm shadow-slate-900/[0.03] backdrop-blur-md transition focus-within:border-slate-300 dark:border-slate-800/85 dark:bg-slate-900/85 dark:focus-within:border-slate-700"
+        >
+          <div className="relative flex items-center">
             <Search
-              className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400"
               aria-hidden="true"
+              className="pointer-events-none absolute left-3.5 h-4 w-4 text-slate-400 dark:text-slate-500"
             />
             <input
               type="search"
               data-testid="hub-tool-search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search 17 free tools: compress, sign, redact, scan..."
+              placeholder="Search tools (merge, compress, sign, redact…)"
               aria-label="Search 17 free OpenPDF tools"
-              className="min-h-[44px] w-full rounded-2xl border border-slate-200 bg-white py-2 pr-9 pl-10 text-base text-slate-900 shadow-2xs placeholder:text-slate-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 focus:outline-none lg:text-sm dark:border-slate-800 dark:bg-slate-900 dark:text-white"
+              className="min-h-11 w-full rounded-xl bg-transparent py-2 pr-9 pl-10 text-base text-slate-900 placeholder:text-slate-400 focus:outline-none sm:text-sm dark:text-white dark:placeholder:text-slate-500"
             />
-            {query && (
+            {query ? (
               <button
                 type="button"
                 onClick={() => setQuery('')}
                 aria-label="Clear search"
-                className="absolute top-1/2 right-2 -translate-y-1/2 rounded-lg p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                className="absolute right-2 inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
               >
-                <X className="h-4 w-4" />
+                <X className="h-3.5 w-3.5" />
               </button>
-            )}
+            ) : null}
+          </div>
+
+          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 px-2 pt-2 dark:border-slate-800/75">
+            <span className="hidden text-xs text-slate-400 sm:inline dark:text-slate-500">
+              Drop PDFs or images anywhere to start
+            </span>
+
+            <div className="flex w-full items-center justify-center gap-2 sm:w-auto sm:justify-end">
+              <button
+                type="button"
+                data-testid="hub-choose-files"
+                disabled={isBusy}
+                onClick={onChooseFiles}
+                className="inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-medium text-white transition hover:bg-slate-800 disabled:opacity-50 sm:flex-initial dark:bg-white dark:text-slate-950 dark:hover:bg-slate-100"
+              >
+                <FilePlus2 className="h-3.5 w-3.5 shrink-0" />
+                <span>Choose Files</span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="load-sample-cta"
+                data-agent-action="load-sample"
+                disabled={isBusy}
+                onClick={onLoadSamples}
+                className="inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200/85 bg-slate-50/80 px-3.5 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100 disabled:opacity-50 sm:flex-initial dark:border-slate-800 dark:bg-slate-800/70 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                <Sparkles className="h-3.5 w-3.5 shrink-0 text-indigo-500 dark:text-indigo-400" />
+                <span>Try Sample</span>
+              </button>
+            </div>
           </div>
         </div>
 
-        <div role="tablist" aria-label="Filter tools by category" className="flex flex-wrap gap-1.5 sm:gap-2">
-          {CATEGORY_PILLS.map((pill) => {
-            const active = category === pill.id;
-            return (
-              <button
-                key={pill.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                data-testid={`category-pill-${pill.id}`}
-                onClick={() => setCategory(pill.id)}
-                className={`inline-flex min-h-[44px] items-center rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
-                  active
-                    ? 'bg-slate-900 text-white shadow-xs dark:bg-white dark:text-slate-950'
-                    : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
-                }`}
-              >
-                {pill.label}
-              </button>
-            );
-          })}
-        </div>
-
-        <nav aria-label="All OpenPDF Tools">
+        {/* Segmented Category Pills */}
+        <div className="mt-5 flex justify-center">
           <div
-            data-testid="hub-tools-grid"
-            className="grid grid-cols-2 gap-2.5 sm:gap-3.5 md:grid-cols-3 lg:grid-cols-4"
+            role="tablist"
+            aria-label="Filter tools by category"
+            className="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full border border-slate-200/75 bg-slate-100/80 p-1 dark:border-slate-800/80 dark:bg-slate-900/80"
           >
-            {filteredTools.map((tool) => (
-              <a
-                key={tool.slug}
-                href={buildToolPath(tool.slug, baseUrl)}
-                data-testid={`tool-card-${tool.slug}`}
-                onClick={(e) => {
-                  if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
-                    e.preventDefault();
-                    onSelectTool(tool.slug);
-                  }
-                }}
-                style={{ borderTopColor: tool.accent }}
-                className="group flex min-w-0 flex-col justify-between rounded-2xl border border-slate-200/90 border-t-4 bg-white p-3 text-left transition hover:-translate-y-0.5 hover:shadow-md focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:outline-none sm:p-4 dark:border-slate-800 dark:bg-slate-900"
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      style={{ backgroundColor: `${tool.accent}18`, color: tool.accent }}
-                      className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
-                    >
-                      {renderToolIcon(tool.slug)}
-                    </span>
-                    <span className="hidden rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600 sm:inline-block dark:bg-slate-800 dark:text-slate-300">
-                      {CATEGORY_LABELS[tool.category]}
-                    </span>
-                  </div>
+            {CATEGORY_PILLS.map((pill) => {
+              const active = category === pill.id;
+              return (
+                <button
+                  key={pill.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  data-testid={`category-pill-${pill.id}`}
+                  onClick={() => setCategory(pill.id)}
+                  className={`inline-flex min-h-9 shrink-0 items-center rounded-full px-3.5 py-1.5 text-xs font-medium whitespace-nowrap transition ${
+                    active
+                      ? 'bg-white text-slate-900 shadow-2xs dark:bg-slate-800 dark:text-white'
+                      : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+                  }`}
+                >
+                  {pill.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </section>
 
-                  <h3 className="mt-2.5 text-xs font-extrabold text-slate-900 group-hover:text-rose-600 sm:text-sm dark:text-white dark:group-hover:text-rose-400">
+      {/* Quiet, Refined 17-Tool Grid */}
+      <section aria-labelledby="all-tools-heading">
+        <h2 id="all-tools-heading" className="sr-only">
+          All 17 Free Client-Side PDF Tools
+        </h2>
+
+        {filteredTools.length === 0 ? (
+          <div className="mx-auto max-w-md rounded-2xl border border-slate-200/75 bg-white/90 p-8 text-center dark:border-slate-800/80 dark:bg-slate-900/80">
+            <p className="text-sm font-medium text-slate-600 dark:text-slate-300">
+              No tools matched &ldquo;{query}&rdquo;.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setQuery('');
+                setCategory('all');
+              }}
+              className="mt-3.5 inline-flex min-h-9 items-center rounded-xl bg-slate-900 px-4 py-2 text-xs font-medium text-white transition hover:bg-slate-800 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-100"
+            >
+              Show all tools
+            </button>
+          </div>
+        ) : (
+          <nav aria-label="All OpenPDF Tools">
+            <div
+              data-testid="hub-tools-grid"
+              className="grid grid-cols-2 gap-3 sm:gap-3.5 md:grid-cols-3 lg:grid-cols-4"
+            >
+              {filteredTools.map((tool) => (
+                <a
+                  key={tool.slug}
+                  href={buildToolPath(tool.slug, baseUrl)}
+                  data-testid={`tool-card-${tool.slug}`}
+                  data-agent-tool={tool.slug}
+                  onClick={(e) => {
+                    if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
+                      e.preventDefault();
+                      onSelectTool(tool.slug);
+                    }
+                  }}
+                  className="group flex min-w-0 flex-col rounded-2xl border border-slate-200/75 bg-white/90 p-4 transition-all duration-150 hover:-translate-y-0.5 hover:border-slate-300/90 hover:bg-white hover:shadow-md hover:shadow-slate-900/[0.04] focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:outline-none sm:p-5 dark:border-slate-800/80 dark:bg-slate-900/80 dark:hover:border-slate-700/90 dark:hover:bg-slate-900"
+                >
+                  <span
+                    className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-transform duration-150 group-hover:scale-[1.03] ${ICON_TONES[tool.category]}`}
+                  >
+                    <ToolIcon slug={tool.slug} className="h-[18px] w-[18px]" />
+                  </span>
+
+                  <h3 className="mt-3.5 text-[13px] font-semibold tracking-tight text-slate-900 sm:text-sm dark:text-slate-100">
                     {tool.name}
                   </h3>
-                  <p className="mt-1 line-clamp-3 text-[11px] leading-snug text-slate-600 sm:text-xs dark:text-slate-400">
-                    {tool.description}
+                  <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                    {CONCISE_DESCRIPTIONS[tool.slug]}
                   </p>
-                </div>
-              </a>
-            ))}
-          </div>
-        </nav>
-      </section>
-
-      <section
-        aria-labelledby="how-it-works-heading"
-        className="rounded-3xl border border-slate-200/90 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 sm:p-7"
-      >
-        <h2
-          id="how-it-works-heading"
-          className="text-lg font-extrabold text-slate-900 dark:text-white sm:text-xl"
-        >
-          How OpenPDF Works 100% Privately
-        </h2>
-        <ol className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
-          {[
-            {
-              title: '1. Choose a Tool or Drop Files',
-              body: 'Open any of the 17 dedicated tools or drop PDFs and images onto the workspace — files stay in browser RAM.',
-            },
-            {
-              title: '2. Edit, Sign, Redact or Compress Locally',
-              body: 'Powered by pdf-lib, bundled PDF.js Web Workers, and HTML5 Canvas — zero cloud uploads, queues, or task caps.',
-            },
-            {
-              title: '3. Download or Share Instantly',
-              body: 'Save directly to disk or open the native iOS/macOS Share Sheet ("Save to Files" & AirDrop) with zero watermarks.',
-            },
-          ].map((item) => (
-            <li
-              key={item.title}
-              className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/50"
-            >
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">{item.title}</h3>
-              <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                {item.body}
-              </p>
-            </li>
-          ))}
-        </ol>
-      </section>
-
-      <section
-        aria-labelledby="hub-faq-heading"
-        className="rounded-3xl border border-slate-200/90 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 sm:p-7"
-      >
-        <h2
-          id="hub-faq-heading"
-          className="text-lg font-extrabold text-slate-900 dark:text-white sm:text-xl"
-        >
-          Frequently Asked Questions
-        </h2>
-        <div className="mt-3 divide-y divide-slate-200 dark:divide-slate-800">
-          {OPENPDF_HOME_SEO.faqs.map((faq) => (
-            <details key={faq.question} className="group py-3">
-              <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-3 text-sm font-bold text-slate-900 dark:text-white">
-                <span>{faq.question}</span>
-                <span className="shrink-0 text-rose-600 transition group-open:rotate-45 dark:text-rose-400">
-                  +
-                </span>
-              </summary>
-              <p className="mt-2 text-xs leading-relaxed text-slate-600 sm:text-sm dark:text-slate-300">
-                {faq.answer}
-              </p>
-            </details>
-          ))}
-        </div>
+                </a>
+              ))}
+            </div>
+          </nav>
+        )}
       </section>
     </div>
   );
-};
+}

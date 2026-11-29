@@ -1,15 +1,20 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Hide pre-rendered SEO/Is-Agentic markup inside #root from visual paint before React mounts */
+[data-seo-prerender] {
+  display: none !important;
+}
+
 @layer base {
   :root {
     color-scheme: light;
-    --drop-ring-color: #2563eb;
+    --drop-ring-color: #4f46e5;
   }
 
   :root.dark {
     color-scheme: dark;
-    --drop-ring-color: #60a5fa;
+    --drop-ring-color: #818cf8;
   }
 
   html {
@@ -24,7 +29,29 @@
   body {
     min-height: 100vh;
     min-height: 100dvh;
+    background-color: #f8fafc;
+    background-image: radial-gradient(
+      ellipse 80% 50% at 50% -15%,
+      rgba(99, 102, 241, 0.08),
+      rgba(244, 63, 94, 0.03) 45%,
+      transparent 75%
+    );
+    background-repeat: no-repeat;
+    color: #0f172a;
     overflow-wrap: break-word;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  .dark body {
+    background-color: #0b0f19;
+    background-image: radial-gradient(
+      ellipse 80% 50% at 50% -15%,
+      rgba(99, 102, 241, 0.14),
+      rgba(56, 189, 248, 0.04) 45%,
+      transparent 75%
+    );
+    color: #f1f5f9;
   }
 
   h1,
@@ -44,35 +71,24 @@
   }
 }
 
-dialog:modal {
-  overscroll-behavior: contain;
-}
-
-dialog::backdrop {
-  overflow: hidden;
-  overscroll-behavior: contain;
-}
-
 /* Prevent iOS Mobile Safari viewport auto-zoom on form field focus (< 1024px) */
 @media (max-width: 1023px) {
-  input:not([type="checkbox"]):not([type="radio"]),
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
   select,
   textarea {
     font-size: 16px !important;
   }
 }
 
-/* Dynamic viewport shell */
 .app-shell {
   min-height: 100vh;
   min-height: 100dvh;
 }
 
-/* Safe-area & standalone titlebar-area aware chrome helpers */
 .safe-header {
   padding-top: max(env(safe-area-inset-top, 0px), env(titlebar-area-height, 0px));
-  padding-left: max(0.625rem, env(safe-area-inset-left, 0px));
-  padding-right: max(0.625rem, env(safe-area-inset-right, 0px));
+  padding-left: max(0.75rem, env(safe-area-inset-left, 0px));
+  padding-right: max(0.75rem, env(safe-area-inset-right, 0px));
 }
 
 .app-chrome-noselect {
@@ -89,32 +105,32 @@ dialog::backdrop {
 
 @media (min-width: 640px) {
   .safe-header {
-    padding-left: max(1.25rem, env(safe-area-inset-left, 0px));
-    padding-right: max(1.25rem, env(safe-area-inset-right, 0px));
+    padding-left: max(1.5rem, env(safe-area-inset-left, 0px));
+    padding-right: max(1.5rem, env(safe-area-inset-right, 0px));
   }
 }
 
 .safe-main-x {
-  padding-left: max(0.625rem, env(safe-area-inset-left, 0px));
-  padding-right: max(0.625rem, env(safe-area-inset-right, 0px));
+  padding-left: max(0.75rem, env(safe-area-inset-left, 0px));
+  padding-right: max(0.75rem, env(safe-area-inset-right, 0px));
 }
 
 @media (min-width: 640px) {
   .safe-main-x {
-    padding-left: max(1.25rem, env(safe-area-inset-left, 0px));
-    padding-right: max(1.25rem, env(safe-area-inset-right, 0px));
+    padding-left: max(1.5rem, env(safe-area-inset-left, 0px));
+    padding-right: max(1.5rem, env(safe-area-inset-right, 0px));
   }
 }
 
 .safe-dock {
   padding-top: 0.625rem;
   padding-bottom: max(0.625rem, env(safe-area-inset-bottom, 0px));
-  padding-left: max(0.625rem, env(safe-area-inset-left, 0px));
-  padding-right: max(0.625rem, env(safe-area-inset-right, 0px));
+  padding-left: max(0.75rem, env(safe-area-inset-left, 0px));
+  padding-right: max(0.75rem, env(safe-area-inset-right, 0px));
 }
 
 .safe-sheet-bottom {
-  padding-bottom: max(0.875rem, env(safe-area-inset-bottom, 0px));
+  padding-bottom: max(1.125rem, env(safe-area-inset-bottom, 0px));
 }
 
 .safe-toast-offset {
@@ -129,9 +145,8 @@ dialog::backdrop {
   }
 }
 
-/* Generous bottom scroll clearance on mobile so bottom row of cards clears sticky action dock */
 .workspace-scroll-clearance {
-  padding-bottom: calc(6.75rem + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px));
 }
 
 @media (min-width: 1024px) {
@@ -140,7 +155,6 @@ dialog::backdrop {
   }
 }
 
-/* Dedicated pointer-event touch drag handle */
 .touch-drag-handle {
   touch-action: none;
   -webkit-user-select: none;
@@ -160,7 +174,6 @@ html.is-pointer-dragging * {
   user-select: none !important;
 }
 
-/* Lightbox safe-area chrome */
 .studio-lightbox-header {
   padding-top: max(0.625rem, env(safe-area-inset-top, 0px));
   padding-bottom: 0.625rem;
@@ -175,7 +188,6 @@ html.is-pointer-dragging * {
   padding-right: max(0.75rem, env(safe-area-inset-right, 0px));
 }
 
-/* Compact short-height landscape mobile chrome (e.g. 844x390 iPhone landscape) */
 @media (max-height: 450px) {
   .studio-header-inner {
     padding-top: 0.25rem !important;
