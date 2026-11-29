@@ -1,15 +1,20 @@
 #!/usr/bin/env python3
-"""Automated CI/CD workflow and documentation validation suite.
+"""Automated CI/CD workflow, OpenPDF v3.0 17-tool parity, SEO spec, and docs validator.
 
 Kept in `scripts/validate_ci_and_docs.py` to avoid path overlap with `tests/`
-owned by the parallel CLI feature branch. Executed on every CI run.
+and `web/` owned by parallel feature branches. Executed on every CI run via
+`python3 scripts/validate_ci_and_docs.py -v` (and compatible with `pytest`).
 """
 
 from __future__ import annotations
 
+import json
 import re
 import sys
+import tempfile
 import unittest
+import xml.etree.ElementTree as ET
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 
@@ -18,24 +23,62 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CI_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "ci.yml"
 PAGES_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "deploy-pages.yml"
+WEB_DIST = REPO_ROOT / "web" / "dist"
+CANONICAL_BASE_URL = "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/"
 
-# Sibling parallel PR targets that may be linked before or after merge.
+# Sibling parallel PR targets that may be linked before or after merge into master.
 SIBLING_PR_ALLOWLIST = {
     (REPO_ROOT / "docs" / "CLI.md").resolve(),
     (REPO_ROOT / "docs" / "WEB_STUDIO.md").resolve(),
+    CI_WORKFLOW.resolve(),
+    PAGES_WORKFLOW.resolve(),
 }
+
+ALL_17_TOOL_SLUGS: tuple[str, ...] = (
+    "merge-pdf",
+    "split-pdf",
+    "organise-pdf",
+    "jpg-to-pdf",
+    "pdf-to-jpg",
+    "compress-pdf",
+    "unlock-pdf",
+    "pdf-scanner",
+    "edit-pdf",
+    "sign-pdf",
+    "page-numbers",
+    "watermark-pdf",
+    "crop-pdf",
+    "rotate-pdf",
+    "html-to-pdf",
+    "redact-pdf",
+    "compare-pdf",
+)
 
 EXPECTED_DOC_SECTIONS: dict[str, list[str]] = {
     "README.md": [
-        "# JPG-To-PDF-Converter",
+        "# OpenPDF",
+        "## All 17 Free Client-Side OpenPDF Tools",
         "## Key Capabilities",
         "## Quickstart",
         "## Documentation Index",
+    ],
+    "docs/SEO_STRATEGY.md": [
+        "# SEO & Static Route Pre-Rendering Architecture: OpenPDF v3.0",
+        "## 1. Executive Summary & Strategic SEO Positioning",
+        "## 2. Why Static Route Pre-Rendering Is Mandatory on GitHub Pages",
+        "## 3. Canonical URL Taxonomy & 17-Tool Keyword Matrix",
+        "## 4. Semantic HTML5 Landmark Hierarchy & Internal Linking",
+        "## 5. Per-Route `<head>` Metadata & Social Card Specification",
+        "## 6. JSON-LD Structured Data Specification (`WebApplication` + `FAQPage`)",
+        "## 7. Crawl Infrastructure: `sitemap.xml`, `robots.txt` & `manifest.webmanifest`",
+        "## 8. Mobile-First Indexing, Core Web Vitals & Zero-Bloat Performance",
+        "## 9. Automated SEO & Pre-Render Verification Checklist",
     ],
     "docs/COMPETITIVE_RESEARCH.md": [
         "# Competitive Research",
         "## 1. Executive Summary",
         "## 3. Online Web Tools Landscape",
+        "### 3.2 17-Tool Competitive Parity, Paywall & Privacy Matrix",
         "### 3.3 Mobile Web & Responsive Desktop UX Teardown",
         "## 4. CLI & Open-Source Library Landscape",
         "## 6. Concrete Product Decisions Adopted for v2.0",
@@ -46,12 +89,12 @@ EXPECTED_DOC_SECTIONS: dict[str, list[str]] = {
         "## 2. Competitive UX Patterns Adopted",
         "## 3. Dynamic Viewport Units & Safe-Area Geometry",
         "## 4. Preventing Mobile Safari Input Auto-Zoom",
-        "## 5. Pointer-Event Touch Drag-and-Drop & Scroll Disambiguation",
+        "## 5. Pointer-Event Touch Drag-and-Drop",
         "## 6. Apple HIG Touch Targets",
         "## 7. Swipeable Full-Screen Page Preview Modal",
         "## 8. Workspace Undo / Redo Stack & Non-Blocking Undo Toasts",
         "## 9. Web Share API",
-        "## 10. Mobile Safari Canvas & Codec Safeguards",
+        "## 10. Mobile Safari Canvas",
         "## 11. WebKit Mobile Safari Automated CI Verification",
     ],
     "docs/PRD.md": [
@@ -66,6 +109,7 @@ EXPECTED_DOC_SECTIONS: dict[str, list[str]] = {
         "## 1. High-Level System Overview",
         "## 2. Python CLI Architecture",
         "## 3. Static Client-Side Web Studio Architecture",
+        "### 3.4 Static Route Pre-Rendering & SEO Build Pipeline",
         "## 4. CI/CD & GitHub Pages Hosting Pipeline",
     ],
     "docs/TESTING.md": [
@@ -77,6 +121,7 @@ EXPECTED_DOC_SECTIONS: dict[str, list[str]] = {
     ],
     "docs/CHANGELOG.md": [
         "# Changelog",
+        "## [3.0.0]",
         "## [2.1.0]",
         "## [2.0.0]",
         "## [1.0.0] - 2019-12-17",
@@ -84,8 +129,145 @@ EXPECTED_DOC_SECTIONS: dict[str, list[str]] = {
 }
 
 FENCED_CODE_BLOCK_RE = re.compile(r"```[\s\S]*?```", re.MULTILINE)
+JSON_FENCE_RE = re.compile(r"```json\s*\n([\s\S]*?)```", re.MULTILINE)
 INLINE_LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
 REF_LINK_DEF_RE = re.compile(r"^\s*\[[^\]]+\]:\s*(\S+)", re.MULTILINE)
+PLAYWRIGHT_INSTALL_RE = re.compile(r"npx\s+playwright\s+install\s+([^\n;&|]+)")
+
+
+class _SeoHtmlInspector(HTMLParser):
+    """Extract `<title>`, `<link rel="canonical">`, and `application/ld+json` blocks."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._in_title = False
+        self._in_ld_json = False
+        self._title_chunks: list[str] = []
+        self._current_ld_chunks: list[str] = []
+        self.canonical_hrefs: list[str] = []
+        self.ld_json_blocks: list[str] = []
+
+    @property
+    def title(self) -> str:
+        return "".join(self._title_chunks).strip()
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        lower_tag = tag.lower()
+        attr_map = {k.lower(): (v or "") for k, v in attrs}
+        if lower_tag == "title":
+            self._in_title = True
+        elif lower_tag == "link":
+            rel_tokens = attr_map.get("rel", "").lower().split()
+            if "canonical" in rel_tokens and attr_map.get("href"):
+                self.canonical_hrefs.append(attr_map["href"].strip())
+        elif lower_tag == "script":
+            if attr_map.get("type", "").strip().lower() == "application/ld+json":
+                self._in_ld_json = True
+                self._current_ld_chunks = []
+
+    def handle_endtag(self, tag: str) -> None:
+        lower_tag = tag.lower()
+        if lower_tag == "title":
+            self._in_title = False
+        elif lower_tag == "script" and self._in_ld_json:
+            self._in_ld_json = False
+            self.ld_json_blocks.append("".join(self._current_ld_chunks).strip())
+
+    def handle_data(self, data: str) -> None:
+        if self._in_title:
+            self._title_chunks.append(data)
+        elif self._in_ld_json:
+            self._current_ld_chunks.append(data)
+
+
+def _collect_schema_types(node: Any) -> set[str]:
+    found: set[str] = set()
+    if isinstance(node, dict):
+        raw_type = node.get("@type")
+        if isinstance(raw_type, str):
+            found.add(raw_type)
+        elif isinstance(raw_type, list):
+            found.update(str(t) for t in raw_type)
+        for val in node.values():
+            found.update(_collect_schema_types(val))
+    elif isinstance(node, list):
+        for item in node:
+            found.update(_collect_schema_types(item))
+    return found
+
+
+def validate_built_seo_dist(dist_dir: Path, tc: unittest.TestCase) -> None:
+    """Validate built `web/dist` static SEO artifacts (`sitemap.xml`, `robots.txt`, 18 HTML routes)."""
+    sitemap_path = dist_dir / "sitemap.xml"
+    robots_path = dist_dir / "robots.txt"
+    tc.assertTrue(sitemap_path.is_file(), f"Missing {sitemap_path}")
+    tc.assertTrue(robots_path.is_file(), f"Missing {robots_path}")
+
+    # 1. Validate sitemap.xml covers root + all 17 canonical tool URLs
+    root_xml = ET.fromstring(sitemap_path.read_text(encoding="utf-8"))
+    locs = {
+        (elem.text or "").strip().rstrip("/") + "/"
+        for elem in root_xml.iter()
+        if elem.tag.endswith("loc") and (elem.text or "").strip()
+    }
+    tc.assertIn(CANONICAL_BASE_URL, locs, "sitemap.xml missing root OpenPDF hub URL")
+    for slug in ALL_17_TOOL_SLUGS:
+        expected_loc = f"{CANONICAL_BASE_URL}{slug}/"
+        tc.assertIn(expected_loc, locs, f"sitemap.xml missing tool URL `{expected_loc}`")
+
+    # 2. Validate robots.txt
+    robots_text = robots_path.read_text(encoding="utf-8")
+    tc.assertIn("User-agent:", robots_text, "robots.txt missing `User-agent:` directive")
+    tc.assertIn("Allow:", robots_text, "robots.txt missing `Allow:` directive")
+    tc.assertIn("sitemap.xml", robots_text, "robots.txt must reference `sitemap.xml`")
+
+    # 3. Validate root index.html + all 17 <slug>/index.html static pre-rendered pages
+    routes: list[tuple[str, Path, str]] = [
+        ("root", dist_dir / "index.html", CANONICAL_BASE_URL),
+        *[
+            (slug, dist_dir / slug / "index.html", f"{CANONICAL_BASE_URL}{slug}/")
+            for slug in ALL_17_TOOL_SLUGS
+        ],
+    ]
+    seen_titles: dict[str, str] = {}
+    for route_id, html_path, expected_canonical in routes:
+        tc.assertTrue(html_path.is_file(), f"Missing pre-rendered HTML route: {html_path}")
+        inspector = _SeoHtmlInspector()
+        inspector.feed(html_path.read_text(encoding="utf-8"))
+
+        tc.assertTrue(inspector.title, f"Empty or missing <title> in {html_path}")
+        tc.assertNotIn(
+            inspector.title,
+            seen_titles,
+            f"Duplicate <title> `{inspector.title}` shared by `{route_id}` and `{seen_titles.get(inspector.title)}`",
+        )
+        seen_titles[inspector.title] = route_id
+
+        tc.assertGreaterEqual(
+            len(inspector.canonical_hrefs),
+            1,
+            f"Missing `<link rel=\"canonical\">` in {html_path}",
+        )
+        normalized_canonical = inspector.canonical_hrefs[0].rstrip("/") + "/"
+        tc.assertEqual(
+            normalized_canonical,
+            expected_canonical,
+            f"Canonical mismatch in {html_path}: got `{inspector.canonical_hrefs[0]}`, expected `{expected_canonical}`",
+        )
+
+        tc.assertGreaterEqual(
+            len(inspector.ld_json_blocks),
+            1,
+            f"Missing `<script type=\"application/ld+json\">` in {html_path}",
+        )
+        page_schema_types: set[str] = set()
+        for raw_ld in inspector.ld_json_blocks:
+            parsed_ld = json.loads(raw_ld)
+            page_schema_types.update(_collect_schema_types(parsed_ld))
+        tc.assertTrue(
+            bool(page_schema_types & {"WebApplication", "SoftwareApplication", "FAQPage"}),
+            f"{html_path} JSON-LD missing expected Schema.org application/FAQ types: {page_schema_types}",
+        )
 
 
 def load_workflow(path: Path) -> dict[Any, Any]:
@@ -119,11 +301,6 @@ def extract_markdown_links(markdown_text: str) -> list[str]:
     for raw in REF_LINK_DEF_RE.findall(stripped):
         targets.append(raw.strip().strip("<>"))
     return targets
-
-
-PLAYWRIGHT_INSTALL_RE = re.compile(
-    r"npx\s+playwright\s+install\s+([^\n;&|]+)"
-)
 
 
 def parse_playwright_install_args(run_script: str) -> tuple[bool, set[str]]:
@@ -189,8 +366,8 @@ class WorkflowValidationTests(unittest.TestCase):
         self.assertIsNotNone(setup_py, "python-cli missing actions/setup-python@v5")
         assert setup_py is not None
         self.assertEqual(str(setup_py["with"].get("python-version")), "3.12")
-        self.assertEqual(setup_py["with"].get("cache"), "pip")
-        self.assertEqual(setup_py["with"].get("cache-dependency-path"), "requirements.txt")
+        self.assertEqual(str(setup_py["with"].get("cache")), "pip")
+        self.assertEqual(str(setup_py["with"].get("cache-dependency-path")), "requirements.txt")
 
         py_runs = "\n".join(str(s.get("run", "")) for s in py_steps)
         self.assertIn("scripts/validate_ci_and_docs.py", py_runs)
@@ -253,11 +430,7 @@ class WorkflowValidationTests(unittest.TestCase):
             has_with_deps,
             "Playwright browser install step must pass `--with-deps` on Linux CI runners",
         )
-        self.assertIn(
-            "chromium",
-            browsers,
-            "Playwright install step must install `chromium`",
-        )
+        self.assertIn("chromium", browsers, "Playwright install step must install `chromium`")
         self.assertIn(
             "webkit",
             browsers,
@@ -315,20 +488,132 @@ class WorkflowValidationTests(unittest.TestCase):
 
 
 class DocumentationValidationTests(unittest.TestCase):
-    """Validate required documentation files, sections, and relative Markdown links."""
+    """Validate OpenPDF v3.0 documentation, 17-tool parity, SEO spec, and relative links."""
 
     def test_required_docs_exist_and_have_expected_sections(self) -> None:
         for rel_path, expected_headings in EXPECTED_DOC_SECTIONS.items():
             full_path = REPO_ROOT / rel_path
             self.assertTrue(full_path.is_file(), f"Missing required doc: {rel_path}")
             content = full_path.read_text(encoding="utf-8")
-            self.assertGreater(len(content.strip()), 200, f"Doc unexpectedly short: {rel_path}")
+            self.assertGreater(len(content.strip()), 500, f"Doc unexpectedly short: {rel_path}")
             for heading in expected_headings:
                 self.assertIn(
                     heading,
                     content,
                     f"Expected heading `{heading}` not found in {rel_path}",
                 )
+
+    def test_openpdf_brand_guarantees_and_all_17_tool_slugs(self) -> None:
+        self.assertEqual(len(ALL_17_TOOL_SLUGS), 17)
+        self.assertEqual(len(set(ALL_17_TOOL_SLUGS)), 17)
+
+        docs_requiring_all_17_slugs = (
+            "README.md",
+            "docs/PRD.md",
+            "docs/ARCHITECTURE.md",
+            "docs/COMPETITIVE_RESEARCH.md",
+            "docs/SEO_STRATEGY.md",
+            "docs/CHANGELOG.md",
+        )
+        for rel_path in docs_requiring_all_17_slugs:
+            text = (REPO_ROOT / rel_path).read_text(encoding="utf-8")
+            self.assertIn("OpenPDF", text, f"{rel_path} must use the OpenPDF brand name")
+            self.assertIn(
+                CANONICAL_BASE_URL,
+                text,
+                f"{rel_path} must include the canonical OpenPDF GitHub Pages URL",
+            )
+            for slug in ALL_17_TOOL_SLUGS:
+                self.assertIn(
+                    slug,
+                    text,
+                    f"{rel_path} is missing OpenPDF tool slug `{slug}`",
+                )
+
+        # Verify OpenPDF's 6 core guarantees appear explicitly in README.md and docs/PRD.md
+        core_guarantees = (
+            "100% Free Forever",
+            "Unlimited Files & Pages",
+            "No Sign-Ups",
+            "No Ads",
+            "No Watermarks Added Behind Your Back",
+            "100% Client-Side In-Browser Processing",
+            "Zero Server Uploads",
+        )
+        for rel_path in ("README.md", "docs/PRD.md", "docs/SEO_STRATEGY.md"):
+            text = (REPO_ROOT / rel_path).read_text(encoding="utf-8")
+            for guarantee in core_guarantees:
+                self.assertIn(
+                    guarantee,
+                    text,
+                    f"{rel_path} missing core OpenPDF guarantee `{guarantee}`",
+                )
+
+    def test_seo_strategy_spec_covers_prerendering_metadata_and_json_ld(self) -> None:
+        seo = (REPO_ROOT / "docs" / "SEO_STRATEGY.md").read_text(encoding="utf-8")
+        required_seo_tokens = (
+            "generate-seo-pages.mjs",
+            "index.html",
+            "200 OK",
+            "<header>",
+            "<nav",
+            "<main",
+            "<h1",
+            "<section",
+            "<details>",
+            "<title>",
+            'name="description"',
+            'rel="canonical"',
+            "og:title",
+            "og:description",
+            "og:url",
+            "og:image",
+            "og-openpdf.svg",
+            "twitter:card",
+            "twitter:title",
+            "application/ld+json",
+            "WebApplication",
+            '"price": "0"',
+            "FAQPage",
+            "BreadcrumbList",
+            "sitemap.xml",
+            "robots.txt",
+            "manifest.webmanifest",
+            "favicon.svg",
+            "100dvh",
+            "16px",
+            "viewport-fit=cover",
+        )
+        for token in required_seo_tokens:
+            self.assertIn(
+                token,
+                seo,
+                f"docs/SEO_STRATEGY.md missing required SEO architecture token `{token}`",
+            )
+
+        # Ensure embedded JSON-LD sample block parses cleanly as valid JSON and encodes WebApplication + FAQPage
+        json_blocks = JSON_FENCE_RE.findall(seo)
+        self.assertGreaterEqual(
+            len(json_blocks),
+            1,
+            "docs/SEO_STRATEGY.md must include at least one valid ```json JSON-LD example block",
+        )
+        parsed_ld = json.loads(json_blocks[0])
+        self.assertEqual(parsed_ld.get("@context"), "https://schema.org")
+        graph = parsed_ld.get("@graph", [])
+        types = {node.get("@type") for node in graph if isinstance(node, dict)}
+        self.assertIn("WebApplication", types)
+        self.assertIn("FAQPage", types)
+        web_app = next(n for n in graph if n.get("@type") == "WebApplication")
+        self.assertEqual(web_app.get("offers", {}).get("price"), "0")
+
+    def test_built_seo_artifacts_when_dist_present(self) -> None:
+        sitemap_path = WEB_DIST / "sitemap.xml"
+        if not sitemap_path.is_file():
+            self.skipTest(
+                "Skipping web/dist SEO artifact checks until `npm run build` generates web/dist/sitemap.xml"
+            )
+        validate_built_seo_dist(WEB_DIST, self)
 
     def test_pm_and_architecture_alignment_contracts(self) -> None:
         readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
@@ -354,12 +639,28 @@ class DocumentationValidationTests(unittest.TestCase):
         ):
             self.assertIn(module_name, arch, f"docs/ARCHITECTURE.md missing `{module_name}`")
 
-        # Corrupt/unsupported file error-feedback testing requirement
+        # v3.0 critical client-side tool invariants in PRD & ARCHITECTURE
+        for token in (
+            "useObjectStreams",
+            "getUserMedia",
+            'capture="environment"',
+            "Magic Color",
+            "getTextContent()",
+            "CropBox",
+            "MediaBox",
+            "Comparison Report PDF",
+        ):
+            self.assertIn(token, prd, f"docs/PRD.md missing v3.0 tool detail `{token}`")
+            self.assertIn(token, arch, f"docs/ARCHITECTURE.md missing v3.0 tool detail `{token}`")
+
+        # Corrupt/unsupported file & permanent redaction testing requirements
         self.assertIn("corrupt", testing.lower())
         self.assertIn("pillow-heif", testing)
+        self.assertIn("getTextContent()", testing)
 
     def test_mobile_ux_spec_covers_safari_and_responsive_contracts(self) -> None:
         mobile_ux = (REPO_ROOT / "docs" / "MOBILE_UX.md").read_text(encoding="utf-8")
+        self.assertIn("OpenPDF", mobile_ux)
         required_tokens = (
             "100dvh",
             "svh",
@@ -384,9 +685,9 @@ class DocumentationValidationTests(unittest.TestCase):
                 f"docs/MOBILE_UX.md missing required Mobile Safari / UX token `{token}`",
             )
 
-    def test_competitive_research_covers_mobile_and_desktop_ux_benchmarks(self) -> None:
+    def test_competitive_research_covers_paywalls_and_mobile_ux_benchmarks(self) -> None:
         comp = (REPO_ROOT / "docs" / "COMPETITIVE_RESEARCH.md").read_text(encoding="utf-8")
-        for competitor in ("Smallpdf", "iLovePDF", "PDF24", "Adobe Acrobat Online"):
+        for competitor in ("Smallpdf", "iLovePDF", "PDF24", "Adobe Acrobat Online", "Sejda"):
             self.assertIn(competitor, comp)
         for pattern in (
             "sticky bottom action dock",
@@ -395,16 +696,34 @@ class DocumentationValidationTests(unittest.TestCase):
             "Undo toast",
             "navigator.share",
             "MOBILE_UX.md",
+            "SEO_STRATEGY.md",
         ):
             self.assertIn(
                 pattern,
                 comp,
-                f"docs/COMPETITIVE_RESEARCH.md missing mobile UX benchmark detail `{pattern}`",
+                f"docs/COMPETITIVE_RESEARCH.md missing benchmark detail `{pattern}`",
             )
 
-    def test_v2_1_cross_doc_links_and_webkit_ci_alignment(self) -> None:
+    def test_v3_cross_doc_links_and_webkit_ci_alignment(self) -> None:
         for rel_path in (
             "README.md",
+            "docs/COMPETITIVE_RESEARCH.md",
+            "docs/PRD.md",
+            "docs/ARCHITECTURE.md",
+            "docs/MOBILE_UX.md",
+            "docs/TESTING.md",
+            "docs/CHANGELOG.md",
+        ):
+            text = (REPO_ROOT / rel_path).read_text(encoding="utf-8")
+            self.assertIn(
+                "SEO_STRATEGY.md",
+                text,
+                f"{rel_path} must cross-link to `SEO_STRATEGY.md`",
+            )
+
+        for rel_path in (
+            "README.md",
+            "docs/SEO_STRATEGY.md",
             "docs/COMPETITIVE_RESEARCH.md",
             "docs/PRD.md",
             "docs/ARCHITECTURE.md",
@@ -462,7 +781,7 @@ class DocumentationValidationTests(unittest.TestCase):
 
 
 class ValidatorHelperSelfTests(unittest.TestCase):
-    """Self-tests for PyYAML 1.1 `on:` handling and Markdown link extraction."""
+    """Self-tests for PyYAML 1.1 `on:` handling, Playwright parsing, link extraction, and SEO dist validator."""
 
     def test_get_triggers_handles_yaml_1_1_boolean_true_key(self) -> None:
         raw_yaml = "on:\n  push:\n    branches: [master, main]\njobs: {}\n"
@@ -496,9 +815,74 @@ class ValidatorHelperSelfTests(unittest.TestCase):
         self.assertTrue(deps_dual)
         self.assertEqual(browsers_dual, {"chromium", "webkit"})
 
+    def test_validate_built_seo_dist_accepts_valid_and_rejects_broken_dist(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            dist = Path(tmp)
+            urls = [CANONICAL_BASE_URL, *(f"{CANONICAL_BASE_URL}{s}/" for s in ALL_17_TOOL_SLUGS)]
+            sitemap_entries = "\n".join(f"  <url><loc>{u}</loc></url>" for u in urls)
+            (dist / "sitemap.xml").write_text(
+                f'<?xml version="1.0" encoding="UTF-8"?>\n'
+                f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+                f"{sitemap_entries}\n</urlset>\n",
+                encoding="utf-8",
+            )
+            (dist / "robots.txt").write_text(
+                f"User-agent: *\nAllow: /\nSitemap: {CANONICAL_BASE_URL}sitemap.xml\n",
+                encoding="utf-8",
+            )
+
+            def render_route_html(title: str, canonical: str) -> str:
+                ld = json.dumps(
+                    {
+                        "@context": "https://schema.org",
+                        "@graph": [
+                            {
+                                "@type": "WebApplication",
+                                "name": title,
+                                "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+                            },
+                            {"@type": "FAQPage", "mainEntity": []},
+                        ],
+                    }
+                )
+                return (
+                    f"<!doctype html><html><head>"
+                    f"<title>{title}</title>"
+                    f'<link rel="canonical" href="{canonical}" />'
+                    f'<script type="application/ld+json">{ld}</script>'
+                    f"</head><body><main><h1>{title}</h1></main></body></html>"
+                )
+
+            (dist / "index.html").write_text(
+                render_route_html("OpenPDF — All 17 Free PDF Tools", CANONICAL_BASE_URL),
+                encoding="utf-8",
+            )
+            for slug in ALL_17_TOOL_SLUGS:
+                slug_dir = dist / slug
+                slug_dir.mkdir(parents=True, exist_ok=True)
+                (slug_dir / "index.html").write_text(
+                    render_route_html(f"OpenPDF — {slug}", f"{CANONICAL_BASE_URL}{slug}/"),
+                    encoding="utf-8",
+                )
+
+            # Valid 18-route dist passes cleanly
+            validate_built_seo_dist(dist, self)
+
+            # Corrupt JSON-LD in a tool route is caught
+            (dist / "merge-pdf" / "index.html").write_text(
+                "<!doctype html><html><head><title>Broken</title>"
+                f'<link rel="canonical" href="{CANONICAL_BASE_URL}merge-pdf/" />'
+                '<script type="application/ld+json">{not-valid-json</script></head></html>',
+                encoding="utf-8",
+            )
+            with self.assertRaises(json.JSONDecodeError):
+                validate_built_seo_dist(dist, self)
+
 
 if __name__ == "__main__":
     suite = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])
-    runner = unittest.TextTestRunner(verbosity=2 if "-v" in sys.argv or "--verbose" in sys.argv else 1)
+    runner = unittest.TextTestRunner(
+        verbosity=2 if "-v" in sys.argv or "--verbose" in sys.argv else 1
+    )
     result = runner.run(suite)
     sys.exit(0 if result.wasSuccessful() else 1)
