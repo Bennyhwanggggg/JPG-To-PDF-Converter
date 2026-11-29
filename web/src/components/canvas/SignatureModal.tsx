@@ -5,8 +5,6 @@ import {
   Eraser,
   ImagePlus,
   PenTool,
-  Sparkles,
-  Stamp,
   Type,
 } from 'lucide-react';
 import {
@@ -134,7 +132,6 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
     }
   }, [onSignatureChange, tab]);
 
-  // Recompute typed signature whenever text, font style, or ink color changes in Type mode
   useEffect(() => {
     if (tab !== 'type') return;
     if (!typedText.trim()) {
@@ -177,7 +174,7 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
     try {
       canvas.setPointerCapture(e.pointerId);
     } catch {
-      // Synthetic pointer events in headless tests may omit active pointer registration
+      // ignore synthetic events
     }
 
     const pt = toCanvasBackingPoint(canvas, e.clientX, e.clientY);
@@ -340,75 +337,47 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
 
   return (
     <div
-      className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-4"
+      className="space-y-3 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900"
       data-testid="signature-creator-panel"
     >
-      <h2 className="mb-2.5 text-sm font-bold text-slate-900 dark:text-white">
-        Create Signature
-      </h2>
-
-      {/* Mode Switcher Tabs */}
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <div
-          className="grid flex-1 grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800"
-          role="tablist"
-          aria-label="Signature input method"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'draw'}
-            data-testid="sig-tab-draw"
-            onClick={() => handleTabSwitch('draw')}
-            className={`flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-semibold transition sm:text-sm ${
-              tab === 'draw'
-                ? 'bg-white text-blue-700 shadow-sm dark:bg-slate-900 dark:text-blue-400'
-                : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
-            }`}
-          >
-            <PenTool className="h-4 w-4 shrink-0" />
-            <span>Draw</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'type'}
-            data-testid="sig-tab-type"
-            onClick={() => handleTabSwitch('type')}
-            className={`flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-semibold transition sm:text-sm ${
-              tab === 'type'
-                ? 'bg-white text-blue-700 shadow-sm dark:bg-slate-900 dark:text-blue-400'
-                : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
-            }`}
-          >
-            <Type className="h-4 w-4 shrink-0" />
-            <span>Type</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'upload'}
-            data-testid="sig-tab-upload"
-            onClick={() => handleTabSwitch('upload')}
-            className={`flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-semibold transition sm:text-sm ${
-              tab === 'upload'
-                ? 'bg-white text-blue-700 shadow-sm dark:bg-slate-900 dark:text-blue-400'
-                : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
-            }`}
-          >
-            <ImagePlus className="h-4 w-4 shrink-0" />
-            <span>Upload</span>
-          </button>
-        </div>
+      <div
+        className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800"
+        role="tablist"
+        aria-label="Signature input method"
+      >
+        {(
+          [
+            { id: 'draw', label: 'Draw', icon: PenTool, testId: 'sig-tab-draw' },
+            { id: 'type', label: 'Type', icon: Type, testId: 'sig-tab-type' },
+            { id: 'upload', label: 'Upload', icon: ImagePlus, testId: 'sig-tab-upload' },
+          ] as const
+        ).map((item) => {
+          const Icon = item.icon;
+          const active = tab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              data-testid={item.testId}
+              onClick={() => handleTabSwitch(item.id)}
+              className={`flex min-h-9 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-semibold transition ${
+                active
+                  ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-white'
+                  : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5 shrink-0" />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
       </div>
 
-      {/* Ink Color & Thickness Row (for Draw & Type) */}
       {tab !== 'upload' && (
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5" role="group" aria-label="Ink color">
-            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Ink:
-            </span>
             {SIGNATURE_INK_COLORS.map((c) => {
               const selected = inkColor === c.hex;
               return (
@@ -419,17 +388,17 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
                   title={c.label}
                   data-testid={`sig-color-${c.id}`}
                   onClick={() => setInkColor(c.hex)}
-                  className={`flex h-9 w-9 items-center justify-center rounded-full border-2 transition ${
+                  className={`flex h-7 w-7 items-center justify-center rounded-full border transition ${
                     selected
-                      ? 'scale-105 border-blue-600 ring-2 ring-blue-500/30'
+                      ? 'scale-105 border-indigo-600 ring-2 ring-indigo-500/25'
                       : 'border-slate-200 hover:border-slate-400 dark:border-slate-700'
                   }`}
                 >
                   <span
-                    className="flex h-6 w-6 items-center justify-center rounded-full"
+                    className="flex h-5 w-5 items-center justify-center rounded-full"
                     style={{ backgroundColor: c.hex }}
                   >
-                    {selected && <Check className="h-3.5 w-3.5 text-white" />}
+                    {selected && <Check className="h-3 w-3 text-white" />}
                   </span>
                 </button>
               );
@@ -443,7 +412,7 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
                   key={preset.id}
                   type="button"
                   onClick={() => setStrokePx(preset.px)}
-                  className={`min-h-9 rounded-lg px-2 text-xs font-medium transition ${
+                  className={`min-h-7 rounded-lg px-2 text-[11px] font-semibold transition ${
                     strokePx === preset.px
                       ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
@@ -455,36 +424,37 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
               <button
                 type="button"
                 data-testid="sig-clear-canvas-btn"
+                aria-label="Clear signature pad"
+                title="Clear pad"
                 onClick={clearDrawCanvas}
                 disabled={!hasDrawnInk}
-                className="ml-1 inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-200 px-2 text-xs font-medium text-slate-600 transition hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                className="inline-flex min-h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 disabled:opacity-35 dark:text-slate-400 dark:hover:bg-slate-800"
               >
                 <Eraser className="h-3.5 w-3.5" />
-                <span>Clear Pad</span>
+                <span>Clear</span>
               </button>
             </div>
           )}
         </div>
       )}
 
-      {/* Draw Pad kept mounted across tab switches so drawn strokes never vanish */}
       <div
         className={
           tab === 'draw'
-            ? 'relative overflow-hidden rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/70 dark:border-slate-700 dark:bg-slate-950/60'
+            ? 'relative overflow-hidden rounded-xl border border-slate-200 bg-slate-50/70 dark:border-slate-700 dark:bg-slate-950/60'
             : 'hidden'
         }
       >
-        <div className="pointer-events-none absolute inset-x-5 bottom-7 border-b border-slate-300/90 dark:border-slate-700">
-          <span className="absolute -top-5 left-0 text-[11px] font-medium text-slate-400">
-            Sign here (mouse, trackpad, finger, or Apple Pencil)
+        <div className="pointer-events-none absolute inset-x-5 bottom-6 border-b border-dashed border-slate-300/90 dark:border-slate-700">
+          <span className="absolute -top-4 left-0 text-[10px] font-medium text-slate-400">
+            Sign here
           </span>
         </div>
 
         <canvas
           ref={drawCanvasRef}
           width={720}
-          height={220}
+          height={210}
           data-testid="signature-draw-pad"
           aria-label="Draw your signature"
           onPointerDown={handleDrawPointerDown}
@@ -497,13 +467,13 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
             userSelect: 'none',
             WebkitTouchCallout: 'none',
           }}
-          className="relative z-10 block h-36 w-full cursor-crosshair bg-transparent sm:h-40"
+          className="relative z-10 block h-32 w-full cursor-crosshair bg-transparent sm:h-36"
         />
       </div>
 
       {tab === 'type' && (
-        <div className="space-y-2.5">
-          <div className="flex gap-2">
+        <div className="space-y-2">
+          <div className="flex gap-1.5">
             <label htmlFor="sig-type-input" className="sr-only">
               Type your signature or initials
             </label>
@@ -512,9 +482,9 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
               type="text"
               value={typedText}
               onChange={(e) => setTypedText(e.target.value)}
-              placeholder="Type your name or initials (e.g. Alex Morgan)"
+              placeholder="Full name or initials"
               data-testid="input-typed-signature"
-              className="min-h-11 flex-1 rounded-xl border border-slate-300 bg-white px-3.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+              className="min-h-10 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-base text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white sm:text-sm"
             />
             <button
               type="button"
@@ -524,13 +494,13 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
                 )
               }
               title="Convert to Initials"
-              className="min-h-11 shrink-0 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              className="min-h-10 shrink-0 rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
             >
               Initials
             </button>
           </div>
 
-          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-1.5">
             {(
               [
                 { id: 'cursive', label: 'Script', sampleClass: 'italic font-serif' },
@@ -543,13 +513,13 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
                 key={opt.id}
                 type="button"
                 onClick={() => setTypedStyle(opt.id)}
-                className={`min-h-11 rounded-xl border px-2.5 py-1.5 text-left transition ${
+                className={`min-h-10 rounded-xl border px-2.5 py-1.5 text-left transition ${
                   typedStyle === opt.id
-                    ? 'border-blue-600 bg-blue-50/80 text-blue-800 dark:border-blue-500 dark:bg-blue-950/50 dark:text-blue-200'
+                    ? 'border-indigo-600 bg-indigo-50/70 text-indigo-900 dark:border-indigo-500 dark:bg-indigo-950/50 dark:text-indigo-200'
                     : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
                 }`}
               >
-                <div className="text-[10px] uppercase tracking-wider text-slate-400">
+                <div className="text-[10px] font-medium text-slate-400">
                   {opt.label}
                 </div>
                 <div className={`truncate text-sm ${opt.sampleClass}`}>
@@ -574,28 +544,22 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
           <button
             type="button"
             onClick={() => uploadInputRef.current?.click()}
-            className="flex min-h-28 w-full flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/70 px-4 py-4 text-center transition hover:border-blue-500 hover:bg-blue-50/40 dark:border-slate-700 dark:bg-slate-950/60"
+            className="flex min-h-24 w-full flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-3 text-center transition hover:border-indigo-500 hover:bg-indigo-50/30 dark:border-slate-700 dark:bg-slate-950/60"
           >
-            <ImagePlus className="h-6 w-6 text-blue-600 dark:text-blue-400" />
-            <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">
-              {uploadName
-                ? `Loaded: ${uploadName}`
-                : 'Upload Signature Image (PNG/JPG)'}
-            </span>
-            <span className="text-xs text-slate-500 dark:text-slate-400">
-              Transparent PNG, JPG, WebP, or SVG
+            <ImagePlus className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
+            <span className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+              {uploadName ? uploadName : 'Upload Signature Image'}
             </span>
           </button>
           {uploadError && (
-            <p className="text-xs font-medium text-red-600 dark:text-red-400">
+            <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
               {uploadError}
             </p>
           )}
         </div>
       )}
 
-      {/* Prominent 1-Click Place Signature on Page Button + Quick Date Stamp */}
-      <div className="mt-3 flex flex-wrap items-center gap-2">
+      <div className="flex items-center gap-2">
         <button
           type="button"
           disabled={!canPlaceSignature}
@@ -605,10 +569,9 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
               onPlaceSignatureOnPage(activeSignature);
             }
           }}
-          className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500 dark:disabled:bg-slate-800 dark:disabled:text-slate-500"
+          className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-35 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-100"
         >
-          <Sparkles className="h-4 w-4 shrink-0" />
-          <span>Place Signature on Page</span>
+          <span>Place on Page</span>
         </button>
 
         {onPlaceDateStampOnPage && (
@@ -616,83 +579,57 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
             type="button"
             data-testid="place-date-stamp-btn"
             onClick={onPlaceDateStampOnPage}
-            title="Stamp today's date onto the page"
-            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 sm:text-sm"
+            title="Stamp date onto page"
+            className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
           >
-            <Calendar className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
-            <span>+ Date</span>
+            <Calendar className="h-3.5 w-3.5 shrink-0" />
+            <span>Date</span>
           </button>
         )}
       </div>
 
-      <p className="mt-2 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-        <Stamp className="h-3.5 w-3.5 shrink-0 text-blue-600 dark:text-blue-400" />
-        <span>
-          {canPlaceSignature
-            ? 'Ready! Click "Place Signature on Page" or tap anywhere directly on the PDF page.'
-            : tab === 'draw'
-              ? 'Draw at least one stroke above to enable placing onto the PDF page.'
-              : tab === 'type'
-                ? 'Type your name or initials above to place onto the PDF page.'
-                : 'Upload a PNG, JPG, WebP, or SVG signature stamp above.'}
-        </span>
-      </p>
-
-      {/* Signer Name, Date Caption & Multi-Page Controls */}
-      <div className="mt-3 space-y-2 rounded-xl border border-slate-200/80 bg-slate-50/70 p-2.5 dark:border-slate-800 dark:bg-slate-950/40">
-        <label className="flex min-h-8 cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
+      <div className="space-y-2 border-t border-slate-100 pt-2.5 dark:border-slate-800">
+        <label className="flex min-h-7 cursor-pointer items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300">
           <input
             type="checkbox"
             checked={includeCaption}
             onChange={(e) => onIncludeCaptionChange(e.target.checked)}
             data-testid="sig-include-caption-checkbox"
-            className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+            className="h-4 w-4 rounded border-slate-300 text-indigo-600"
           />
-          <span>Include Signer Name &amp; Date caption</span>
+          <span>Add name &amp; date caption</span>
         </label>
 
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <div>
-            <label htmlFor="signer-name-input" className="sr-only">
-              Signer Name
-            </label>
-            <input
-              id="signer-name-input"
-              aria-label="Signer Name"
-              type="text"
-              value={signerName}
-              onChange={(e) => onSignerNameChange(e.target.value)}
-              placeholder="Signer Name (optional)"
-              data-testid="input-signer-name"
-              className="min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-base text-slate-900 placeholder:text-slate-400 dark:border-slate-700 dark:bg-slate-900 dark:text-white sm:text-sm"
-            />
-          </div>
-          <div>
-            <label htmlFor="signer-date-input" className="sr-only">
-              Signature Date
-            </label>
-            <input
-              id="signer-date-input"
-              aria-label="Signature Date"
-              type="text"
-              value={dateText}
-              onChange={(e) => onDateTextChange(e.target.value)}
-              placeholder="YYYY-MM-DD"
-              data-testid="input-signer-date"
-              className="min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-base text-slate-900 placeholder:text-slate-400 dark:border-slate-700 dark:bg-slate-900 dark:text-white sm:text-sm"
-            />
-          </div>
+        <div className="grid grid-cols-2 gap-1.5">
+          <input
+            aria-label="Signer Name"
+            type="text"
+            value={signerName}
+            onChange={(e) => onSignerNameChange(e.target.value)}
+            placeholder="Name (optional)"
+            data-testid="input-signer-name"
+            className="min-h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-base text-slate-900 placeholder:text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-white sm:text-xs"
+          />
+          <input
+            aria-label="Signature Date"
+            type="text"
+            value={dateText}
+            onChange={(e) => onDateTextChange(e.target.value)}
+            placeholder="YYYY-MM-DD"
+            data-testid="input-signer-date"
+            className="min-h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-base text-slate-900 placeholder:text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-white sm:text-xs"
+          />
         </div>
 
-        <label className="flex min-h-8 cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
+        <label className="flex min-h-7 cursor-pointer items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300">
           <input
             type="checkbox"
             checked={applyToAllPages}
             onChange={(e) => onApplyToAllPagesChange(e.target.checked)}
             data-testid="checkbox-sign-all-pages"
-            className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+            className="h-4 w-4 rounded border-slate-300 text-indigo-600"
           />
-          <span>Apply signature to all {pageCount} pages</span>
+          <span>Sign all {pageCount} pages</span>
         </label>
       </div>
     </div>
