@@ -1,988 +1,1290 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FileUp } from 'lucide-react';
-import { DocumentGrid } from './components/DocumentGrid';
-import { DropZoneHero } from './components/DropZoneHero';
-import { Header } from './components/Header';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  CheckSquare,
+  Download,
+  FileStack,
+  Layers,
+  Lock,
+  Moon,
+  Plus,
+  Redo2,
+  RotateCw,
+  Share2,
+  SlidersHorizontal,
+  Sparkles,
+  Sun,
+  Trash2,
+  Undo2,
+  Upload,
+  X,
+} from 'lucide-react';
+import { InspectorControls } from './components/InspectorControls';
 import { LightboxModal } from './components/LightboxModal';
-import { INTERNAL_CARD_DRAG_MIME, PageGrid } from './components/PageGrid';
+import { MobileBottomSheet } from './components/MobileBottomSheet';
+import { PageGrid } from './components/PageGrid';
+import { ToolHub } from './components/ToolHub';
 import {
-  RenderedImagesGallery,
-  SplitOutputsPanel,
-} from './components/RenderedImagesGallery';
-import { SettingsSidebar } from './components/SettingsSidebar';
-import { ShortcutsModal } from './components/ShortcutsModal';
-import { ToastStack } from './components/ToastStack';
-import { WorkspaceToolbar } from './components/WorkspaceToolbar';
-import { triggerBrowserDownload } from './lib/download';
-import { translateStudioFileError } from './lib/errors';
+  canShareExportedFile,
+  formatBytes,
+  shareExportedFile,
+  triggerBrowserDownload,
+} from './lib/fileShare';
 import {
-  decodeImageFile,
-  isPdfBytes,
-  revokeUnusedPageBlobUrls,
-} from './lib/imageCodecs';
-import { formatIndicesAsRange, parseSelectionRange } from './lib/pageRanges';
+  collectAllHistoryBlobUrls,
+  createInitialHistoryState,
+  pushWorkspaceSnapshot,
+  reconcileWorkspaceUiState,
+  redoWorkspaceHistory,
+  revokeBlobUrls,
+  undoWorkspaceHistory,
+  type HistoryState,
+} from './lib/history';
 import {
-  buildPdfFromPages,
-  bundleFilesAsZip,
-  exportPagesToImages,
-  inspectPdfDocument,
-  sanitizeFilenameStem,
-  splitWorkspacePages,
+  exportSplitWorkspace,
+  exportWorkspaceToImages,
+  exportWorkspaceToPdf,
+  importFilesIntoWorkspace,
+  rotateAngle,
 } from './lib/pdfEngine';
-import { generateSampleStudioFiles } from './lib/sampleFiles';
-import {
-  createUid,
-  duplicatePageById,
-  hasInterleavedPages,
-  insertBlankPage,
-  moveArrayItem,
-  reorderDocumentsAndPages,
-  rotatePagesByIds,
-  sortWorkspaceItems,
-} from './lib/workspaceOps';
+import { generateSampleFiles } from './lib/sampleFiles';
+import { reorderArray } from './lib/touchReorder';
 import type {
-  OrganizeViewMode,
-  PdfExportSettings,
-  PdfToImagesSettings,
-  RenderedImageOutput,
-  SplitOutputFile,
-  SplitSettings,
-  StudioDocument,
-  StudioPageItem,
-  ToastMessage,
-  ToolMode,
+  ActionToast,
+  ExportArtifact,
+  ImageExportOptions,
+  ImportIssue,
+  PdfExportOptions,
+  SourceDocument,
+  SplitExportOptions,
+  StudioMode,
+  WorkspacePage,
 } from './types/studio';
 
-const ACCEPTED_FILE_TYPES =
-  '.pdf,.jpg,.jpeg,.png,.webp,.gif,.bmp,.svg,.avif,.tif,.tiff,.ico,application/pdf,image/*';
+const ACCEPT_FILE_TYPES =
+  '.pdf,.jpg,.jpeg,.jfif,.png,.webp,.gif,.bmp,.tif,.tiff,.svg,.avif,.ico,.heic,.heif,application/pdf,image/*';
 
-async function readFileBytes(file: File): Promise<Uint8Array> {
-  if (typeof file.arrayBuffer === 'function') {
-    const buf = await file.arrayBuffer();
-    if (buf && buf.byteLength > 0) {
-      return new Uint8Array(buf);
-    }
-  }
-  return new Promise<Uint8Array>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const res = reader.result;
-      resolve(res instanceof ArrayBuffer ? new Uint8Array(res) : new Uint8Array(0));
-    };
-    reader.onerror = () => reject(reader.error ?? new Error('Failed to read file'));
-    reader.readAsArrayBuffer(file);
-  });
-}
+const MODE_TABS: readonly {
+  mode: StudioMode;
+  shortLabel: string;
+  fullLabel: string;
+}[] = [
+  { mode: 'organize', shortLabel: 'Organize', fullLabel: 'Organize & Merge' },
+  { mode: 'img2pdf', shortLabel: 'Img → PDF', fullLabel: 'Images to PDF' },
+  { mode: 'pdf2img', shortLabel: 'PDF → Img', fullLabel: 'PDF to Images' },
+  { mode: 'split', shortLabel: 'Split', fullLabel: 'Split & Extract' },
+];
 
-function getInitialDarkTheme(): boolean {
-  if (typeof document === 'undefined') return false;
-  if (document.documentElement.classList.contains('dark')) return true;
+const DEFAULT_PDF_OPTIONS: PdfExportOptions = {
+  outputName: 'studio-document',
+  pageSize: 'a4',
+  orientation: 'auto',
+  marginPreset: 'small',
+  customMarginMm: 12,
+  backgroundColor: '#ffffff',
+  compression: 'balanced',
+  jpegQuality: 0.9,
+  pageRangeFilter: '',
+  pageNumbersEnabled: false,
+  pageNumberTemplate: 'Page {n} of {total}',
+  pageNumberPosition: 'bottom-center',
+  pageNumberFontSize: 10,
+  watermarkText: '',
+  watermarkStyle: 'diagonal',
+  watermarkOpacity: 0.22,
+  watermarkFontSize: 44,
+  watermarkColor: '#dc2626',
+  metadataTitle: '',
+  metadataAuthor: '',
+};
+
+const DEFAULT_IMAGE_OPTIONS: ImageExportOptions = {
+  outputName: 'exported-pages',
+  format: 'png',
+  dpi: 150,
+  jpegQuality: 0.92,
+  backgroundColor: '#ffffff',
+  pageRangeFilter: '',
+};
+
+const DEFAULT_SPLIT_OPTIONS: SplitExportOptions = {
+  outputName: 'split-document',
+  strategy: 'custom-ranges',
+  rangeExpression: '1',
+  mergeRangesIntoSinglePdf: true,
+  everyNPages: 1,
+};
+
+function getInitialTheme(): 'light' | 'dark' {
+  if (typeof window === 'undefined') return 'light';
   try {
-    const saved = localStorage.getItem('pdf-studio-theme');
-    if (saved === 'dark') return true;
-    if (saved === 'light') return false;
+    const saved = window.localStorage.getItem('pdf-studio-theme');
+    if (saved === 'dark' || saved === 'light') return saved;
   } catch {
-    // ignore storage restriction
+    // ignore storage errors in private mode
   }
-  return Boolean(
-    typeof window !== 'undefined' &&
-      window.matchMedia &&
-      window.matchMedia('(prefers-color-scheme: dark)').matches,
-  );
+  if (
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-color-scheme: dark)').matches
+  ) {
+    return 'dark';
+  }
+  return 'light';
 }
 
-export default function App() {
+export const App: React.FC = () => {
+  const [theme, setTheme] = useState<'light' | 'dark'>(getInitialTheme);
+  const [mode, setMode] = useState<StudioMode>('organize');
+  const [history, setHistory] = useState<HistoryState>(createInitialHistoryState);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [previewPageId, setPreviewPageId] = useState<string | null>(null);
+  const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+
+  const [pdfOptions, setPdfOptions] = useState<PdfExportOptions>(DEFAULT_PDF_OPTIONS);
+  const [imageOptions, setImageOptions] = useState<ImageExportOptions>(DEFAULT_IMAGE_OPTIONS);
+  const [splitOptions, setSplitOptions] = useState<SplitExportOptions>(DEFAULT_SPLIT_OPTIONS);
+
+  const [isImporting, setIsImporting] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
+  const [progressText, setProgressText] = useState<string | null>(null);
+  const [issues, setIssues] = useState<ImportIssue[]>([]);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const [lastExport, setLastExport] = useState<ExportArtifact | null>(null);
+  const [toast, setToast] = useState<ActionToast | null>(null);
+  const [isViewportDragOver, setIsViewportDragOver] = useState(false);
+
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const dragDepthRef = useRef(0);
+  const historyRef = useRef(history);
+  historyRef.current = history;
 
-  const [activeTool, setActiveTool] = useState<ToolMode>('organize');
-  const [viewMode, setViewMode] = useState<OrganizeViewMode>('pages');
-  const [isDark, setIsDark] = useState<boolean>(getInitialDarkTheme);
+  const pages = history.present.pages;
+  const documents = history.present.documents;
+  const canUndo = history.past.length > 0;
+  const canRedo = history.future.length > 0;
 
-  const [documents, setDocuments] = useState<StudioDocument[]>([]);
-  const [pages, setPages] = useState<StudioPageItem[]>([]);
-  const latestPagesRef = useRef<StudioPageItem[]>([]);
-  latestPagesRef.current = pages;
+  const previewPage = useMemo(
+    () => (previewPageId ? pages.find((p) => p.id === previewPageId) ?? null : null),
+    [pages, previewPageId]
+  );
 
+  // Sync `.dark` class and Mobile Safari `<meta name="theme-color">`
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle('dark', theme === 'dark');
+    try {
+      window.localStorage.setItem('pdf-studio-theme', theme);
+    } catch {
+      // ignore
+    }
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', theme === 'dark' ? '#020617' : '#f8fafc');
+    }
+  }, [theme]);
+
+  // Revoke all remaining blob URLs on unmount
   useEffect(() => {
     return () => {
-      revokeUnusedPageBlobUrls(latestPagesRef.current, []);
+      revokeBlobUrls(collectAllHistoryBlobUrls(historyRef.current));
     };
   }, []);
-  const [imagesOnlyInImgMode, setImagesOnlyInImgMode] = useState<boolean>(true);
 
-  const [pdfSettings, setPdfSettings] = useState<PdfExportSettings>({
-    pageSize: 'a4',
-    orientation: 'auto',
-    margin: 'small',
-    imageFit: 'contain',
-    backgroundColor: '#ffffff',
-    jpegQuality: 0.88,
-    compressImages: false,
-    pageNumberPosition: 'none',
-    pageNumberFormat: 'n-of-total',
-    watermarkText: '',
-    watermarkOpacity: 0.18,
-    outputFilename: 'studio-merged',
-    title: '',
-    author: '',
-  });
-
-  const [imgExportSettings, setImgExportSettings] = useState<PdfToImagesSettings>({
-    format: 'png',
-    dpi: 150,
-    quality: 0.92,
-    rangeInput: '',
-    zipFilename: 'pdf-pages-images',
-  });
-
-  const [splitSettings, setSplitSettings] = useState<SplitSettings>({
-    mode: 'extract-selected',
-    rangeInput: '1-2, 3',
-    everyN: 2,
-    outputPrefix: 'split-document',
-  });
-
-  const [renderedImages, setRenderedImages] = useState<RenderedImageOutput[]>([]);
-  const [splitOutputs, setSplitOutputs] = useState<{
-    outputs: SplitOutputFile[];
-    zipBytes?: Uint8Array;
-  }>({ outputs: [] });
-
-  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
-  const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const [isDraggingFiles, setIsDraggingFiles] = useState(false);
-  const [isBusy, setIsBusy] = useState(false);
-  const [progressLabel, setProgressLabel] = useState<string | null>(null);
-  const [liveAnnouncement, setLiveAnnouncement] = useState('');
-  const [toasts, setToasts] = useState<ToastMessage[]>([]);
-
-  const documentsById = useMemo(() => {
-    const map = new Map<string, StudioDocument>();
-    for (const doc of documents) {
-      map.set(doc.id, doc);
+  // iOS Safari Background Body Scroll Lock when Mobile Sheet or Lightbox Modal is open
+  useEffect(() => {
+    if (!mobileSheetOpen && previewPage === null) {
+      return;
     }
-    return map;
-  }, [documents]);
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [mobileSheetOpen, previewPage]);
 
-  const selectedCount = useMemo(
-    () => pages.reduce((acc, p) => acc + (p.selected ? 1 : 0), 0),
-    [pages],
-  );
-
-  const imagePageCount = useMemo(
-    () => pages.reduce((acc, p) => acc + (p.kind === 'image' ? 1 : 0), 0),
-    [pages],
-  );
-
-  const interleaved = useMemo(() => hasInterleavedPages(pages), [pages]);
-
-  const pushToast = useCallback(
-    (type: ToastMessage['type'], title: string, detail?: string) => {
-      const id = createUid('toast');
-      setToasts((prev) => [...prev.slice(-4), { id, type, title, detail }]);
-      setTimeout(() => {
-        setToasts((prev) => prev.filter((t) => t.id !== id));
-      }, 5500);
-    },
-    [],
-  );
-
-  const dismissToast = useCallback((id: string) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id));
+  // Auto-close mobile bottom sheet when resizing to desktop (`>= 1024px`)
+  useEffect(() => {
+    const handleResize = () => {
+      if (window.innerWidth >= 1024) {
+        setMobileSheetOpen(false);
+      }
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  const handleToggleTheme = useCallback(() => {
-    setIsDark((prev) => {
-      const next = !prev;
-      const root = document.documentElement;
-      const meta = document.querySelector('meta[name="color-scheme"]');
-      root.classList.toggle('dark', next);
-      root.dataset.theme = next ? 'dark' : 'light';
-      if (meta) {
-        meta.setAttribute('content', next ? 'dark' : 'light');
+  // Auto-dismiss transient toast
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => {
+      setToast((current) => (current?.id === toast.id ? null : current));
+    }, 5500);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  const commitWorkspaceChange = useCallback(
+    (
+      label: string,
+      nextPages: WorkspacePage[],
+      nextDocuments: SourceDocument[],
+      toastSpec?: { message: string; canUndo?: boolean }
+    ) => {
+      setHistory((prev) => {
+        const { nextState, evictedBlobUrls } = pushWorkspaceSnapshot(prev, {
+          label,
+          pages: nextPages,
+          documents: nextDocuments,
+        });
+        if (evictedBlobUrls.length > 0) {
+          revokeBlobUrls(evictedBlobUrls);
+        }
+        return nextState;
+      });
+
+      setSelectedIds((prevSelected) => {
+        const reconciled = reconcileWorkspaceUiState(nextPages, prevSelected, previewPageId);
+        return reconciled.selectedIds;
+      });
+      setPreviewPageId((prevPreviewId) => {
+        const valid = prevPreviewId && nextPages.some((p) => p.id === prevPreviewId);
+        return valid ? prevPreviewId : null;
+      });
+
+      if (toastSpec) {
+        setToast({
+          id: `toast-${Date.now()}`,
+          message: toastSpec.message,
+          kind: 'info',
+          canUndo: toastSpec.canUndo,
+        });
       }
-      try {
-        localStorage.setItem('pdf-studio-theme', next ? 'dark' : 'light');
-      } catch {
-        // ignore
-      }
+    },
+    [previewPageId]
+  );
+
+  const handleUndo = useCallback(() => {
+    setHistory((prev) => {
+      if (prev.past.length === 0) return prev;
+      const undoneLabel = prev.present.label;
+      const next = undoWorkspaceHistory(prev);
+      setSelectedIds((currSel) => {
+        const reconciled = reconcileWorkspaceUiState(next.present.pages, currSel, previewPageId);
+        return reconciled.selectedIds;
+      });
+      setPreviewPageId((currPreview) =>
+        currPreview && next.present.pages.some((p) => p.id === currPreview)
+          ? currPreview
+          : null
+      );
+      setToast({
+        id: `undo-${Date.now()}`,
+        message: `Undid: ${undoneLabel}`,
+        kind: 'info',
+        canUndo: false,
+      });
       return next;
     });
-  }, []);
+  }, [previewPageId]);
 
-  const ingestFiles = useCallback(
-    async (incomingFiles: File[] | FileList) => {
-      const fileArray = Array.from(incomingFiles);
-      if (fileArray.length === 0) return;
-
-      setIsBusy(true);
-      setProgressLabel(`Loading ${fileArray.length} file(s)…`);
-
-      const newDocs: StudioDocument[] = [];
-      const newPages: StudioPageItem[] = [];
-      const errors: string[] = [];
-
-      for (let fIdx = 0; fIdx < fileArray.length; fIdx++) {
-        const file = fileArray[fIdx];
-        setProgressLabel(`Reading ${file.name} (${fIdx + 1}/${fileArray.length})…`);
-
-        try {
-          const bytes = await readFileBytes(file);
-          if (bytes.byteLength === 0) {
-            const hint = file.name.toLowerCase().endsWith('.pdf') ? 'pdf' : 'image';
-            throw translateStudioFileError(new Error('Empty 0-byte file'), file.name, hint);
-          }
-
-          if (isPdfBytes(bytes, file.name)) {
-            const inspected = await inspectPdfDocument(bytes, file.name, (done, total) => {
-              setProgressLabel(`Rendering ${file.name} page ${done}/${total}…`);
-            });
-            const docId = createUid('doc');
-            newDocs.push({
-              id: docId,
-              name: file.name,
-              kind: 'pdf',
-              formatLabel: 'PDF',
-              mimeType: 'application/pdf',
-              sizeBytes: bytes.byteLength,
-              rawBytes: bytes,
-              pageCount: inspected.length,
-              addedAt: Date.now(),
-            });
-            for (const pg of inspected) {
-              newPages.push({
-                id: createUid('page'),
-                docId,
-                docName: file.name,
-                kind: 'pdf-page',
-                formatLabel: 'PDF',
-                sourcePageIndex: pg.pageIndex,
-                width: pg.width,
-                height: pg.height,
-                rotation: 0,
-                thumbnailUrl: pg.thumbnailUrl,
-                selected: true,
-              });
-            }
-          } else {
-            const frames = await decodeImageFile(bytes, file.name, file.type);
-            const docId = createUid('doc');
-            newDocs.push({
-              id: docId,
-              name: file.name,
-              kind: 'image',
-              formatLabel: frames[0].formatLabel,
-              mimeType: file.type || `image/${frames[0].format}`,
-              sizeBytes: bytes.byteLength,
-              rawBytes: bytes,
-              pageCount: frames.length,
-              addedAt: Date.now(),
-            });
-            frames.forEach((frame, frameIdx) => {
-              newPages.push({
-                id: createUid('page'),
-                docId,
-                docName:
-                  frames.length > 1
-                    ? `${file.name} (Page ${frameIdx + 1})`
-                    : file.name,
-                kind: 'image',
-                formatLabel:
-                  frames.length > 1
-                    ? `${frame.formatLabel} p.${frameIdx + 1}`
-                    : frame.formatLabel,
-                sourcePageIndex: frameIdx,
-                width: frame.width,
-                height: frame.height,
-                rotation: 0,
-                thumbnailUrl: frame.thumbnailUrl,
-                previewUrl: frame.previewUrl,
-                normalizedImageBytes: frame.normalizedPngBytes,
-                rgba: frame.rgba,
-                hasAlpha: frame.hasAlpha,
-                exifOrientation: frame.exifOrientation,
-                selected: true,
-              });
-            });
-          }
-        } catch (err) {
-          const hint = file.name.toLowerCase().endsWith('.pdf')
-            ? 'pdf'
-            : /\.(jpe?g|png|webp|gif|bmp|svg|avif|tiff?|ico)$/i.test(file.name)
-              ? 'image'
-              : 'unknown';
-          const friendly = translateStudioFileError(err, file.name, hint);
-          errors.push(friendly.message);
-        }
-      }
-
-      if (newDocs.length > 0) {
-        setDocuments((prev) => [...prev, ...newDocs]);
-        setPages((prev) => {
-          const merged = [...prev, ...newPages];
-          const selectedIdx = merged
-            .map((p, idx) => (p.selected ? idx : -1))
-            .filter((idx) => idx >= 0);
-          setImgExportSettings((s) => ({
-            ...s,
-            rangeInput: formatIndicesAsRange(selectedIdx),
-          }));
-          return merged;
-        });
-        setRenderedImages([]);
-        setSplitOutputs({ outputs: [] });
-
-        if (documents.length === 0 && newDocs.length > 0) {
-          const stem = sanitizeFilenameStem(newDocs[0].name, 'studio-output');
-          setSplitSettings((s) => ({ ...s, outputPrefix: `${stem}-split` }));
-          setImgExportSettings((s) => ({ ...s, zipFilename: `${stem}-images` }));
-        }
-
-        pushToast(
-          'success',
-          `Added ${newDocs.length} ${newDocs.length === 1 ? 'file' : 'files'} (${newPages.length} ${newPages.length === 1 ? 'page' : 'pages'})`,
-          'Processed locally in your browser.',
-        );
-      }
-
-      for (const errMsg of errors) {
-        pushToast('error', 'Could not import file', errMsg);
-      }
-
-      setIsBusy(false);
-      setProgressLabel(null);
-    },
-    [documents.length, pushToast],
-  );
-
-  const handleLoadSamples = useCallback(async () => {
-    setIsBusy(true);
-    setProgressLabel('Generating sample PDF & images…');
-    try {
-      const sampleMode =
-        activeTool === 'images-to-pdf'
-          ? 'images-only'
-          : activeTool === 'pdf-to-images' || activeTool === 'split'
-            ? 'pdf-only'
-            : 'all';
-      const files = await generateSampleStudioFiles(sampleMode);
-      await ingestFiles(files);
-    } catch (err) {
-      pushToast(
-        'error',
-        'Sample generation failed',
-        err instanceof Error ? err.message : 'Unexpected error',
+  const handleRedo = useCallback(() => {
+    setHistory((prev) => {
+      if (prev.future.length === 0) return prev;
+      const next = redoWorkspaceHistory(prev);
+      setSelectedIds((currSel) => {
+        const reconciled = reconcileWorkspaceUiState(next.present.pages, currSel, previewPageId);
+        return reconciled.selectedIds;
+      });
+      setPreviewPageId((currPreview) =>
+        currPreview && next.present.pages.some((p) => p.id === currPreview)
+          ? currPreview
+          : null
       );
-      setIsBusy(false);
-      setProgressLabel(null);
-    }
-  }, [activeTool, ingestFiles, pushToast]);
+      setToast({
+        id: `redo-${Date.now()}`,
+        message: `Redid: ${next.present.label}`,
+        kind: 'info',
+        canUndo: false,
+      });
+      return next;
+    });
+  }, [previewPageId]);
 
-  // Clipboard paste support (Ctrl/Cmd + V)
+  // Global Cmd/Ctrl+Z and Cmd/Ctrl+Shift+Z / Ctrl+Y keyboard shortcuts
   useEffect(() => {
-    const onPaste = (e: ClipboardEvent) => {
-      const items = e.clipboardData?.files;
-      if (items && items.length > 0) {
-        e.preventDefault();
-        void ingestFiles(items);
-      }
-    };
-    window.addEventListener('paste', onPaste);
-    return () => window.removeEventListener('paste', onPaste);
-  }, [ingestFiles]);
-
-  // Global keyboard shortcuts when focus is not inside a text input
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
+    const handleKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
-      const inEditable =
+      if (
         target &&
         (target.tagName === 'INPUT' ||
           target.tagName === 'TEXTAREA' ||
           target.tagName === 'SELECT' ||
-          target.isContentEditable);
-      if (inEditable || lightboxIndex !== null || shortcutsOpen) return;
-      if (pages.length === 0) return;
-
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
-        e.preventDefault();
-        setPages((prev) => prev.map((p) => ({ ...p, selected: true })));
-      } else if (e.key === 'Escape') {
-        setPages((prev) => prev.map((p) => ({ ...p, selected: false })));
-      } else if (e.key === 'Delete' || e.key === 'Backspace') {
-        if (selectedCount > 0) {
-          e.preventDefault();
-          setPages((prev) => {
-            const next = prev.filter((p) => !p.selected);
-            revokeUnusedPageBlobUrls(prev, next);
-            const remainingDocIds = new Set(next.map((p) => p.docId));
-            setDocuments((docs) => docs.filter((d) => remainingDocIds.has(d.id)));
-            return next;
-          });
-        }
-      } else if (e.key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        e.preventDefault();
-        const delta = e.shiftKey ? -90 : 90;
-        setPages((prev) => {
-          const selectedIds = new Set(prev.filter((p) => p.selected).map((p) => p.id));
-          const ids = selectedIds.size > 0 ? selectedIds : new Set(prev.map((p) => p.id));
-          return rotatePagesByIds(prev, ids, delta);
-        });
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [lightboxIndex, pages.length, selectedCount, shortcutsOpen]);
-
-  const syncImgRangeFromPages = useCallback((nextPages: StudioPageItem[]) => {
-    const selectedIdx = nextPages
-      .map((p, idx) => (p.selected ? idx : -1))
-      .filter((idx) => idx >= 0);
-    setImgExportSettings((s) => ({
-      ...s,
-      rangeInput: formatIndicesAsRange(selectedIdx),
-    }));
-  }, []);
-
-  const handleToggleSelect = useCallback(
-    (pageId: string) => {
-      setPages((prev) => {
-        const next = prev.map((p) =>
-          p.id === pageId ? { ...p, selected: !p.selected } : p,
-        );
-        syncImgRangeFromPages(next);
-        return next;
-      });
-    },
-    [syncImgRangeFromPages],
-  );
-
-  const handleMovePage = useCallback(
-    (fromIndex: number, toIndex: number) => {
-      setPages((prev) => {
-        const movedPage = prev[fromIndex];
-        const next = moveArrayItem(prev, fromIndex, toIndex);
-        if (movedPage) {
-          setLiveAnnouncement(
-            `Moved ${movedPage.docName} to position ${toIndex + 1} of ${next.length}.`,
-          );
-        }
-        syncImgRangeFromPages(next);
-        return next;
-      });
-    },
-    [syncImgRangeFromPages],
-  );
-
-  const handleMoveDocument = useCallback((fromIndex: number, toIndex: number) => {
-    setDocuments((prevDocs) => {
-      let updatedDocs = prevDocs;
-      setPages((prevPages) => {
-        const res = reorderDocumentsAndPages(prevDocs, prevPages, fromIndex, toIndex);
-        updatedDocs = res.documents;
-        return res.pages;
-      });
-      return updatedDocs;
-    });
-  }, []);
-
-  const handleRotatePage = useCallback((pageId: string, delta: 90 | -90) => {
-    setPages((prev) => rotatePagesByIds(prev, new Set([pageId]), delta));
-  }, []);
-
-  const handleRotateBatch = useCallback((delta: 90 | -90) => {
-    setPages((prev) => {
-      const selectedIds = new Set(prev.filter((p) => p.selected).map((p) => p.id));
-      const targetIds =
-        selectedIds.size > 0 ? selectedIds : new Set(prev.map((p) => p.id));
-      return rotatePagesByIds(prev, targetIds, delta);
-    });
-  }, []);
-
-  const handleRotateDocument = useCallback((docId: string) => {
-    setPages((prev) => {
-      const targetIds = new Set(prev.filter((p) => p.docId === docId).map((p) => p.id));
-      return rotatePagesByIds(prev, targetIds, 90);
-    });
-  }, []);
-
-  const handleDuplicatePage = useCallback(
-    (pageId: string) => {
-      setPages((prev) => {
-        const next = duplicatePageById(prev, pageId);
-        syncImgRangeFromPages(next);
-        return next;
-      });
-    },
-    [syncImgRangeFromPages],
-  );
-
-  const handleDeletePage = useCallback(
-    (pageId: string) => {
-      setPages((prev) => {
-        const next = prev.filter((p) => p.id !== pageId);
-        revokeUnusedPageBlobUrls(prev, next);
-        const remainingDocIds = new Set(next.map((p) => p.docId));
-        setDocuments((docs) => docs.filter((d) => remainingDocIds.has(d.id)));
-        syncImgRangeFromPages(next);
-        return next;
-      });
-    },
-    [syncImgRangeFromPages],
-  );
-
-  const handleDeleteDocument = useCallback(
-    (docId: string) => {
-      setDocuments((prev) => prev.filter((d) => d.id !== docId));
-      setPages((prev) => {
-        const next = prev.filter((p) => p.docId !== docId);
-        revokeUnusedPageBlobUrls(prev, next);
-        syncImgRangeFromPages(next);
-        return next;
-      });
-    },
-    [syncImgRangeFromPages],
-  );
-
-  const handleInsertBlank = useCallback(() => {
-    setPages((prev) => {
-      const lastSelected = prev.reduce(
-        (acc, p, idx) => (p.selected ? idx : acc),
-        prev.length - 1,
-      );
-      const next = insertBlankPage(prev, lastSelected);
-      syncImgRangeFromPages(next);
-      return next;
-    });
-    pushToast('info', 'Inserted blank A4 page');
-  }, [pushToast, syncImgRangeFromPages]);
-
-  const handleSort = useCallback(
-    (direction: 'asc' | 'desc' | 'reverse') => {
-      const effectiveView = activeTool === 'organize' ? viewMode : 'pages';
-      const sorted = sortWorkspaceItems(documents, pages, direction, effectiveView);
-      setDocuments(sorted.documents);
-      setPages(sorted.pages);
-      syncImgRangeFromPages(sorted.pages);
-    },
-    [activeTool, documents, pages, syncImgRangeFromPages, viewMode],
-  );
-
-  const handleDeleteSelected = useCallback(() => {
-    setPages((prev) => {
-      const next = prev.filter((p) => !p.selected);
-      revokeUnusedPageBlobUrls(prev, next);
-      const remainingDocIds = new Set(next.map((p) => p.docId));
-      setDocuments((docs) => docs.filter((d) => remainingDocIds.has(d.id)));
-      syncImgRangeFromPages(next);
-      return next;
-    });
-  }, [syncImgRangeFromPages]);
-
-  const handleClearAll = useCallback(() => {
-    setPages((prev) => {
-      revokeUnusedPageBlobUrls(prev, []);
-      return [];
-    });
-    setDocuments([]);
-    setRenderedImages([]);
-    setSplitOutputs({ outputs: [] });
-    setLightboxIndex(null);
-  }, []);
-
-  const handleApplyImgRangeSelection = useCallback((rangeText: string) => {
-    setPages((prev) => {
-      if (!rangeText.trim()) {
-        return prev;
-      }
-      const parsed = parseSelectionRange(rangeText, prev.length);
-      if (parsed.error) return prev;
-      const idxSet = new Set(parsed.indices);
-      return prev.map((p, idx) => ({ ...p, selected: idxSet.has(idx) }));
-    });
-  }, []);
-
-  // =========================================================================
-  // EXPORT WORKFLOWS
-  // =========================================================================
-  const handleExportPdf = useCallback(async () => {
-    const targetPages =
-      activeTool === 'images-to-pdf' && imagesOnlyInImgMode && imagePageCount > 0
-        ? pages.filter((p) => p.kind === 'image' || p.kind === 'blank')
-        : pages;
-
-    if (targetPages.length === 0) {
-      pushToast('error', 'Nothing to export', 'Add at least one image or PDF page first.');
-      return;
-    }
-
-    setIsBusy(true);
-    setProgressLabel('Assembling PDF…');
-    try {
-      const pdfBytes = await buildPdfFromPages({
-        pages: targetPages,
-        documentsById,
-        settings: pdfSettings,
-        onProgress: (done, total) => {
-          setProgressLabel(`Embedding page ${done}/${total}…`);
-        },
-      });
-      const stem = sanitizeFilenameStem(pdfSettings.outputFilename, 'studio-output');
-      const filename = `${stem}.pdf`;
-      triggerBrowserDownload(pdfBytes, filename, 'application/pdf');
-      pushToast(
-        'success',
-        `Downloaded ${filename}`,
-        `${targetPages.length} ${targetPages.length === 1 ? 'page' : 'pages'} exported locally.`,
-      );
-    } catch (err) {
-      pushToast(
-        'error',
-        'PDF export failed',
-        err instanceof Error ? err.message : 'Unable to build PDF.',
-      );
-    } finally {
-      setIsBusy(false);
-      setProgressLabel(null);
-    }
-  }, [
-    activeTool,
-    documentsById,
-    imagePageCount,
-    imagesOnlyInImgMode,
-    pages,
-    pdfSettings,
-    pushToast,
-  ]);
-
-  const handleRenderImages = useCallback(
-    async (alsoDownloadZip: boolean) => {
-      const selectedPages = pages.filter((p) => p.selected);
-      if (selectedPages.length === 0) {
-        pushToast('error', 'No pages selected', 'Select at least one page to render.');
+          target.isContentEditable)
+      ) {
         return;
       }
 
-      setIsBusy(true);
-      setProgressLabel('Rendering pages…');
+      const mod = e.metaKey || e.ctrlKey;
+      if (!mod) return;
+
+      if (e.key.toLowerCase() === 'z' && !e.shiftKey) {
+        if (canUndo) {
+          e.preventDefault();
+          handleUndo();
+        }
+      } else if (
+        (e.key.toLowerCase() === 'z' && e.shiftKey) ||
+        (e.key.toLowerCase() === 'y' && !e.metaKey)
+      ) {
+        if (canRedo) {
+          e.preventDefault();
+          handleRedo();
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [canUndo, canRedo, handleUndo, handleRedo]);
+
+  const handleFilesSelected = useCallback(
+    async (incomingFiles: FileList | File[]) => {
+      const fileArray = Array.from(incomingFiles);
+      if (fileArray.length === 0) return;
+
+      setIsImporting(true);
+      setExportError(null);
+      setProgressText(`Reading ${fileArray.length} ${fileArray.length === 1 ? 'file' : 'files'}…`);
+
       try {
-        const outputs = await exportPagesToImages({
-          pages: selectedPages,
-          documentsById,
-          format: imgExportSettings.format,
-          dpi: imgExportSettings.dpi,
-          quality: imgExportSettings.quality,
+        const result = await importFilesIntoWorkspace(fileArray, {
           onProgress: (done, total) => {
-            setProgressLabel(`Rasterizing page ${done}/${total} at ${imgExportSettings.dpi} DPI…`);
+            setProgressText(`Decoded ${done} of ${total} files…`);
           },
         });
-        setRenderedImages(outputs);
 
-        if (alsoDownloadZip) {
-          setProgressLabel('Packaging ZIP archive…');
-          const zipBytes = await bundleFilesAsZip(
-            outputs.map((o) => ({ filename: o.filename, bytes: o.bytes })),
-          );
-          const zipStem = sanitizeFilenameStem(imgExportSettings.zipFilename, 'pdf-images');
-          const zipName = `${zipStem}.zip`;
-          triggerBrowserDownload(zipBytes, zipName, 'application/zip');
-          pushToast(
-            'success',
-            `Downloaded ${zipName}`,
-            `Contains ${outputs.length} ${imgExportSettings.format.toUpperCase()} image(s) at ${imgExportSettings.dpi} DPI.`,
-          );
-        } else {
-          pushToast(
-            'success',
-            `Rendered ${outputs.length} ${outputs.length === 1 ? 'image' : 'images'}`,
-            'Ready for individual or ZIP download below.',
+        if (result.issues.length > 0) {
+          setIssues((prev) => [...result.issues, ...prev].slice(0, 8));
+        }
+
+        if (result.pages.length > 0) {
+          const nextPages = [...historyRef.current.present.pages, ...result.pages];
+          const nextDocs = [...historyRef.current.present.documents, ...result.documents];
+
+          // Update default split range nicely when first multi-page doc arrives
+          if (historyRef.current.present.pages.length === 0 && result.pages.length > 1) {
+            setSplitOptions((prev) => ({
+              ...prev,
+              rangeExpression: `1-${Math.min(2, result.pages.length)}`,
+            }));
+          }
+
+          // Smart default output stem from first uploaded file if untouched
+          const firstStem = result.documents[0]?.name.replace(/\.[^.]+$/, '');
+          if (firstStem && historyRef.current.present.pages.length === 0) {
+            setPdfOptions((prev) =>
+              prev.outputName === 'studio-document' ? { ...prev, outputName: firstStem } : prev
+            );
+            setImageOptions((prev) =>
+              prev.outputName === 'exported-pages'
+                ? { ...prev, outputName: firstStem }
+                : prev
+            );
+            setSplitOptions((prev) =>
+              prev.outputName === 'split-document'
+                ? { ...prev, outputName: `${firstStem}-split` }
+                : prev
+            );
+          }
+
+          commitWorkspaceChange(
+            `Added ${result.pages.length} ${result.pages.length === 1 ? 'page' : 'pages'}`,
+            nextPages,
+            nextDocs
           );
         }
-      } catch (err) {
-        pushToast(
-          'error',
-          'Image export failed',
-          err instanceof Error ? err.message : 'Unable to rasterize PDF pages.',
-        );
       } finally {
-        setIsBusy(false);
-        setProgressLabel(null);
+        setIsImporting(false);
+        setProgressText(null);
+        if (fileInputRef.current) {
+          fileInputRef.current.value = '';
+        }
       }
     },
-    [documentsById, imgExportSettings, pages, pushToast],
+    [commitWorkspaceChange]
   );
 
-  const handleDownloadGalleryZip = useCallback(async () => {
-    if (renderedImages.length === 0) return;
-    const zipBytes = await bundleFilesAsZip(
-      renderedImages.map((o) => ({ filename: o.filename, bytes: o.bytes })),
-    );
-    const zipStem = sanitizeFilenameStem(imgExportSettings.zipFilename, 'pdf-images');
-    triggerBrowserDownload(zipBytes, `${zipStem}.zip`, 'application/zip');
-  }, [imgExportSettings.zipFilename, renderedImages]);
-
-  const handleExportSplit = useCallback(async () => {
-    if (pages.length === 0) return;
-    setIsBusy(true);
-    setProgressLabel('Splitting PDF pages…');
+  const handleLoadSampleFiles = useCallback(async () => {
+    setIsImporting(true);
+    setProgressText('Generating sample PDF, SVG & PNG files…');
     try {
-      const res = await splitWorkspacePages({
-        pages,
-        documentsById,
-        splitSettings,
-        defaultPdfSettings: pdfSettings,
-        onProgress: (done, total) => {
-          setProgressLabel(`Building split file ${done}/${total}…`);
-        },
-      });
-      setSplitOutputs(res);
+      const sampleFiles = await generateSampleFiles();
+      await handleFilesSelected(sampleFiles);
+    } finally {
+      setIsImporting(false);
+      setProgressText(null);
+    }
+  }, [handleFilesSelected]);
 
-      if (res.outputs.length === 1) {
-        const single = res.outputs[0];
-        triggerBrowserDownload(single.bytes, single.filename, 'application/pdf');
-        pushToast(
-          'success',
-          `Extracted ${single.filename}`,
-          `${single.pageCount} page(s) saved.`,
+  const openFilePicker = useCallback((targetMode?: StudioMode) => {
+    if (targetMode) {
+      setMode(targetMode);
+    }
+    fileInputRef.current?.click();
+  }, []);
+
+  const handleReorder = useCallback(
+    (fromIndex: number, toIndex: number) => {
+      if (fromIndex === toIndex) return;
+      const reordered = reorderArray(pages, fromIndex, toIndex);
+      commitWorkspaceChange(
+        `Moved page ${fromIndex + 1} to ${toIndex + 1}`,
+        reordered,
+        documents
+      );
+    },
+    [pages, documents, commitWorkspaceChange]
+  );
+
+  const handleRotatePage = useCallback(
+    (id: string, delta: 90 | -90) => {
+      const idx = pages.findIndex((p) => p.id === id);
+      if (idx < 0) return;
+      const nextPages = pages.map((p) =>
+        p.id === id ? { ...p, rotation: rotateAngle(p.rotation, delta) } : p
+      );
+      commitWorkspaceChange(`Rotated page ${idx + 1}`, nextPages, documents);
+    },
+    [pages, documents, commitWorkspaceChange]
+  );
+
+  const handleRotateSelectedOrAll = useCallback(() => {
+    if (pages.length === 0) return;
+    const hasSelection = selectedIds.size > 0;
+    const nextPages = pages.map((p) =>
+      !hasSelection || selectedIds.has(p.id)
+        ? { ...p, rotation: rotateAngle(p.rotation, 90) }
+        : p
+    );
+    commitWorkspaceChange(
+      hasSelection ? `Rotated ${selectedIds.size} selected pages` : 'Rotated all pages',
+      nextPages,
+      documents
+    );
+  }, [pages, documents, selectedIds, commitWorkspaceChange]);
+
+  const handleDuplicatePage = useCallback(
+    (id: string) => {
+      const idx = pages.findIndex((p) => p.id === id);
+      if (idx < 0) return;
+      const source = pages[idx];
+      const clone: WorkspacePage = {
+        ...source,
+        id: `${source.id}-copy-${Date.now().toString(36)}`,
+      };
+      const nextPages = [...pages.slice(0, idx + 1), clone, ...pages.slice(idx + 1)];
+      commitWorkspaceChange(`Duplicated page ${idx + 1}`, nextPages, documents);
+    },
+    [pages, documents, commitWorkspaceChange]
+  );
+
+  const handleDeletePage = useCallback(
+    (id: string) => {
+      const idx = pages.findIndex((p) => p.id === id);
+      if (idx < 0) return;
+      const removed = pages[idx];
+      const nextPages = pages.filter((p) => p.id !== id);
+      commitWorkspaceChange(`Deleted page ${idx + 1}`, nextPages, documents, {
+        message: `Removed "${removed.sourceName}" (page ${idx + 1})`,
+        canUndo: true,
+      });
+    },
+    [pages, documents, commitWorkspaceChange]
+  );
+
+  const handleDeleteSelected = useCallback(() => {
+    if (selectedIds.size === 0) return;
+    const count = selectedIds.size;
+    const nextPages = pages.filter((p) => !selectedIds.has(p.id));
+    commitWorkspaceChange(
+      `Deleted ${count} selected ${count === 1 ? 'page' : 'pages'}`,
+      nextPages,
+      documents,
+      {
+        message: `Removed ${count} selected ${count === 1 ? 'page' : 'pages'}`,
+        canUndo: true,
+      }
+    );
+  }, [pages, documents, selectedIds, commitWorkspaceChange]);
+
+  const handleClearWorkspace = useCallback(() => {
+    if (pages.length === 0) return;
+    const count = pages.length;
+    setLastExport(null);
+    setMobileSheetOpen(false);
+    commitWorkspaceChange('Cleared workspace', [], [], {
+      message: `Cleared ${count} ${count === 1 ? 'page' : 'pages'} from workspace`,
+      canUndo: true,
+    });
+  }, [pages.length, commitWorkspaceChange]);
+
+  const handleToggleSelect = useCallback((id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  }, []);
+
+  const handleExport = useCallback(async () => {
+    if (pages.length === 0 || isExporting) return;
+
+    setIsExporting(true);
+    setExportError(null);
+    setProgressText('Synthesizing output locally…');
+
+    try {
+      let artifact: ExportArtifact;
+      if (mode === 'pdf2img') {
+        artifact = await exportWorkspaceToImages(
+          pages,
+          documents,
+          imageOptions,
+          (done, total) => setProgressText(`Rendered ${done} of ${total} images…`)
         );
-      } else if (res.zipBytes) {
-        const prefix = sanitizeFilenameStem(splitSettings.outputPrefix, 'split');
-        const zipName = `${prefix}_bundle.zip`;
-        triggerBrowserDownload(res.zipBytes, zipName, 'application/zip');
-        pushToast(
-          'success',
-          `Downloaded ${zipName}`,
-          `Split into ${res.outputs.length} PDF files.`,
+      } else if (mode === 'split') {
+        artifact = await exportSplitWorkspace(
+          pages,
+          documents,
+          selectedIds,
+          splitOptions,
+          pdfOptions,
+          (done, total) => setProgressText(`Built ${done} of ${total} PDF parts…`)
+        );
+      } else {
+        artifact = await exportWorkspaceToPdf(pages, documents, pdfOptions, (done, total) =>
+          setProgressText(`Embedded ${done} of ${total} pages…`)
         );
       }
+
+      setLastExport(artifact);
+      setMobileSheetOpen(false);
+      triggerBrowserDownload(artifact.blob, artifact.filename);
     } catch (err) {
-      pushToast(
-        'error',
-        'Split failed',
-        err instanceof Error ? err.message : 'Invalid split configuration.',
+      setExportError(
+        err instanceof Error ? err.message : 'Export failed. Check your settings and try again.'
       );
     } finally {
-      setIsBusy(false);
-      setProgressLabel(null);
+      setIsExporting(false);
+      setProgressText(null);
     }
-  }, [documentsById, pages, pdfSettings, pushToast, splitSettings]);
+  }, [
+    pages,
+    documents,
+    mode,
+    imageOptions,
+    splitOptions,
+    pdfOptions,
+    selectedIds,
+    isExporting,
+  ]);
 
-  const isExternalFileDrag = (e: React.DragEvent): boolean => {
-    const types = Array.from(e.dataTransfer.types);
-    return types.includes('Files') && !types.includes(INTERNAL_CARD_DRAG_MIME);
+  const handleShareLastExport = useCallback(async () => {
+    if (!lastExport) return;
+    const outcome = await shareExportedFile(
+      lastExport.blob,
+      lastExport.filename,
+      lastExport.mimeType
+    );
+    if (outcome === 'unsupported') {
+      triggerBrowserDownload(lastExport.blob, lastExport.filename);
+    }
+  }, [lastExport]);
+
+  // Derived UI labels & badges
+  const activeModeTab = MODE_TABS.find((t) => t.mode === mode) ?? MODE_TABS[0];
+
+  const mobilePresetBadge = useMemo(() => {
+    if (mode === 'pdf2img') {
+      const fmt = imageOptions.format === 'jpeg' ? 'JPG' : imageOptions.format.toUpperCase();
+      return `${fmt} · ${imageOptions.dpi} DPI`;
+    }
+    if (mode === 'split') {
+      if (splitOptions.strategy === 'burst') return 'Burst All';
+      if (splitOptions.strategy === 'every-n') return `Every ${splitOptions.everyNPages}p`;
+      if (splitOptions.strategy === 'extract-selected') return `${selectedIds.size} Selected`;
+      return splitOptions.rangeExpression.trim() || 'Ranges';
+    }
+    const size = pdfOptions.pageSize === 'fit' ? 'Fit' : pdfOptions.pageSize.toUpperCase();
+    const orient =
+      pdfOptions.pageSize === 'fit'
+        ? 'Orig'
+        : pdfOptions.orientation === 'auto'
+          ? 'Auto'
+          : pdfOptions.orientation === 'portrait'
+            ? 'Port'
+            : 'Land';
+    return `${size} · ${orient}`;
+  }, [mode, imageOptions, splitOptions, pdfOptions, selectedIds.size]);
+
+  const shortExportLabel =
+    mode === 'pdf2img' ? 'Export Images' : mode === 'split' ? 'Split PDF' : 'Export PDF';
+
+  const fullExportLabel =
+    mode === 'pdf2img'
+      ? `Export Images (${pages.length})`
+      : mode === 'split'
+        ? 'Split & Download'
+        : `Export PDF (${pages.length})`;
+
+  const uniqueFormats = useMemo(() => {
+    const set = new Set(pages.map((p) => p.sourceFormat.toUpperCase()));
+    return [...set];
+  }, [pages]);
+
+  const canNativeShareLastExport = useMemo(() => {
+    if (!lastExport) return false;
+    return canShareExportedFile(lastExport.blob, lastExport.filename, lastExport.mimeType);
+  }, [lastExport]);
+
+  // Window-level drag-and-drop file ingestion
+  const handleShellDragEnter = (e: React.DragEvent<HTMLDivElement>) => {
+    if (!e.dataTransfer.types.includes('Files')) return;
+    e.preventDefault();
+    dragDepthRef.current += 1;
+    setIsViewportDragOver(true);
   };
 
-  const effectiveViewMode = activeTool === 'organize' ? viewMode : 'pages';
+  const handleShellDragOver = (e: React.DragEvent<HTMLDivElement>) => {
+    if (!e.dataTransfer.types.includes('Files')) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+  };
+
+  const handleShellDragLeave = (e: React.DragEvent<HTMLDivElement>) => {
+    if (!e.dataTransfer.types.includes('Files')) return;
+    e.preventDefault();
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) {
+      setIsViewportDragOver(false);
+    }
+  };
+
+  const handleShellDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    if (!e.dataTransfer.types.includes('Files')) return;
+    e.preventDefault();
+    dragDepthRef.current = 0;
+    setIsViewportDragOver(false);
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      void handleFilesSelected(e.dataTransfer.files);
+    }
+  };
 
   return (
     <div
-      onDragOver={(e) => {
-        if (isExternalFileDrag(e)) {
-          e.preventDefault();
-          if (!isDraggingFiles) setIsDraggingFiles(true);
-        }
-      }}
-      onDragLeave={(e) => {
-        if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
-        setIsDraggingFiles(false);
-      }}
-      onDrop={(e) => {
-        if (isExternalFileDrag(e)) {
-          e.preventDefault();
-          setIsDraggingFiles(false);
-          if (e.dataTransfer.files.length > 0) {
-            void ingestFiles(e.dataTransfer.files);
-          }
-        }
-      }}
-      className="flex min-h-screen flex-col"
+      onDragEnter={handleShellDragEnter}
+      onDragOver={handleShellDragOver}
+      onDragLeave={handleShellDragLeave}
+      onDrop={handleShellDrop}
+      className="app-shell flex flex-col bg-slate-50 text-slate-900 transition-colors dark:bg-slate-950 dark:text-slate-100"
     >
-      {/* Hidden Accessible Multi-Format File Input */}
+      {/* Hidden Universal File / Photo Input */}
       <input
         ref={fileInputRef}
-        data-testid="file-input"
+        data-testid="studio-file-input"
         type="file"
         multiple
-        accept={ACCEPTED_FILE_TYPES}
+        accept={ACCEPT_FILE_TYPES}
         onChange={(e) => {
-          if (e.target.files && e.target.files.length > 0) {
-            void ingestFiles(e.target.files);
-            e.target.value = '';
+          if (e.target.files) {
+            void handleFilesSelected(e.target.files);
           }
         }}
         className="sr-only"
       />
 
-      {/* Screen-Reader Polite Live Region for Reorder Announcements */}
-      <div role="status" aria-live="polite" className="sr-only">
-        {liveAnnouncement}
-      </div>
+      {/* Sticky Top Header (Safe-Area & 320px Ultra-Narrow Phone Safe!) */}
+      <header className="safe-header sticky top-0 z-30 border-b border-slate-200/80 bg-white/92 backdrop-blur-md dark:border-slate-800/80 dark:bg-slate-900/92">
+        <div className="studio-header-inner mx-auto flex max-w-7xl items-center justify-between gap-1.5 py-2 sm:gap-3 sm:py-2.5">
+          {/* Brand Logo + Privacy Pill */}
+          <div className="flex min-w-0 items-center gap-2">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white shadow-xs sm:h-9 sm:w-9">
+              <Layers className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span
+                  data-testid="brand-title"
+                  className="text-sm font-bold tracking-tight whitespace-nowrap text-slate-900 dark:text-white sm:text-base"
+                >
+                  PDF Studio
+                </span>
+                <span className="hidden items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 md:inline-flex dark:bg-emerald-400/15 dark:text-emerald-300">
+                  <Lock className="h-3 w-3" aria-hidden="true" />
+                  <span>Local Only</span>
+                </span>
+              </div>
+            </div>
+          </div>
 
-      {/* Full-Window External File Drop Overlay when Workspace already has files */}
-      {isDraggingFiles && pages.length > 0 ? (
-        <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-indigo-950/55 p-6 backdrop-blur-xs">
-          <div className="flex flex-col items-center gap-3 rounded-3xl border-2 border-dashed border-indigo-300 bg-slate-900/95 px-12 py-10 text-white shadow-2xl">
-            <FileUp className="h-12 w-12 text-indigo-400" />
-            <p className="text-lg font-bold">Drop PDFs or Images to Add to Workspace</p>
-            <p className="text-xs text-slate-300">100% local processing — zero server uploads</p>
+          {/* Right Header Controls: Undo / Redo / Add / Theme */}
+          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+            <button
+              type="button"
+              data-testid="undo-button"
+              disabled={!canUndo}
+              onClick={handleUndo}
+              aria-label={
+                canUndo
+                  ? `Undo (${history.present.label})`
+                  : 'Undo (nothing to undo)'
+              }
+              title={canUndo ? `Undo: ${history.present.label} (Cmd/Ctrl+Z)` : 'Undo'}
+              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200/80 bg-white text-slate-700 transition hover:bg-slate-100 disabled:opacity-35 dark:border-slate-700/80 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 sm:h-10 sm:w-auto sm:px-2.5"
+            >
+              <Undo2 className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden text-xs font-semibold lg:ml-1.5 lg:inline">Undo</span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="redo-button"
+              disabled={!canRedo}
+              onClick={handleRedo}
+              aria-label={
+                canRedo
+                  ? `Redo (${history.future[0]?.label})`
+                  : 'Redo (nothing to redo)'
+              }
+              title={canRedo ? `Redo: ${history.future[0]?.label} (Cmd/Ctrl+Shift+Z)` : 'Redo'}
+              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200/80 bg-white text-slate-700 transition hover:bg-slate-100 disabled:opacity-35 dark:border-slate-700/80 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 sm:h-10 sm:w-auto sm:px-2.5"
+            >
+              <Redo2 className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden text-xs font-semibold lg:ml-1.5 lg:inline">Redo</span>
+            </button>
+
+            {pages.length > 0 && (
+              <button
+                type="button"
+                data-testid="header-add-files"
+                onClick={() => openFilePicker()}
+                className="hidden h-10 items-center gap-1.5 rounded-xl bg-blue-600 px-3 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-700 sm:inline-flex"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span>Add Files</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              data-testid="theme-toggle"
+              onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+              aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200/80 bg-white text-slate-700 transition hover:bg-slate-100 dark:border-slate-700/80 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+            >
+              {theme === 'dark' ? (
+                <Sun className="h-4 w-4 text-amber-400" aria-hidden="true" />
+              ) : (
+                <Moon className="h-4 w-4 text-slate-600" aria-hidden="true" />
+              )}
+            </button>
           </div>
         </div>
-      ) : null}
 
-      <Header
-        activeTool={activeTool}
-        onSelectTool={(nextTool) => {
-          setActiveTool(nextTool);
-          if (nextTool === 'images-to-pdf' && pdfSettings.outputFilename === 'studio-merged') {
-            setPdfSettings((s) => ({ ...s, outputFilename: 'images-converted' }));
-          }
-        }}
-        isDark={isDark}
-        onToggleTheme={handleToggleTheme}
-        onOpenFilePicker={() => fileInputRef.current?.click()}
-        onLoadSamples={() => void handleLoadSamples()}
-        onOpenShortcuts={() => setShortcutsOpen(true)}
-        isBusy={isBusy}
-        pageCount={pages.length}
-      />
+        {/* All-4-Modes-Visible Responsive Tab Bar (`grid-cols-4` — zero horizontal tab overflow even at 320px!) */}
+        <div className="studio-header-modes mx-auto max-w-7xl pb-2">
+          <nav
+            aria-label="Conversion workflow mode"
+            data-testid="mode-switcher"
+            className="grid grid-cols-4 gap-1 rounded-2xl bg-slate-100/95 p-1 dark:bg-slate-800/90"
+          >
+            {MODE_TABS.map((tab) => {
+              const active = mode === tab.mode;
+              return (
+                <button
+                  key={tab.mode}
+                  type="button"
+                  data-testid={`mode-tab-${tab.mode}`}
+                  aria-pressed={active}
+                  onClick={() => {
+                    setMode(tab.mode);
+                    setExportError(null);
+                  }}
+                  className={`studio-mode-tab flex min-h-[38px] min-w-0 items-center justify-center rounded-xl px-1 py-1.5 text-center text-[11px] font-semibold whitespace-nowrap transition sm:min-h-[40px] sm:px-3 sm:text-xs ${
+                    active
+                      ? 'bg-white text-blue-600 shadow-xs dark:bg-blue-600 dark:text-white'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                  }`}
+                >
+                  <span className="truncate sm:hidden">{tab.shortLabel}</span>
+                  <span className="hidden truncate sm:inline">{tab.fullLabel}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+      </header>
 
-      <main className="mx-auto w-full max-w-[1600px] flex-1 px-4 py-6 sm:px-6">
-        {pages.length === 0 ? (
-          <DropZoneHero
-            activeTool={activeTool}
-            isDraggingFiles={isDraggingFiles}
-            isBusy={isBusy}
-            onOpenFilePicker={() => fileInputRef.current?.click()}
-            onLoadSamples={() => void handleLoadSamples()}
-          />
-        ) : (
-          <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
-            {/* Left / Center Interactive Canvas */}
-            <div className="min-w-0 flex-1 space-y-4">
-              <WorkspaceToolbar
-                activeTool={activeTool}
-                viewMode={effectiveViewMode}
-                onChangeViewMode={setViewMode}
-                docCount={documents.length}
-                pageCount={pages.length}
-                selectedCount={selectedCount}
-                hasInterleavedNotice={interleaved}
-                onSelectAll={() => {
-                  setPages((prev) => {
-                    const next = prev.map((p) => ({ ...p, selected: true }));
-                    syncImgRangeFromPages(next);
-                    return next;
-                  });
-                }}
-                onSelectNone={() => {
-                  setPages((prev) => {
-                    const next = prev.map((p) => ({ ...p, selected: false }));
-                    syncImgRangeFromPages(next);
-                    return next;
-                  });
-                }}
-                onRotateBatch={handleRotateBatch}
-                onInsertBlank={handleInsertBlank}
-                onSort={handleSort}
-                onDeleteSelected={handleDeleteSelected}
-                onClearAll={handleClearAll}
-              />
+      {/* Main Content Container */}
+      <main className="safe-main-x workspace-scroll-clearance mx-auto w-full max-w-7xl flex-1 pt-4 sm:pt-6">
+        {/* Progress Pill */}
+        {progressText && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="mb-4 flex items-center gap-2.5 rounded-2xl border border-blue-200 bg-blue-50 px-4 py-2.5 text-sm font-medium text-blue-800 dark:border-blue-900/70 dark:bg-blue-950/50 dark:text-blue-200"
+          >
+            <span className="h-2.5 w-2.5 animate-ping rounded-full bg-blue-600 dark:bg-blue-400" />
+            <span>{progressText}</span>
+          </div>
+        )}
 
-              {effectiveViewMode === 'documents' ? (
-                <DocumentGrid
-                  documents={documents}
-                  pages={pages}
-                  onMoveDocument={handleMoveDocument}
-                  onRotateDocument={handleRotateDocument}
-                  onDeleteDocument={handleDeleteDocument}
-                />
-              ) : (
-                <PageGrid
-                  pages={pages}
-                  onToggleSelect={handleToggleSelect}
-                  onMovePage={handleMovePage}
-                  onRotatePage={handleRotatePage}
-                  onDuplicatePage={handleDuplicatePage}
-                  onDeletePage={handleDeletePage}
-                  onInspectPage={(idx) => setLightboxIndex(idx)}
-                />
-              )}
+        {/* Import / Validation Error Banner List (`role="alert"`) */}
+        {(issues.length > 0 || exportError) && (
+          <div className="mb-4 space-y-2.5" role="alert" data-testid="error-banner-region">
+            {exportError && (
+              <div
+                data-testid="export-error-alert"
+                className="flex items-start justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-900 dark:border-rose-900/70 dark:bg-rose-950/50 dark:text-rose-100"
+              >
+                <div className="flex min-w-0 items-start gap-2.5">
+                  <AlertTriangle
+                    className="mt-0.5 h-5 w-5 shrink-0 text-rose-600 dark:text-rose-400"
+                    aria-hidden="true"
+                  />
+                  <div className="min-w-0">
+                    <p className="font-semibold">Export Check</p>
+                    <p className="mt-0.5 text-xs leading-relaxed text-rose-800 dark:text-rose-200">
+                      {exportError}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setExportError(null)}
+                  aria-label="Dismiss export error"
+                  className="inline-flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center rounded-xl text-rose-700 hover:bg-rose-100 dark:text-rose-300 dark:hover:bg-rose-900/40"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+            )}
 
-              {activeTool === 'pdf-to-images' ? (
-                <RenderedImagesGallery
-                  images={renderedImages}
-                  onDownloadAllZip={() => void handleDownloadGalleryZip()}
-                  onClearGallery={() => setRenderedImages([])}
-                />
-              ) : null}
-
-              {activeTool === 'split' ? (
-                <SplitOutputsPanel
-                  outputs={splitOutputs.outputs}
-                  onDownloadZip={
-                    splitOutputs.zipBytes
-                      ? () => {
-                          const prefix = sanitizeFilenameStem(
-                            splitSettings.outputPrefix,
-                            'split',
-                          );
-                          triggerBrowserDownload(
-                            splitOutputs.zipBytes!,
-                            `${prefix}_bundle.zip`,
-                            'application/zip',
-                          );
-                        }
-                      : undefined
+            {issues.map((issue) => (
+              <div
+                key={issue.id}
+                data-testid="import-error-alert"
+                data-error-code={issue.code}
+                className="flex items-start justify-between gap-3 rounded-2xl border border-amber-300/80 bg-amber-50 p-3.5 text-sm text-amber-950 dark:border-amber-800/70 dark:bg-amber-950/45 dark:text-amber-100"
+              >
+                <div className="flex min-w-0 items-start gap-2.5">
+                  <AlertTriangle
+                    className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400"
+                    aria-hidden="true"
+                  />
+                  <div className="min-w-0">
+                    <p className="font-semibold">{issue.title}</p>
+                    <p className="mt-0.5 text-xs leading-relaxed text-amber-900 dark:text-amber-200">
+                      {issue.message}
+                    </p>
+                    {issue.cliHint && (
+                      <code className="mt-2 block overflow-x-auto rounded-lg bg-amber-900/10 px-2.5 py-1.5 font-mono text-[11px] text-amber-950 dark:bg-black/35 dark:text-amber-200">
+                        {issue.cliHint}
+                      </code>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setIssues((prev) => prev.filter((item) => item.id !== issue.id))
                   }
-                  onClear={() => setSplitOutputs({ outputs: [] })}
-                />
-              ) : null}
+                  aria-label={`Dismiss notice for ${issue.filename}`}
+                  className="inline-flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center rounded-xl text-amber-800 hover:bg-amber-200/60 dark:text-amber-200 dark:hover:bg-amber-900/40"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Export Ready Banner (with Native iOS Mobile Safari Share Sheet + Download Again!) */}
+        {lastExport && (
+          <div
+            data-testid="export-ready-banner"
+            className="mb-4 flex flex-col gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/90 p-3.5 dark:border-emerald-900/70 dark:bg-emerald-950/45 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div className="flex min-w-0 items-start gap-2.5">
+              <CheckCircle2
+                className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400"
+                aria-hidden="true"
+              />
+              <div className="min-w-0">
+                <p className="truncate text-sm font-bold text-emerald-950 dark:text-emerald-100">
+                  Ready: {lastExport.filename}
+                </p>
+                <p className="text-xs text-emerald-800 dark:text-emerald-300">
+                  {lastExport.summary} · {formatBytes(lastExport.sizeBytes)} · Processed 100% on-device
+                </p>
+              </div>
             </div>
 
-            {/* Right Configuration & Export Sidebar */}
-            <SettingsSidebar
-              activeTool={activeTool}
-              totalPages={pages.length}
-              imagePageCount={imagePageCount}
-              selectedCount={selectedCount}
-              imagesOnlyInImgMode={imagesOnlyInImgMode}
-              onToggleImagesOnlyInImgMode={setImagesOnlyInImgMode}
-              pdfSettings={pdfSettings}
-              onUpdatePdfSettings={(patch) =>
-                setPdfSettings((prev) => ({ ...prev, ...patch }))
-              }
-              imgExportSettings={imgExportSettings}
-              onUpdateImgExportSettings={(patch) =>
-                setImgExportSettings((prev) => ({ ...prev, ...patch }))
-              }
-              onApplyImgRangeSelection={handleApplyImgRangeSelection}
-              splitSettings={splitSettings}
-              onUpdateSplitSettings={(patch) =>
-                setSplitSettings((prev) => ({ ...prev, ...patch }))
-              }
-              isBusy={isBusy}
-              progressLabel={progressLabel}
-              onExportPdf={() => void handleExportPdf()}
-              onRenderImagesPreview={() => void handleRenderImages(false)}
-              onExportImagesZip={() => void handleRenderImages(true)}
-              onExportSplit={() => void handleExportSplit()}
-            />
+            <div className="flex flex-wrap items-center gap-2">
+              {canNativeShareLastExport && (
+                <button
+                  type="button"
+                  data-testid="export-share-button"
+                  onClick={handleShareLastExport}
+                  className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-emerald-700"
+                >
+                  <Share2 className="h-4 w-4" aria-hidden="true" />
+                  <span>Share / Save to Files</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                data-testid="export-download-again"
+                onClick={() => triggerBrowserDownload(lastExport.blob, lastExport.filename)}
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-emerald-300 bg-white px-3.5 py-2 text-xs font-semibold text-emerald-900 transition hover:bg-emerald-100 dark:border-emerald-800 dark:bg-slate-900 dark:text-emerald-200"
+              >
+                <Download className="h-4 w-4" aria-hidden="true" />
+                <span>Download Again</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setLastExport(null)}
+                aria-label="Dismiss export banner"
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-emerald-700 hover:bg-emerald-200/50 dark:text-emerald-300"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Empty Workspace -> Smallpdf-Style Tool Hub | Loaded Workspace -> Grid + Desktop Inspector */}
+        {pages.length === 0 ? (
+          <ToolHub
+            activeMode={mode}
+            isImporting={isImporting}
+            onSelectMode={setMode}
+            onOpenFilePicker={openFilePicker}
+            onLoadSampleFiles={handleLoadSampleFiles}
+          />
+        ) : (
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_380px]">
+            {/* Left / Main Column: Summary & Batch Bar + Thumbnail Grid */}
+            <div className="min-w-0 space-y-3.5">
+              {/* Live Summary & Batch Action Toolbar */}
+              <div
+                data-testid="workspace-toolbar"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200/90 bg-white px-3 py-2.5 shadow-2xs dark:border-slate-800 dark:bg-slate-900"
+              >
+                <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                  <span
+                    data-testid="workspace-page-count"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-blue-50 px-2.5 py-1 text-xs font-bold text-blue-700 dark:bg-blue-950/60 dark:text-blue-300"
+                  >
+                    <FileStack className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>
+                      {pages.length} {pages.length === 1 ? 'Page' : 'Pages'}
+                    </span>
+                  </span>
+
+                  <span className="rounded-xl bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                    {uniqueFormats.join(' + ')}
+                  </span>
+
+                  {selectedIds.size > 0 && (
+                    <span
+                      data-testid="selected-count-badge"
+                      className="rounded-xl bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300"
+                    >
+                      {selectedIds.size} selected
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1 sm:gap-1.5">
+                  <button
+                    type="button"
+                    data-testid="select-all-toggle"
+                    onClick={() => {
+                      if (selectedIds.size === pages.length) {
+                        setSelectedIds(new Set());
+                      } else {
+                        setSelectedIds(new Set(pages.map((p) => p.id)));
+                      }
+                    }}
+                    className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 sm:min-h-[38px] sm:px-2.5 sm:py-1.5 sm:text-xs"
+                  >
+                    <CheckSquare className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span className="sm:hidden">
+                      {selectedIds.size === pages.length ? 'None' : 'Select All'}
+                    </span>
+                    <span className="hidden sm:inline">
+                      {selectedIds.size === pages.length ? 'Deselect' : 'Select All'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    data-testid="batch-rotate-button"
+                    onClick={handleRotateSelectedOrAll}
+                    className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 sm:min-h-[38px] sm:px-2.5 sm:py-1.5 sm:text-xs"
+                  >
+                    <RotateCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span className="sm:hidden">
+                      {selectedIds.size > 0 ? 'Rotate' : 'Rotate All'}
+                    </span>
+                    <span className="hidden sm:inline">
+                      {selectedIds.size > 0 ? 'Rotate Selected' : 'Rotate All'}
+                    </span>
+                  </button>
+
+                  {selectedIds.size > 0 && (
+                    <button
+                      type="button"
+                      data-testid="batch-delete-selected"
+                      onClick={handleDeleteSelected}
+                      className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-700 transition hover:bg-rose-100 dark:border-rose-900/70 dark:bg-rose-950/40 dark:text-rose-300 sm:min-h-[38px] sm:px-2.5 sm:py-1.5 sm:text-xs"
+                    >
+                      <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>Delete ({selectedIds.size})</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    data-testid="clear-workspace-button"
+                    onClick={handleClearWorkspace}
+                    className="inline-flex min-h-[36px] items-center gap-1 rounded-xl px-2 py-1 text-[11px] font-semibold text-slate-500 transition hover:bg-rose-50 hover:text-rose-600 dark:text-slate-400 dark:hover:bg-rose-950/40 dark:hover:text-rose-400 sm:min-h-[38px] sm:px-2.5 sm:py-1.5 sm:text-xs"
+                  >
+                    <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>Clear</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Mobile Drag Hint Strip */}
+              <p className="flex items-center justify-between px-1 text-xs text-slate-500 dark:text-slate-400 lg:hidden">
+                <span>Drag any # badge to reorder · Tap card to preview</span>
+                <button
+                  type="button"
+                  onClick={handleLoadSampleFiles}
+                  className="inline-flex items-center gap-1 font-medium text-blue-600 dark:text-blue-400"
+                >
+                  <Sparkles className="h-3 w-3" aria-hidden="true" />
+                  <span>+ Sample</span>
+                </button>
+              </p>
+
+              {/* Responsive Page Grid */}
+              <PageGrid
+                pages={pages}
+                selectedIds={selectedIds}
+                onToggleSelect={handleToggleSelect}
+                onReorder={handleReorder}
+                onRotatePage={handleRotatePage}
+                onDuplicatePage={handleDuplicatePage}
+                onDeletePage={handleDeletePage}
+                onOpenPreview={setPreviewPageId}
+                onAddMoreFiles={() => openFilePicker()}
+              />
+            </div>
+
+            {/* Desktop Persistent Side-by-Side Inspector (`>= lg`) */}
+            <aside
+              aria-label="Export settings inspector"
+              data-testid="desktop-inspector"
+              className="hidden lg:block"
+            >
+              <div className="sticky top-28 rounded-3xl border border-slate-200/90 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+                <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
+                  <div>
+                    <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                      {activeModeTab.fullLabel}
+                    </h2>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Configure layout &amp; output format
+                    </p>
+                  </div>
+                  <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                    {mobilePresetBadge}
+                  </span>
+                </div>
+
+                <InspectorControls
+                  idPrefix="desktop"
+                  mode={mode}
+                  totalPages={pages.length}
+                  selectedCount={selectedIds.size}
+                  pdfOptions={pdfOptions}
+                  imageOptions={imageOptions}
+                  splitOptions={splitOptions}
+                  onChangePdfOptions={(patch) =>
+                    setPdfOptions((prev) => ({ ...prev, ...patch }))
+                  }
+                  onChangeImageOptions={(patch) =>
+                    setImageOptions((prev) => ({ ...prev, ...patch }))
+                  }
+                  onChangeSplitOptions={(patch) =>
+                    setSplitOptions((prev) => ({ ...prev, ...patch }))
+                  }
+                />
+
+                <div className="mt-5 border-t border-slate-100 pt-4 dark:border-slate-800">
+                  <button
+                    type="button"
+                    data-testid="desktop-export-button"
+                    disabled={isExporting || pages.length === 0}
+                    onClick={handleExport}
+                    className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white shadow-sm shadow-blue-600/20 transition hover:bg-blue-700 active:scale-[0.99] disabled:opacity-50"
+                  >
+                    <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{isExporting ? 'Processing Locally…' : fullExportLabel}</span>
+                  </button>
+                  <p className="mt-2 text-center text-[11px] text-slate-500 dark:text-slate-400">
+                    100% browser execution · Zero files uploaded
+                  </p>
+                </div>
+              </div>
+            </aside>
           </div>
         )}
       </main>
 
-      <LightboxModal
-        pageIndex={lightboxIndex}
-        pages={pages}
-        documentsById={documentsById}
-        onClose={() => setLightboxIndex(null)}
-        onNavigate={(nextIdx) => setLightboxIndex(nextIdx)}
-        onRotatePage={handleRotatePage}
+      {/* Actionable Undo Toast (Positioned Safely Above Mobile Sticky Dock) */}
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="action-toast"
+          className="safe-toast-offset pointer-events-none fixed right-0 left-0 z-35 flex justify-center"
+        >
+          <div className="pointer-events-auto flex max-w-md items-center gap-3 rounded-2xl border border-slate-700 bg-slate-900/95 px-4 py-2.5 text-xs font-medium text-white shadow-xl backdrop-blur-md dark:border-slate-700 dark:bg-slate-800">
+            <span className="truncate">{toast.message}</span>
+            {toast.canUndo && canUndo && (
+              <button
+                type="button"
+                data-testid="toast-undo-button"
+                onClick={handleUndo}
+                className="inline-flex min-h-[34px] shrink-0 items-center rounded-lg bg-blue-500 px-2.5 py-1 text-xs font-bold text-white transition hover:bg-blue-400"
+              >
+                Undo
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setToast(null)}
+              aria-label="Dismiss notification"
+              className="inline-flex min-h-[34px] min-w-[30px] shrink-0 items-center justify-center text-slate-400 hover:text-white"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Mobile Sticky Bottom Action Dock (`< lg` when pages are present) */}
+      {pages.length > 0 && (
+        <div
+          data-testid="mobile-action-dock"
+          className="safe-dock fixed right-0 bottom-0 left-0 z-30 border-t border-slate-200/90 bg-white/95 shadow-[0_-8px_24px_rgba(15,23,42,0.08)] backdrop-blur-md lg:hidden dark:border-slate-800 dark:bg-slate-900/95"
+        >
+          <div className="mx-auto flex max-w-2xl items-center gap-1.5 sm:gap-2.5">
+            <button
+              type="button"
+              data-testid="mobile-add-button"
+              onClick={() => openFilePicker()}
+              aria-label="Add more files or photos"
+              className="studio-mobile-dock-btn inline-flex min-h-[46px] shrink-0 items-center justify-center gap-1 rounded-2xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-semibold whitespace-nowrap text-slate-800 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 sm:px-3.5"
+            >
+              <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Add</span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="mobile-options-trigger"
+              onClick={() => setMobileSheetOpen(true)}
+              aria-label={`Configure export options (${mobilePresetBadge})`}
+              className="studio-mobile-dock-btn inline-flex min-h-[46px] min-w-0 flex-1 items-center justify-center gap-1.5 rounded-2xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-semibold text-slate-800 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+              <span className="truncate">
+                <span className="sm:hidden">{mobilePresetBadge}</span>
+                <span className="hidden sm:inline">Options · {mobilePresetBadge}</span>
+              </span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="mobile-export-button"
+              disabled={isExporting || pages.length === 0}
+              onClick={handleExport}
+              className="studio-mobile-dock-btn inline-flex min-h-[46px] shrink-0 items-center justify-center gap-1.5 rounded-2xl bg-blue-600 px-3.5 py-2 text-xs font-bold whitespace-nowrap text-white shadow-sm shadow-blue-600/25 transition hover:bg-blue-700 disabled:opacity-50 sm:px-5 sm:text-sm"
+            >
+              <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="sm:hidden">{isExporting ? 'Working…' : shortExportLabel}</span>
+              <span className="hidden sm:inline">{isExporting ? 'Processing…' : fullExportLabel}</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Mobile Bottom-Sheet Settings Drawer */}
+      <MobileBottomSheet
+        open={mobileSheetOpen}
+        mode={mode}
+        modeLabel={activeModeTab.fullLabel}
+        exportLabel={fullExportLabel}
+        isExporting={isExporting}
+        totalPages={pages.length}
+        selectedCount={selectedIds.size}
+        pdfOptions={pdfOptions}
+        imageOptions={imageOptions}
+        splitOptions={splitOptions}
+        onChangePdfOptions={(patch) => setPdfOptions((prev) => ({ ...prev, ...patch }))}
+        onChangeImageOptions={(patch) => setImageOptions((prev) => ({ ...prev, ...patch }))}
+        onChangeSplitOptions={(patch) => setSplitOptions((prev) => ({ ...prev, ...patch }))}
+        onClose={() => setMobileSheetOpen(false)}
+        onExportFromSheet={handleExport}
       />
 
-      <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      {/* Full-Screen Touch-Swipe & Landscape-Safe Lightbox Modal */}
+      <LightboxModal
+        pages={pages}
+        documents={documents}
+        activePageId={previewPageId}
+        onSelectPageId={setPreviewPageId}
+        onRotatePage={handleRotatePage}
+        onDeletePage={handleDeletePage}
+      />
 
-      <ToastStack toasts={toasts} onDismiss={dismissToast} />
+      {/* Full-Viewport Drag-Over Overlay */}
+      {isViewportDragOver && (
+        <div
+          data-testid="full-viewport-drop-overlay"
+          className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-blue-950/60 p-6 backdrop-blur-xs"
+        >
+          <div className="flex max-w-md flex-col items-center rounded-3xl border-2 border-dashed border-blue-300 bg-slate-900/95 px-8 py-10 text-center text-white shadow-2xl">
+            <Upload className="mb-3 h-12 w-12 text-blue-400" aria-hidden="true" />
+            <p className="text-lg font-bold">Drop Files Anywhere to Import</p>
+            <p className="mt-1 text-xs text-slate-300">
+              PDF, JPG, PNG, WebP, TIFF, SVG, AVIF, GIF, BMP &amp; ICO · 100% Local
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
-}
+};
+
+export default App;

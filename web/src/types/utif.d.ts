@@ -6,8 +6,7 @@ declare module 'utif' {
     [key: string]: unknown;
   }
 
-  export function decode(buffer: ArrayBuffer | Uint8Array): IFD[];
-  export function decodeImage(buffer: ArrayBuffer | Uint8Array, ifd: IFD): void;
+  export function decode(buffer: ArrayBufferLike): IFD[];
+  export function decodeImage(buffer: ArrayBufferLike, ifd: IFD): void;
   export function toRGBA8(ifd: IFD): Uint8Array;
-  export function encodeImage(rgba: Uint8Array | ArrayBuffer, w: number, h: number): ArrayBuffer;
 }

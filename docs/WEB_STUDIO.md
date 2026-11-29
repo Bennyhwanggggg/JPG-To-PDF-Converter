@@ -1,153 +1,121 @@
-# Interactive Client-Side Web Studio (`web/`)
+# Client-Side Web Studio (`web/`): Mobile Safari & Responsive UX Architecture
 
-The **PDF & Image Studio** (`web/`) is a 100% client-side Single-Page Application (SPA) built with **Vite + React 19 + TypeScript + Tailwind CSS v4**, engineered for static deployment to GitHub Pages (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/`) as well as offline/local static hosting.
-
-Every byte of every PDF and image is decoded, manipulated, rasterized, and packaged **exclusively inside browser memory** using WebAssembly, Web Workers, and the HTML5 Canvas 2D API — **files never leave the user's device**.
-
----
-
-## 1. Competitive Product Synthesis & UX Principles
-
-We benchmarked leading commercial PDF/image suites (**iLovePDF**, **Smallpdf**, **PDF24 Tools**, **Sejda PDF**, and **Adobe Acrobat Online**) and distilled their strongest interaction patterns into a single ad-free, paywall-free studio:
-
-| Inspiration Source | Adopted Capability in Web Studio |
-| :--- | :--- |
-| **iLovePDF** | Hover/focus quick-action overlays on page cards (`Zoom`, `Rotate CCW`, `Rotate CW`, `Duplicate`, `Delete`), natural A–Z / Z–A / Reverse sorting, and a sticky right-hand export configuration sidebar. |
-| **Smallpdf** | Instant toggle between **Page View** (rearrange individual pages across different PDFs and images) and **Document View** (drag-and-drop whole files to regroup pages), plus 1-click Blank Page insertion. |
-| **PDF24 Tools** | Broad multi-format image ingestion alongside PDFs, explicit `72 / 150 / 300 DPI` rasterization presets, multi-format image export (`PNG`, `JPG`, `WebP`, `BMP`), and strict zero-upload privacy guarantees. |
-| **Sejda PDF** | Power-user 1-based page range expressions (`1-3, 5, 8-10`), 4 split modes (`Extract Selected`, `Custom Ranges`, `Every N Pages`, `Burst to ZIP`), configurable page numbering, and diagonal text watermarks. |
-| **Adobe Acrobat Online** | Native `<dialog>` high-resolution page inspector lightbox with `50%–250%` zoom and page-by-page navigation, keyboard shortcuts, and seamless system-aware Light / Dark theme switching. |
+> **Surface:** 100% Client-Side Static Single-Page Application (`web/`)  
+> **Live Target:** `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/`  
+> **Related Docs:** [README](../README.md) · [Product Requirements (`PRD.md`)](./PRD.md) · [System Architecture (`ARCHITECTURE.md`)](./ARCHITECTURE.md) · [Testing Strategy (`TESTING.md`)](./TESTING.md) · [CLI Reference (`CLI.md`)](./CLI.md) · `docs/MOBILE_UX.md`
 
 ---
 
-## 2. Frontend Architecture & Module Map
+## 1. Architectural Overview & Privacy Guarantee
+
+The **PDF & Image Web Studio** (`web/`) is a zero-backend React 19 + TypeScript + Tailwind CSS v4 + Vite 6 application engineered for **100% on-device execution**. Every file dropped or selected from an iPhone Camera Roll, Apple Files, or desktop folder is decoded, previewed, reordered, rotated, stamped, and synthesized strictly inside browser memory:
+
+- **Zero Network Egress:** No document bytes, filenames, or telemetry ever leave the browser sandbox. The `pdfjs-dist` worker is bundled locally at build time via Vite `?url` asset emission (`import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'`), honoring `VITE_BASE_PATH=/JPG-To-PDF-Converter/` on GitHub Pages with zero external CDN requests.
+- **Two-Tier Memory Pipeline:** Importing files creates lightweight downscaled preview thumbnails (`<= 420px` edge) backed by `ObjectURL` references while holding each source file's compressed `Uint8Array` once per `SourceDocument`. High-resolution rasterization executes sequentially page-by-page only during export, immediately releasing intermediate `<canvas>` backing stores (`canvas.width = 0; canvas.height = 0`).
 
 ```text
 web/
-├── index.html                        # FOUC-free color-scheme bootstrap & metadata
-├── package.json                      # Exact Node 22 build, typecheck, Vitest & Playwright scripts
-├── vite.config.ts                    # Subpath-safe base ('./' or VITE_BASE_PATH) + ES worker bundling
-├── vitest.config.ts                  # Non-interactive jsdom unit & component test runner
-├── playwright.config.ts              # Chromium E2E suite served at /JPG-To-PDF-Converter/
+├── index.html                        # viewport-fit=cover, dynamic theme-color, apple-mobile-web-app-capable
+├── package.json                      # dev, typecheck, test, build, preview, pretest:e2e, test:e2e
+├── playwright.config.ts              # chromium-desktop (1440x900) + webkit-mobile-safari (iPhone 14)
+├── vite.config.ts                    # VITE_BASE_PATH subpath support + Vitest jsdom config
+├── scripts/
+│   └── ensure-playwright-browsers.mjs
 ├── src/
-│   ├── App.tsx                       # Unified workspace state, file ingestion, paste & shortcuts
-│   ├── index.css                     # Tailwind CSS v4, dark variant, modal scroll containment
-│   ├── types/
-│   │   ├── studio.ts                 # Strict TypeScript domain models for documents, pages & settings
-│   │   └── utif.d.ts                 # Type declarations for UTIF multi-IFD TIFF codec
-│   ├── lib/
-│   │   ├── pdfWorker.ts              # Local Vite-bundled pdfjs-dist worker initialization (no CDN)
-│   │   ├── pdfEngine.ts              # PDF inspection, PDF assembly, PDF->Images, Split & ZIP
-│   │   ├── imageCodecs.ts            # Multi-format decode/encode, SVG viewBox, ICO & multi-IFD TIFF
-│   │   ├── exif.ts                   # Pure binary JPEG EXIF orientation (1..8) parser & transforms
-│   │   ├── bmpCodec.ts               # Pure binary 24-bit Windows BMP encoder & decoder
-│   │   ├── pngFallback.ts            # Pure RFC-2083 RGBA PNG encoder for lossless/headless paths
-│   │   ├── pageRanges.ts             # 1-based range parser, split group builder & formatter
-│   │   ├── workspaceOps.ts           # Immutable reorder, document regrouping, sort & rotation ops
-│   │   ├── errors.ts                 # User-friendly PDF/image/encryption/HEIC error translator
-│   │   ├── sampleFiles.ts            # 1-click in-browser multi-page PDF + JPG/PNG/WebP generator
-│   │   └── download.ts               # Blob download dispatcher & human-readable byte formatting
-│   └── components/
-│       ├── Header.tsx                # Privacy badge, 4 tool tabs, Sample Files, Add Files & Theme
-│       ├── DropZoneHero.tsx          # Empty-state dropzone, clipboard hint & format matrix
-│       ├── WorkspaceToolbar.tsx      # Page/Document view switch, batch rotate, sort & blank page
-│       ├── PageGrid.tsx              # HTML5 draggable + Alt+Arrow accessible page thumbnail cards
-│       ├── DocumentGrid.tsx          # Whole-document reorder cards for Document View
-│       ├── SettingsSidebar.tsx       # Mode-aware export controls & live validation
-│       ├── LightboxModal.tsx         # Native <dialog> HD page preview inspector
-│       ├── RenderedImagesGallery.tsx # Individual image & split chunk download galleries
-│       ├── ShortcutsModal.tsx        # Native <dialog> keyboard shortcuts reference
-│       └── ToastStack.tsx            # Accessible status & alert toast notifications
-├── tests/                            # Vitest unit & React Testing Library component suites
-└── e2e/                              # Playwright real-browser E2E test suite
+│   ├── App.tsx                       # Responsive Studio shell, Undo/Redo, scroll lock, sticky mobile dock
+│   ├── index.css                     # 100dvh, safe-area insets, >=16px mobile inputs, <=450px landscape rules
+│   ├── components/
+│   │   ├── ToolHub.tsx               # Smallpdf-inspired empty-state launcher + sample file quickstart
+│   │   ├── PageGrid.tsx              # 2-col mobile / 3-4-col desktop grid + Pointer-Event touch reorder
+│   │   ├── InspectorControls.tsx     # Shared settings form across Desktop sidebar & Mobile bottom sheet
+│   │   ├── MobileBottomSheet.tsx     # Swipe- & backdrop-dismissible 82dvh mobile options drawer
+│   │   └── LightboxModal.tsx         # Safe-area, landscape-unclipped full-screen preview + touch swipe
+│   └── lib/
+│       ├── errors.ts                 # Typed error hierarchy (HEIC, Encrypted PDF, Corrupt, Unsupported)
+│       ├── exif.ts                   # JPEG APP1 EXIF orientation (1..8) parser & transform helper
+│       ├── bmpCodec.ts               # Pure-TS uncompressed BMP decoder & encoder
+│       ├── pngCodec.ts               # Pure-TS RGBA -> PNG encoder & alpha background compositor
+│       ├── imageCodecs.ts            # 9 core formats + HEIC/PDF sniffer, UTIF multi-page TIFF, ICO, SVG
+│       ├── pdfWorker.ts              # Local bundled pdfjs-dist worker (?url)
+│       ├── pdfEngine.ts              # pdf-lib + pdfjs-dist + JSZip import/export/split/preview pipeline
+│       ├── pageRanges.ts             # Natural filename sort + 1-based range parser & validator
+│       ├── history.ts                # 40-step Undo/Redo stack, UI state pruning & ObjectURL GC
+│       ├── touchReorder.ts           # Pure 2D grid pointer-drag hit-testing & rAF edge auto-scroll
+│       ├── fileShare.ts              # Native iOS Web Share API (navigator.share) + 60s download cleanup
+│       └── sampleFiles.ts            # In-memory 3-file sample generator (PDF + SVG + transparent PNG)
+├── tests/                            # 4 Vitest unit & component suites (25 tests)
+└── e2e/
+    └── studio.spec.ts                # Dual-engine Chromium + WebKit Mobile Safari E2E suite (8 runs)
 ```
 
 ---
 
-## 3. GitHub Pages Subpath & Local Worker Bundling
+## 2. Smallpdf-Inspired Workflow Hub & Desktop/Mobile Ergonomics
 
-Static sites hosted on GitHub Pages project repositories live under a subpath (`/JPG-To-PDF-Converter/`) rather than domain root (`/`). Two architectural invariants guarantee zero broken asset or worker URLs across both `/JPG-To-PDF-Converter/` and local `./` previews:
+### 2.1 Empty-State Hub & Instant Onboarding (`ToolHub.tsx`)
+When no pages are loaded, the Studio presents a focused hero dropzone paired with **four color-accented workflow cards** inspired by Smallpdf and iLovePDF:
+1. **Organize & Merge** (Indigo): Combine PDFs and images, reorder pages visually, rotate sideways scans, and stamp page numbers or watermarks.
+2. **Images to PDF** (Rose): Convert `JPG`, `PNG`, `WebP`, `TIFF` (single & multi-page), `SVG`, `AVIF`, `GIF`, `BMP`, and `ICO` (plus `HEIC` on Safari) into `A4`, `Letter`, `Legal`, or `Fit Original` PDFs.
+3. **PDF to Images** (Amber): Rasterize PDF pages at `72`, `150`, or `300 DPI` into `PNG`, `JPG`, or `WebP` (direct file download for 1 page, bundled `.zip` via `JSZip` for multi-page exports).
+4. **Split & Extract** (Emerald): Extract custom 1-based page ranges (`1-3, 5`), selected grid cards, fixed `N`-page chunks, or burst every page into individual PDFs.
 
-1. **Configurable Base Path (`web/vite.config.ts`)**:
-   - `base: process.env.VITE_BASE_PATH || './'`
-   - Production CI builds run `VITE_BASE_PATH=/JPG-To-PDF-Converter/ npm run build`, rewriting all module scripts, stylesheets, and worker asset URLs under `/JPG-To-PDF-Converter/assets/`.
-2. **Bundled Local `pdfjs-dist` Worker (`web/src/lib/pdfWorker.ts`)**:
-   - Initialized via `new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString()`.
-   - Vite emits `pdf.worker.min-<hash>.mjs` directly into `dist/assets/`. No external `unpkg` or `cdnjs` requests are ever made, preserving offline capability and strict Content-Security-Policy compatibility.
+Tapping **Try with Sample Files** synthesizes a 2-page vector PDF, a landscape SVG diagram, and a transparent RGBA PNG badge in browser memory (`< 30ms`) so users can explore every feature in one tap.
 
----
-
-## 4. Supported Formats & Codec Behavior
-
-### 4.1 Input Formats (`Organize & Merge` and `Images to PDF`)
-
-| Format | Extensions / Signatures | Client-Side Handling Details |
-| :--- | :--- | :--- |
-| **PDF** | `.pdf` (`%PDF-`) | Inspected via `pdf-lib` + `pdfjs-dist`. Vector pages are copied losslessly via `PDFDocument.copyPages` during merges, splits, and rotations. |
-| **JPEG** | `.jpg`, `.jpeg` (`FF D8 FF`) | Binary EXIF APP1 parser (`exif.ts`) reads tag `0x0112` (orientations `1..8`, little- and big-endian) and normalizes pixel orientation once via `createImageBitmap(..., { imageOrientation: 'none' })` + affine matrix. |
-| **PNG** | `.png` (`89 50 4E 47`) | Preserves lossless clarity; semi-transparent RGBA pixels are composited cleanly over the user-selected **Page & Alpha Background** color (`#FFFFFF` default). |
-| **WebP** | `.webp` (`RIFF....WEBP`) | Decoded via browser bitmap pipeline with full alpha-channel compositing support. |
-| **GIF** | `.gif` (`GIF87a` / `GIF89a`) | Decoded via browser canvas pipeline (renders the primary display frame for animated GIFs; multi-frame GIF extraction is available in the Python CLI). |
-| **BMP** | `.bmp` (`BM`) | Decoded via browser bitmap + pure binary 24/32-bit DIB parser (`bmpCodec.ts`). |
-| **SVG** | `.svg` (`<svg...`) | Ensures `xmlns="http://www.w3.org/2000/svg"` and derives intrinsic dimensions from `width`/`height` or `viewBox` (upscaling compact vector `viewBox` definitions to crisp high resolution before rasterizing). |
-| **AVIF** | `.avif` (`ftypavif`) | Decoded natively via modern browser AV1 image decoder. |
-| **TIFF** | `.tif`, `.tiff` (`II*\0`, `MM\0*`) | Decoded via `utif` (`UTIF.decode`). **Multi-page TIFFs extract all IFDs (`ifds[0..N-1]`)**, expanding every TIFF frame into its own independent, sortable, rotatable page card in the workspace. |
-| **ICO** | `.ico` (`00 00 01 00`) | Custom binary ICONDIR parser (`extractLargestIcoEntry`) inspects all icon directory entries and extracts the highest-resolution embedded PNG or 24/32-bit DIB bitmap + AND mask. |
-| **HEIC / HEIF** | `.heic`, `.heif` (`ftypheic`) | Attempts native browser decoding first (supported on Safari/macOS/iOS). On browsers without native HEVC patent codecs (Chromium/Firefox), surfaces a clear toast guiding users to JPG/PNG or the Python CLI (`pip install pillow-heif && python main.py img2pdf`). |
-
-### 4.2 Output Formats (`PDF to Images`)
-
-- **PNG (`image/png`)**: Lossless rasterization at `72`, `150`, or `300 DPI`.
-- **JPG (`image/jpeg`)**: Configurable encoder quality slider (`20%–100%`, default `92%`) with white background flattening.
-- **WebP (`image/webp`)**: Modern high-efficiency compression with configurable quality slider.
-- **BMP (`image/bmp`)**: Genuine uncompressed **24-bit Windows BMP** (`BM` + `BITMAPINFOHEADER` + 4-byte aligned BGR scanlines) generated via `encodeRgbaToBmp` (`bmpCodec.ts`), avoiding Chromium's silent `canvas.toBlob('image/bmp') -> image/png` fallback bug.
+### 2.2 Responsive Breakpoint Split (`< lg` Mobile vs. `>= lg` Desktop)
+- **Desktop (`>= 1024px`):** Side-by-side layout pairing the 3–4 column thumbnail canvas with a **persistent right-hand Inspector sidebar** (`360–380px`).
+- **Mobile & Portrait Tablet (`< 1024px`):** Gives the **2-column thumbnail grid** 100% of viewport width and vertical space, anchored by a thumb-friendly **Sticky Bottom Action Dock** (`+ Add`, `Options · <Preset>`, and primary `Export PDF` / `Export Images` / `Split PDF` CTA) that opens a swipe- and backdrop-dismissible **Mobile Bottom-Sheet Drawer** (`max-h-[82dvh]`).
 
 ---
 
-## 5. Workspace State Model & Memory Safety
+## 3. Mobile Safari First-Class Engineering
 
-### 5.1 Unified Document & Page State
-- `documents: StudioDocument[]` stores immutable file metadata and original `rawBytes` (`Uint8Array`) keyed by `docId`.
-- `pages: StudioPageItem[]` stores the ordered sequence of visual page items (`kind: 'pdf-page' | 'image' | 'blank'`), each referencing its parent `docId` and `sourcePageIndex`, plus independent `rotation` (`0 | 90 | 180 | 270`), `selected` flag, and lightweight preview data URL.
-- **View Mode Synchronization**:
-  - **Page View**: Allows arbitrary cross-document interleaving (e.g., placing a PNG receipt between Page 1 and Page 2 of a PDF contract), HTML5 drag-and-drop (`application/x-studio-card-index`), and `Alt + ArrowLeft / ArrowRight` keyboard reordering.
-  - **Document View**: Displays one card per uploaded file (`reorderDocumentsAndPages`) and warns when custom cross-document page interleaving is active.
+### 3.1 Dynamic Viewport (`dvh`), Safe Areas & Ultra-Narrow / Landscape Fit
+- **Viewport Meta (`web/index.html`):** Uses `width=device-width, initial-scale=1, viewport-fit=cover` with dynamic `<meta name="theme-color">` (`#f8fafc` light / `#020617` dark). Never sets `maximum-scale=1` or `user-scalable=no`, preserving full WCAG 1.4.4 pinch-to-zoom accessibility.
+- **Dynamic Viewport & Safe Areas (`web/src/index.css`):** Uses `100dvh` (with `100vh` fallback) and `env(safe-area-inset-top/right/bottom/left)` across the sticky header, sticky bottom action dock, bottom sheet, floating Undo toast, and lightbox modal. `.workspace-scroll-clearance` guarantees the bottom row of page cards scrolls completely clear of the sticky dock even in shrunk `390×660` toolbar-expanded viewports.
+- **`320×568` Ultra-Narrow Phone Fit:** `"PDF Studio"` uses `whitespace-nowrap`, the 4-tab mode bar uses `grid-cols-4` with concise `< sm` labels (`Organize`, `Img → PDF`, `PDF → Img`, `Split`) so **all 4 modes remain 100% visible simultaneously with zero horizontal tab scrolling** even at `320px`, and the sticky bottom dock uses concise `< sm` CTA labels (`Export PDF`, `Export Images`, `Split PDF`).
+- **Short-Height Landscape Chrome (`@media (max-height: 450px)`):** Tightens header, mode bar, bottom dock, and lightbox chrome heights on `844×390` landscape iPhones to maximize vertical space for document thumbnails and previews.
 
-### 5.2 Worker Lifecycle, Bounded Heap Memory & High-DPI Canvas Safety
-- **`PDFDocumentProxy` Cleanup**: Every `pdfjs.getDocument(...)` call in `inspectPdfDocument`, `renderHighResPdfPreview`, and `exportPagesToImages` wraps execution in `try { ... } finally { await pdfJsDoc.destroy(); await loadingTask.destroy(); }`, preventing Web Worker memory accumulation across large multi-file sessions.
-- **Zero Persistent Full-Res RGBA Buffers & `URL.revokeObjectURL` Hygiene**: In browsers, `decodeImageFile` never retains uncompressed `width × height × 4` RGBA pixel arrays on `StudioPageItem`, zeros out temporary `<canvas>` backing stores (`canvas.width = 0; canvas.height = 0;`) immediately after encoding, and uses browser-managed `blob:` URLs that are deterministically freed via `revokeUnusedPageBlobUrls` when pages/documents are deleted, cleared, or unmounted (safely keeping Mobile Safari well inside its Jetsam memory budget).
-- **`WinAnsi` Watermark & Stamp Sanitization (`sanitizeTextForPdfFont`)**: Before measuring or drawing watermark/page-number strings with `StandardFonts.HelveticaBold` / `Helvetica`, unsupported code points (emojis, symbols like `✓`/`→`, or CJK characters) are transliterated or mapped against `font.getCharacterSet()` so non-ASCII watermarks never trigger `WinAnsi` encoding crashes.
-- **High-DPI Canvas Pixel Budget (`clampCanvasViewportScale`)**: Before allocating an `<canvas>` for `300 DPI` exports of oversized architectural/poster PDFs, `clampCanvasViewportScale` bounds scale so `width <= 8,192 px`, `height <= 8,192 px`, and `width * height <= 16,777,216 px` (`4096 × 4096`), preventing silent blank canvases or browser GPU context crashes.
+### 3.2 Zero Mobile Safari Auto-Zoom on Form Controls
+Every `<input>`, `<select>`, and `<textarea>` renders at `font-size: 16px` (`text-base`, enforced via CSS media rule `< 1024px` and `lg:text-sm` on desktop) so tapping filename, page range, margin, or watermark inputs inside the bottom sheet never triggers forced WebKit viewport zoom.
 
-### 5.3 Friendly Error Translation (`errors.ts`)
-Mixed batch uploads isolate failures per file so valid files still import while rejected files trigger clear, actionable alert toasts:
-- **Password-Protected / Encrypted PDF**: `"<filename> is password-protected. Please unlock or decrypt it before uploading."`
-- **Corrupt / Invalid PDF**: `"<filename> appears corrupt or is not a valid PDF file."`
-- **Corrupt / Truncated Image**: `"<filename> appears corrupt or is not a valid image file."`
-- **Unsupported Browser HEIC/HEIF**: Explains browser codec support and provides the exact `pillow-heif` Python CLI command.
+### 3.3 W3C Pointer-Event Touch Drag-and-Drop (`PageGrid.tsx` & `touchReorder.ts`)
+Because iOS Mobile Safari ignores HTML5 `draggable="true"` on touch gestures:
+- Each page card renders a dedicated **`#N` grip handle** (`min-h-[40px]`, `.touch-drag-handle`) scoped with `touch-action: none`, `-webkit-user-select: none`, and `-webkit-touch-callout: none`.
+- Card thumbnails and whitespace keep default `pan-y` touch behavior so **1-finger vertical momentum scrolling** across multi-row grids never fights card dragging.
+- Persistent synchronous `pointerDragRef` listeners compute the live target slot from layout bounding boxes (`computeGridReorderIndex`), render a floating lifted badge + insertion indicator (`Drop → #N`), run a `requestAnimationFrame` edge auto-scroll loop near the sticky header and sticky bottom dock, and cancel cleanly on `pointercancel`, `Escape`, `window` `blur`, or `document` `visibilitychange` (iOS Control Center / App Switcher interruptions).
+
+### 3.4 Background Body Scroll Lock & Resize Hygiene
+Whenever `mobileSheetOpen` or `previewPage` (Lightbox) is active, an effect locks `document.body.style.overflow = 'hidden'` and restores the previous `overflow` value on cleanup, preventing iOS touch gestures on modal chrome/backdrops from scrolling the underlying workspace. Resizing the window to `>= 1024px` (`lg`) automatically closes `mobileSheetOpen`.
+
+### 3.5 Landscape-Safe Full-Screen Lightbox Preview (`LightboxModal.tsx`)
+- The modal stage uses `min-h-0 flex-1 overflow-hidden flex items-center justify-center` and renders the preview `<img>` with `max-h-full max-w-full object-contain` (with live `0°/90°/180°/270°` rotation baked into the upright preview bitmap via `renderPageHighResPreview`), guaranteeing zero vertical or horizontal clipping on both portrait (`390×844`) and short landscape (`844×390`) iPhones.
+- Supports single-finger horizontal swipe navigation between pages (ignoring multi-touch gestures so 2-finger pinch-zoom never flips pages) alongside `>= 44×44px` `Prev`, `Rotate CCW`, `Rotate CW`, `Zoom`, `Delete`, and `Next` controls.
+
+### 3.6 Undo / Redo Stack, UI State Pruning & Memory Cap (`history.ts`)
+- **40-Step Bounded History (`MAX_HISTORY_STEPS = 40`, meeting the `>= 25` target in `docs/MOBILE_UX.md`):** Safe on Mobile Safari's tight Jetsam tab memory budget because every `WorkspaceSnapshot` shares immutable `thumbnailUrl` (`blob:`/`data:`) strings and `SourceDocument.bytes` (`Uint8Array`) references structurally rather than cloning pixel buffers.
+- **Undo-Safe `ObjectURL` Garbage Collection:** `URL.revokeObjectURL` runs only when a `blob:` URL is no longer referenced anywhere in `past ∪ present ∪ future` (or on unmount), ensuring deleted pages restored via `Cmd/Ctrl+Z`, header Undo, or the floating **Undo** toast retain crisp thumbnails without leaking memory.
+- **UI State Reconciliation (`reconcileWorkspaceUiState`):** Both `handleUndo` and `handleRedo` prune `selectedIds` against restored `pages` and clear `previewPageId` if the previewed page no longer exists in the restored snapshot.
+
+### 3.7 Native iOS Share Sheet (`fileShare.ts`) & Canvas Ceiling (`imageCodecs.ts`)
+- **Web Share API Level 2:** After export, when `navigator.canShare?.({ files: [file] })` is supported (Mobile Safari on iOS/iPadOS), the **Export Ready** banner surfaces a **Share / Save to Files** button invoking `navigator.share({ files: [file], title })` on a fresh user tap, treating `AbortError` (sheet dismissal) as a clean no-op, alongside **Download Again** (with a `60s` delayed `URL.revokeObjectURL` window for background WebKit blob reads).
+- **WebKit `16.7 MP` Canvas Ceiling & `WinAnsi` Font Safety:** `clampDimensionsForWebKitCanvas` caps every rasterized `<canvas>` at `<= 16,777,216` pixels (`4096 × 4096` area equivalent) so `300 DPI` PDF exports and high-megapixel camera photos never hit blank WebKit canvas allocation failures, while `sanitizeTextForPdfFont` transliterates common symbols (`✓`, `→`) and filters unsupported codepoints against `font.getCharacterSet()` before `widthOfTextAtSize` / `drawText` so emojis or CJK watermark strings never crash PDF synthesis.
 
 ---
 
-## 6. Local Development & Automated Testing
+## 4. Verification & Automated Test Coverage
 
-All commands run from `/workspace/web` on **Node.js >= 22**:
+Run all Web Studio checks locally from `web/`:
 
 ```bash
 cd web
-npm install
-
-# Start interactive local Vite dev server
-npm run dev
-
-# Strict TypeScript verification (zero emit)
+npm ci
 npm run typecheck
-
-# Single-run Vitest unit & component suite (29 tests across 4 test files)
 npm test
-
-# Production static build (defaults to './', or set VITE_BASE_PATH for GitHub Pages)
 VITE_BASE_PATH=/JPG-To-PDF-Converter/ npm run build
-
-# End-to-end Chromium Playwright suite against /JPG-To-PDF-Converter/ preview server
 CI=true npm run test:e2e
 ```
+
+| Suite | Tooling | Count | Key Invariants Verified |
+| :--- | :--- | :---: | :--- |
+| **Unit & Component Tests** | `Vitest` + Testing Library (`web/tests/*.test.{ts,tsx}`) | **25 tests** (`4` files) | Natural filename sort, range parser/validator, `40`-step Undo/Redo + `ObjectURL` retention/eviction, `selectedIds` & `previewPageId` pruning on Undo/Redo, `navigator.share` + `AbortError` handling, 2D pointer reorder math, `blur`/`visibilitychange` drag cancellation, WebKit `16.7 MP` canvas clamp, `WinAnsi` non-ASCII watermark/page-number sanitization, EXIF orientation, `pdf-lib` synthesis/split, HEIC `pillow-heif` hint, encrypted/corrupt file isolation, body scroll lock, and `>=1024px` sheet auto-close. |
+| **Cross-Browser Desktop & Mobile Safari E2E** | `Playwright` (`chromium-desktop` `1440×900` + `webkit-mobile-safari` `iPhone 14`) | **8 E2E runs** (`4` specs × `2` engines) | Multi-format PDF synthesis (`%PDF-`), `PDF -> Images` `.zip` (`PK`), range split, toast Undo recovery, corrupt/unsupported alerts, zero external network requests, zero horizontal overflow (`390×844`, `375×667`, `320×568`), all 4 mode tabs visible at `320px`, `>= 16px` mobile inputs, `390×660` shrunk toolbar dock clearance, WebKit pointer drag-and-drop reorder, `844×390` landscape preview modal zero clipping, and `document.body.style.overflow` lock/restore. |
