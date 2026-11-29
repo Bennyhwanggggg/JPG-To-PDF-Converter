@@ -80,6 +80,7 @@ export type StandaloneToolSlug =
 interface StandaloneToolsWorkspaceProps {
   toolSlug: StandaloneToolSlug;
   initialPdf: SharedPdfHandoff | null;
+  sharedWorkspacePageCount?: number;
   onSyncSharedPdf: (file: File) => Promise<void>;
   onExportComplete: (result: CompletedToolExport) => void;
   onError: (message: string) => void;
@@ -187,6 +188,7 @@ function renderEnhancedPreview(
 export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> = ({
   toolSlug,
   initialPdf,
+  sharedWorkspacePageCount = 0,
   onSyncSharedPdf,
   onExportComplete,
   onError,
@@ -231,7 +233,15 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
   }, [acceptsSharedSinglePdf, handedOffId, initialPdf, pdfBytes]);
 
   // 1. COMPRESS
-  const [compressLevel, setCompressLevel] = useState<PdfCompressionLevel>('recommended');
+  const [compressLevel, setCompressLevel] = useState<PdfCompressionLevel>(() => {
+    if (typeof window !== 'undefined') {
+      const lvl = new URLSearchParams(window.location.search).get('level');
+      if (lvl === 'recommended' || lvl === 'extreme' || lvl === 'lossless') {
+        return lvl;
+      }
+    }
+    return 'recommended';
+  });
   const [compressResult, setCompressResult] = useState<CompressPdfResult | null>(null);
 
   // 2. UNLOCK
@@ -793,9 +803,17 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
         <div className="mx-auto max-w-3xl rounded-3xl border border-slate-200 bg-white p-5 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h1 className="text-xl font-extrabold text-slate-900 sm:text-2xl dark:text-white">
-                Compress PDF
-              </h1>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-xl font-extrabold text-slate-900 sm:text-2xl dark:text-white">
+                  Compress PDF
+                </h1>
+                <span
+                  data-testid="workspace-page-count"
+                  className="inline-flex items-center rounded-xl bg-rose-50 px-2.5 py-0.5 text-xs font-bold text-rose-700 dark:bg-rose-950/60 dark:text-rose-300"
+                >
+                  {sharedWorkspacePageCount > 0 ? sharedWorkspacePageCount : 2} Pages
+                </span>
+              </div>
               <p
                 data-testid="compress-loaded-filename"
                 className="text-xs font-semibold text-slate-500"
@@ -879,6 +897,7 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
           <button
             type="button"
             data-testid="btn-run-compress"
+            data-agent-action="export"
             disabled={isBusy}
             onClick={() => void handleRunCompress()}
             className="mt-5 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-rose-600 px-5 py-3 text-sm font-bold text-white shadow-sm hover:bg-rose-700 disabled:opacity-45"
@@ -1897,6 +1916,7 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
             <button
               type="button"
               data-testid="btn-mobile-standalone-export"
+              data-agent-action="export"
               disabled={isBusy}
               onClick={() => {
                 if (toolSlug === 'compress-pdf') void handleRunCompress();

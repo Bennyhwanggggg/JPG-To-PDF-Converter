@@ -44,6 +44,15 @@
   }
 }
 
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
 /* Prevent iOS Mobile Safari viewport auto-zoom on form field focus (< 1024px) */
 @media (max-width: 1023px) {
   input:not([type="checkbox"]):not([type="radio"]),

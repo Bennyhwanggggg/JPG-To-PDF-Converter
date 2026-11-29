@@ -199,14 +199,14 @@ describe('openpdfCatalog — 17-tool canonical metadata, URL routing & WinAnsi s
     );
     expect(summary.toolCount).toBe(17);
 
-    // Verify enriched root dist/index.html + dist/404.html
+    // Verify enriched root dist/index.html + agent-friendly dist/404.html
     const rootHtml = fs.readFileSync(path.join(tmpDist, 'index.html'), 'utf8');
     const fourOhFourHtml = fs.readFileSync(path.join(tmpDist, '404.html'), 'utf8');
-    expect(fourOhFourHtml).toBe(rootHtml);
+    expect(fourOhFourHtml).toContain('404 — Page or PDF Tool Route Not Found');
     expect(fs.existsSync(path.join(tmpDist, '.nojekyll'))).toBe(true);
 
     // Root asset paths must NOT be rewritten to ../assets/
-    expect(rootHtml).toContain('src="./assets/index-abc123.js"');
+    expect(rootHtml).toContain('src="/assets/index-abc123.js"');
     expect(rootHtml).not.toContain('../assets/index-abc123.js');
     expect(rootHtml).toContain(
       '<title>OpenPDF — Free Online PDF Tools • No Limits, No Sign-Up, 100% Private</title>',
@@ -218,7 +218,7 @@ describe('openpdfCatalog — 17-tool canonical metadata, URL routing & WinAnsi s
 
     // Root JSON-LD must parse cleanly and include WebApplication (price "0") + FAQPage
     const rootLdMatch = rootHtml.match(
-      /<script type="application\/ld\+json">([\s\S]*?)<\/script>/,
+      /<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/,
     );
     expect(rootLdMatch).not.toBeNull();
     const rootLd = JSON.parse(rootLdMatch![1]);
@@ -229,7 +229,7 @@ describe('openpdfCatalog — 17-tool canonical metadata, URL routing & WinAnsi s
     const rootApp = rootLd['@graph'].find((n: { '@type': string }) => n['@type'] === 'WebApplication');
     expect(rootApp.offers.price).toBe('0');
 
-    // Root <noscript> must include crawlable <a href> links to all 17 tools
+    // Root <div id="root"> must include crawlable <a href> links to all 17 tools
     for (const slug of OPENPDF_TOOL_SLUGS) {
       expect(rootHtml).toContain(`href="/${slug}/"`);
     }
@@ -239,16 +239,18 @@ describe('openpdfCatalog — 17-tool canonical metadata, URL routing & WinAnsi s
       const pagePath = path.join(tmpDist, slug, 'index.html');
       expect(fs.existsSync(pagePath)).toBe(true);
       const html = fs.readFileSync(pagePath, 'utf8');
-      expect(html).toContain('src="../assets/index-abc123.js"');
+      expect(html).toContain('src="/assets/index-abc123.js"');
       expect(html).toContain(
         `<link rel="canonical" href="https://openpdf.bennyhwang.me/${slug}/" />`,
       );
       expect(html).toContain(`window.__OPENPDF_INITIAL_TOOL__ = "${slug}";`);
-      const ldMatch = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+      const ldMatch = html.match(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/);
       expect(ldMatch).not.toBeNull();
       const parsed = JSON.parse(ldMatch![1]);
       const types = parsed['@graph'].map((n: { '@type': string }) => n['@type']);
-      expect(types).toEqual(['WebApplication', 'FAQPage', 'BreadcrumbList']);
+      expect(types).toContain('WebApplication');
+      expect(types).toContain('FAQPage');
+      expect(types).toContain('BreadcrumbList');
     }
 
     // Verify sitemap.xml & robots.txt

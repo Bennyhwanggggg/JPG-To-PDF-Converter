@@ -1,7 +1,30 @@
+import * as pdfjsLib from 'pdfjs-dist';
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 import { encodeBytesToBase64, type PdfFontFamily } from './pdfEditAndSign';
-import { getPdfJs } from './pdfWorker';
 import { encodeRgbaToPng } from './pngCodec';
+
+let inspectorWorkerReady = false;
+function getPdfJs(): typeof pdfjsLib {
+  if (
+    !inspectorWorkerReady &&
+    typeof window !== 'undefined' &&
+    typeof Worker !== 'undefined' &&
+    !(typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent || ''))
+  ) {
+    if (!pdfjsLib.GlobalWorkerOptions.workerSrc) {
+      try {
+        pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
+          'pdfjs-dist/build/pdf.worker.min.mjs',
+          import.meta.url
+        ).toString();
+      } catch {
+        // Fallback when bundled workerSrc is already configured
+      }
+    }
+    inspectorWorkerReady = true;
+  }
+  return pdfjsLib;
+}
 
 export interface NormalizedBox {
   x: number;

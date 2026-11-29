@@ -25,6 +25,7 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
+import { AgentGuideModal } from './components/AgentGuideModal';
 import { InstallAppModal } from './components/InstallAppModal';
 import { InspectorControls } from './components/InspectorControls';
 import { LightboxModal } from './components/LightboxModal';
@@ -76,9 +77,14 @@ import {
   importFilesIntoWorkspace,
   rotateAngle,
 } from './lib/pdfEngine';
+import {
+  registerOpenPdfOnWindowAndWebMcp,
+  registerOpenPdfUiBridge,
+} from './lib/agentApi';
 import { registerLaunchQueueFileConsumer, usePwaStatus } from './lib/pwa';
 import { generateSampleFiles } from './lib/sampleFiles';
 import { reorderArray } from './lib/touchReorder';
+import { parseUrlDeepLinkParams } from './lib/urlDeepLinks';
 import type {
   ActionToast,
   ExportArtifact,
@@ -252,6 +258,12 @@ export const App: React.FC = () => {
   const [previewPageId, setPreviewPageId] = useState<string | null>(null);
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
   const [installModalOpen, setInstallModalOpen] = useState(false);
+  const [agentGuideOpen, setAgentGuideOpen] = useState(false);
+  const [agentModeView, setAgentModeView] = useState<boolean>(() =>
+    typeof window !== 'undefined'
+      ? parseUrlDeepLinkParams(window.location.search).agentMode
+      : false,
+  );
   const [toolSwitcherOpen, setToolSwitcherOpen] = useState(false);
   const [switcherFilter, setSwitcherFilter] = useState('');
 
@@ -301,6 +313,7 @@ export const App: React.FC = () => {
       if (resolved && GRID_TOOL_SLUGS.has(resolved)) {
         setMode(slugToStudioMode(resolved));
       }
+      setAgentModeView(parseUrlDeepLinkParams(window.location.search).agentMode);
       setMobileSheetOpen(false);
       setToolSwitcherOpen(false);
     };
@@ -629,12 +642,59 @@ export const App: React.FC = () => {
   const didAutoSampleRef = useRef(false);
   useEffect(() => {
     if (didAutoSampleRef.current || typeof window === 'undefined') return;
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('sample') === '1') {
+    const deep = parseUrlDeepLinkParams(window.location.search);
+    if (deep.ranges) {
+      setSplitOptions((prev) => ({ ...prev, customRanges: deep.ranges! }));
+      setImageOptions((prev) => ({ ...prev, pageRangeFilter: deep.ranges! }));
+    }
+    if (deep.outputName) {
+      setPdfOptions((prev) => ({ ...prev, outputName: deep.outputName! }));
+      setImageOptions((prev) => ({ ...prev, outputName: deep.outputName! }));
+      setSplitOptions((prev) => ({ ...prev, outputName: deep.outputName! }));
+    }
+    if (deep.sample) {
       didAutoSampleRef.current = true;
       void handleLoadSampleFiles();
     }
   }, [handleLoadSampleFiles]);
+
+  const agentStatus: 'idle' | 'busy' | 'ready' | 'error' =
+    isImporting || isExporting
+      ? 'busy'
+      : exportError
+        ? 'error'
+        : lastExport || pages.length > 0
+          ? 'ready'
+          : 'idle';
+
+  useEffect(() => {
+    registerOpenPdfOnWindowAndWebMcp();
+    registerOpenPdfUiBridge({
+      openTool: (slug) => {
+        navigateToTool(slug);
+      },
+      loadSample: async (slug) => {
+        if (slug !== undefined && slug !== activeTool) {
+          navigateToTool(slug);
+        }
+        await handleLoadSampleFiles();
+        return {
+          ok: true,
+          tool: slug ?? activeTool ?? 'merge-pdf',
+          pageCount: historyRef.current.present.pages.length,
+        };
+      },
+      getState: () => ({
+        activeTool,
+        status: agentStatus,
+        pageCount: pages.length,
+        lastExportFilename: lastExport?.filename ?? null,
+      }),
+    });
+    return () => {
+      registerOpenPdfUiBridge(null);
+    };
+  }, [activeTool, agentStatus, handleLoadSampleFiles, lastExport, navigateToTool, pages.length]);
 
   const openFilePicker = useCallback(() => {
     fileInputRef.current?.click();
@@ -1180,7 +1240,52 @@ export const App: React.FC = () => {
       )}
 
       {/* Main Content Container */}
-      <main className="safe-main-x workspace-scroll-clearance mx-auto w-full max-w-7xl flex-1 pt-4 sm:pt-6">
+      <main
+        id="main-content"
+        data-agent-workspace="openpdf"
+        data-agent-ready="true"
+        data-agent-tool={activeTool ?? 'hub'}
+        data-agent-status={agentStatus}
+        className="safe-main-x workspace-scroll-clearance mx-auto w-full max-w-7xl flex-1 pt-4 sm:pt-6"
+      >
+        {agentModeView && (
+          <section
+            data-testid="agent-mode-view"
+            aria-label="OpenPDF Agent Mode Reference"
+            className="mb-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs dark:border-slate-800 dark:bg-slate-900"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-xs font-bold text-slate-900 sm:text-sm dark:text-white">
+                OpenPDF Agent Mode (`?mode=agent`) — 17 Client-Side Tools Ready
+              </h2>
+              <div className="flex flex-wrap items-center gap-2.5 text-xs font-mono">
+                <a href="/llms.txt" className="underline">
+                  /llms.txt
+                </a>
+                <a href="/agent-tools.json" className="underline">
+                  /agent-tools.json
+                </a>
+                <a href="/openapi.json" className="underline">
+                  /openapi.json
+                </a>
+                <button
+                  type="button"
+                  data-testid="open-agent-guide"
+                  data-agent-action="open-agent-guide"
+                  onClick={() => setAgentGuideOpen(true)}
+                  className="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1 font-sans text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                >
+                  SDK &amp; WebMCP Guide
+                </button>
+              </div>
+            </div>
+            <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+              SDK: <code className="font-mono">window.openpdf.listTools()</code> ·{' '}
+              <code className="font-mono">await window.openpdf.inspectPdf(bytes)</code> ·{' '}
+              <code className="font-mono">await window.openpdf.run(slug, params)</code>
+            </p>
+          </section>
+        )}
         {!pwa.isOnline && (
           <div
             role="status"
@@ -1269,6 +1374,9 @@ export const App: React.FC = () => {
         {lastExport && (
           <section
             data-testid="export-ready-banner"
+            data-agent-result="export-ready"
+            data-agent-filename={lastExport.filename}
+            data-agent-result-bytes={lastExport.sizeBytes}
             aria-label="Export Ready"
             className="mb-4 rounded-2xl border border-emerald-300/90 bg-emerald-50/95 p-3.5 shadow-2xs dark:border-emerald-900/70 dark:bg-emerald-950/45 sm:p-4"
           >
@@ -1528,6 +1636,7 @@ export const App: React.FC = () => {
                         <button
                           type="button"
                           data-testid="desktop-export-button"
+                          data-agent-action="export"
                           disabled={isExporting || pages.length === 0}
                           onClick={() => void handleExport()}
                           className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-rose-600 px-5 py-3 text-sm font-bold text-white shadow-sm hover:bg-rose-700 disabled:opacity-50"
@@ -1564,6 +1673,7 @@ export const App: React.FC = () => {
           <StandaloneToolsWorkspace
             toolSlug={activeTool as StandaloneToolSlug}
             initialPdf={sharedFirstPdf}
+            sharedWorkspacePageCount={pages.length}
             onSyncSharedPdf={handleSyncSharedPdf}
             onExportComplete={handleStandaloneExportComplete}
             onError={(msg) => setExportError(msg)}
@@ -1623,22 +1733,6 @@ export const App: React.FC = () => {
           </section>
         )}
       </main>
-
-      <footer className="border-t border-slate-200/80 bg-white/80 py-4 text-xs text-slate-500 dark:border-slate-800/80 dark:bg-slate-950/80 dark:text-slate-400">
-        <div className="safe-main-x mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 text-center sm:flex-row sm:text-left">
-          <p className="font-semibold text-slate-700 dark:text-slate-200">
-            OpenPDF v3.3 — 100% Free Forever • No Limits • No Sign-Up • No Ads • 100% Client-Side
-          </p>
-          <a
-            href="https://github.com/Bennyhwanggggg/JPG-To-PDF-Converter"
-            target="_blank"
-            rel="noreferrer"
-            className="font-semibold text-rose-600 hover:underline dark:text-rose-400"
-          >
-            Open-Source GitHub Repository
-          </a>
-        </div>
-      </footer>
 
       {toast && (
         <div
@@ -1727,6 +1821,7 @@ export const App: React.FC = () => {
             <button
               type="button"
               data-testid="mobile-export-button"
+              data-agent-action="export"
               disabled={isExporting || pages.length === 0}
               onClick={() => void handleExport()}
               className="studio-mobile-dock-btn inline-flex min-h-[46px] shrink-0 items-center justify-center gap-1.5 rounded-2xl bg-rose-600 px-3.5 py-2 text-xs font-bold whitespace-nowrap text-white shadow-sm hover:bg-rose-700 disabled:opacity-50 sm:px-5 sm:text-sm"
@@ -1836,6 +1931,12 @@ export const App: React.FC = () => {
           </div>
         </div>
       )}
+
+      <AgentGuideModal
+        open={agentGuideOpen}
+        activeToolSlug={activeTool}
+        onClose={() => setAgentGuideOpen(false)}
+      />
 
       <InstallAppModal
         open={installModalOpen}
