@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Automated CI/CD workflow, Custom Domain, Is Agentic spec, SEO, and docs validator.
+"""Automated CI/CD workflow, Offline PWA, Custom Domain, Is Agentic, SEO, and docs validator.
 
 Kept in `scripts/validate_ci_and_docs.py` to avoid path overlap with `tests/`
 and `web/` owned by parallel feature branches. Executed on every CI run via
@@ -10,10 +10,12 @@ from __future__ import annotations
 
 import json
 import re
+import struct
 import sys
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
+import zlib
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
@@ -21,6 +23,7 @@ from typing import Any
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+ROOT = REPO_ROOT
 CI_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "ci.yml"
 PAGES_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "deploy-pages.yml"
 WEB_DIST = REPO_ROOT / "web" / "dist"
@@ -33,6 +36,14 @@ TRANSITIONAL_BASE_URLS: tuple[str, ...] = (
     CANONICAL_BASE_URL,
     f"https://{LEGACY_GITHUB_IO_PREFIX}/",
 )
+
+PNG_MAGIC_BYTES = b"\x89PNG\r\n\x1a\n"
+EXPECTED_PWA_PNG_ICONS: dict[str, tuple[int, int]] = {
+    "apple-touch-icon.png": (180, 180),
+    "icon-192.png": (192, 192),
+    "icon-512.png": (512, 512),
+    "icon-maskable-512.png": (512, 512),
+}
 
 # Sibling parallel PR targets that may be linked before or after merge into master.
 SIBLING_PR_ALLOWLIST = {
@@ -69,6 +80,14 @@ EXPECTED_DOC_SECTIONS: dict[str, list[str]] = {
         "## Key Capabilities",
         "## Quickstart",
         "## Documentation Index",
+    ],
+    "docs/PWA_OFFLINE.md": [
+        "# Offline PWA & Native App Architecture: OpenPDF v3.3",
+        "## 1. Executive Summary & Offline-First Philosophy",
+        "## 2. Service Worker (`sw.js`) Precache & Runtime Caching Strategy",
+        "## 3. Cross-Platform Installability (`manifest.webmanifest` + Raster PNG Icons)",
+        "## 4. Install UX, Safari Guidance & Standalone Polish",
+        "## 5. Automated Offline Verification & Host-Network Safety",
     ],
     "docs/AGENTIC_DESIGN.md": [
         "# Agent-First Architecture & `Is Agentic` Specification",
@@ -140,6 +159,7 @@ EXPECTED_DOC_SECTIONS: dict[str, list[str]] = {
     ],
     "docs/CHANGELOG.md": [
         "# Changelog",
+        "## [3.3.0]",
         "## [3.1.0]",
         "## [3.0.0]",
         "## [2.1.0]",
@@ -154,6 +174,7 @@ INLINE_LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
 REF_LINK_DEF_RE = re.compile(r"^\s*\[[^\]]+\]:\s*(\S+)", re.MULTILINE)
 PLAYWRIGHT_INSTALL_RE = re.compile(r"npx\s+playwright\s+install\s+([^\n;&|]+)")
 FENCE_LINE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})", re.MULTILINE)
+HASHED_ASSET_ENTRY_RE = re.compile(r"assets/[^\s'\"`]+\.(?:js|mjs|css)")
 
 
 class _SeoHtmlInspector(HTMLParser):
@@ -359,6 +380,167 @@ def validate_built_seo_dist(dist_dir: Path, tc: unittest.TestCase) -> None:
             bool(page_schema_types & {"WebApplication", "SoftwareApplication", "FAQPage"}),
             f"{html_path} JSON-LD missing expected Schema.org application/FAQ types: {page_schema_types}",
         )
+
+
+def validate_manifest_json_object(manifest: Any, tc: unittest.TestCase) -> None:
+    """Validate OpenPDF v3.3 `manifest.webmanifest` JSON structure."""
+    tc.assertIsInstance(manifest, dict, "manifest.webmanifest must parse to a JSON object")
+    assert isinstance(manifest, dict)
+
+    tc.assertIn(
+        "OpenPDF",
+        str(manifest.get("name", "")),
+        "manifest.webmanifest `name` must include `OpenPDF`",
+    )
+    tc.assertEqual(
+        manifest.get("display"),
+        "standalone",
+        "manifest.webmanifest `display` must equal `'standalone'`",
+    )
+
+    icons = manifest.get("icons")
+    tc.assertIsInstance(icons, list, "manifest.webmanifest `icons` must be a non-empty list")
+    assert isinstance(icons, list)
+    tc.assertGreaterEqual(len(icons), 3, "manifest.webmanifest must declare at least 3 icons")
+
+    def _is_png_icon(icon: dict[str, Any]) -> bool:
+        icon_type = str(icon.get("type", "")).lower()
+        icon_src = str(icon.get("src", "")).lower().split("?", 1)[0]
+        return "image/png" in icon_type or icon_src.endswith(".png")
+
+    png_icons = [i for i in icons if isinstance(i, dict) and _is_png_icon(i)]
+    has_192_png = any(
+        "192x192" in str(i.get("sizes", "")).lower().split() for i in png_icons
+    )
+    has_512_png = any(
+        "512x512" in str(i.get("sizes", "")).lower().split() for i in png_icons
+    )
+    has_maskable_png = any(
+        "maskable" in str(i.get("purpose", "")).lower().split() for i in png_icons
+    )
+    tc.assertTrue(has_192_png, "manifest.webmanifest missing `192x192` PNG icon")
+    tc.assertTrue(has_512_png, "manifest.webmanifest missing `512x512` PNG icon")
+    tc.assertTrue(has_maskable_png, "manifest.webmanifest missing `maskable` PNG icon")
+
+    shortcuts = manifest.get("shortcuts")
+    tc.assertIsInstance(shortcuts, list, "manifest.webmanifest `shortcuts` must be a list")
+    assert isinstance(shortcuts, list)
+    tc.assertGreaterEqual(
+        len(shortcuts),
+        1,
+        "manifest.webmanifest `shortcuts` must contain at least 1 shortcut",
+    )
+    for shortcut in shortcuts:
+        tc.assertIsInstance(shortcut, dict)
+        assert isinstance(shortcut, dict)
+        tc.assertTrue(
+            bool(str(shortcut.get("name", "")).strip()),
+            f"Shortcut missing `name`: {shortcut!r}",
+        )
+        tc.assertTrue(
+            bool(str(shortcut.get("url", "")).strip()),
+            f"Shortcut missing `url`: {shortcut!r}",
+        )
+
+    file_handlers = manifest.get("file_handlers")
+    tc.assertIsInstance(
+        file_handlers, list, "manifest.webmanifest `file_handlers` must be a list"
+    )
+    assert isinstance(file_handlers, list)
+    tc.assertGreaterEqual(
+        len(file_handlers),
+        1,
+        "manifest.webmanifest `file_handlers` must register at least 1 OS file handler",
+    )
+    accepts_pdf = False
+    for handler in file_handlers:
+        tc.assertIsInstance(handler, dict)
+        assert isinstance(handler, dict)
+        tc.assertTrue(
+            bool(str(handler.get("action", "")).strip()),
+            f"file_handler missing `action`: {handler!r}",
+        )
+        accept_map = handler.get("accept")
+        if isinstance(accept_map, dict) and "application/pdf" in accept_map:
+            pdf_exts = accept_map["application/pdf"]
+            if isinstance(pdf_exts, list) and ".pdf" in pdf_exts:
+                accepts_pdf = True
+    tc.assertTrue(
+        accepts_pdf,
+        "manifest.webmanifest `file_handlers` must accept `application/pdf` (`.pdf`)",
+    )
+
+
+def validate_built_pwa_dist(dist_dir: Path, tc: unittest.TestCase) -> None:
+    """Validate built `web/dist` Offline PWA artifacts (`sw.js`, PNG icons, `manifest.webmanifest`)."""
+    # 1. Verify dist/sw.js exists, contains hashed /assets/ entries including pdf.worker, and precaches tool routes
+    sw_path = dist_dir / "sw.js"
+    tc.assertTrue(sw_path.is_file(), f"Missing built Service Worker: {sw_path}")
+    sw_text = sw_path.read_text(encoding="utf-8")
+    tc.assertGreater(len(sw_text.strip()), 200, f"{sw_path} is unexpectedly short")
+    tc.assertIsNotNone(
+        HASHED_ASSET_ENTRY_RE.search(sw_text),
+        f"{sw_path} must precache hashed `assets/*.js` / `assets/*.css` bundles",
+    )
+    tc.assertIn(
+        "pdf.worker",
+        sw_text,
+        f"{sw_path} must precache the `pdf.worker` Web Worker bundle for 100% offline PDF execution",
+    )
+    tc.assertIn("caches", sw_text, f"{sw_path} missing Cache Storage API usage")
+    tc.assertIn("skipWaiting", sw_text, f"{sw_path} missing `skipWaiting` update handling")
+    for slug in ALL_17_TOOL_SLUGS:
+        tc.assertIn(
+            slug,
+            sw_text,
+            f"{sw_path} precache manifest missing OpenPDF tool route `{slug}`",
+        )
+
+    # 2. Verify raster PNG icons exist with valid \x89PNG\r\n\x1a\n magic bytes and IHDR dimensions
+    for icon_name, (expected_w, expected_h) in EXPECTED_PWA_PNG_ICONS.items():
+        icon_path = dist_dir / icon_name
+        tc.assertTrue(icon_path.is_file(), f"Missing required raster PWA icon: {icon_path}")
+        raw_bytes = icon_path.read_bytes()
+        tc.assertGreaterEqual(
+            len(raw_bytes),
+            24,
+            f"{icon_path} is too small ({len(raw_bytes)} bytes) to be a valid PNG",
+        )
+        tc.assertEqual(
+            raw_bytes[:8],
+            PNG_MAGIC_BYTES,
+            f"{icon_path} does not start with valid PNG magic bytes {PNG_MAGIC_BYTES!r}",
+        )
+        tc.assertEqual(
+            raw_bytes[12:16],
+            b"IHDR",
+            f"{icon_path} missing PNG IHDR header chunk",
+        )
+        width, height = struct.unpack(">II", raw_bytes[16:24])
+        tc.assertEqual(
+            (width, height),
+            (expected_w, expected_h),
+            f"{icon_path} expected dimensions {expected_w}x{expected_h}, got {width}x{height}",
+        )
+
+    # 3. Verify dist/manifest.webmanifest is valid JSON with standalone, 192/512/maskable PNGs, shortcuts & file_handlers
+    manifest_path = dist_dir / "manifest.webmanifest"
+    tc.assertTrue(manifest_path.is_file(), f"Missing {manifest_path}")
+    manifest_data = json.loads(manifest_path.read_text(encoding="utf-8"))
+    validate_manifest_json_object(manifest_data, tc)
+
+
+def _make_minimal_png_bytes(width: int, height: int) -> bytes:
+    """Create a valid minimal RGBA PNG byte sequence for unit self-tests."""
+
+    def _chunk(chunk_type: bytes, data: bytes) -> bytes:
+        crc = zlib.crc32(chunk_type + data) & 0xFFFFFFFF
+        return struct.pack(">I", len(data)) + chunk_type + data + struct.pack(">I", crc)
+
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
+    row = b"\x00" + (b"\x4f\x46\xe5\xff" * width)
+    compressed = zlib.compress(row * height, level=1)
+    return PNG_MAGIC_BYTES + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", compressed) + _chunk(b"IEND", b"")
 
 
 def load_workflow(path: Path) -> dict[Any, Any]:
@@ -632,7 +814,7 @@ class WorkflowValidationTests(unittest.TestCase):
 
 
 class DocumentationValidationTests(unittest.TestCase):
-    """Validate OpenPDF custom domain URLs, Agentic spec, 17-tool parity, SEO spec, and links."""
+    """Validate OpenPDF v3.3 Offline PWA, custom domain URLs, Agentic/SEO specs, 17-tool parity, and links."""
 
     def test_required_docs_exist_and_have_expected_sections(self) -> None:
         for rel_path, expected_headings in EXPECTED_DOC_SECTIONS.items():
@@ -650,6 +832,82 @@ class DocumentationValidationTests(unittest.TestCase):
                     content,
                     f"Expected heading `{heading}` not found in {rel_path}",
                 )
+
+    def test_pwa_offline_spec_covers_sw_manifest_and_install_ux(self) -> None:
+        """Verify `docs/PWA_OFFLINE.md` documents Service Worker, PNG icons, manifest, launchQueue & install UX."""
+        pwa_path = REPO_ROOT / "docs" / "PWA_OFFLINE.md"
+        self.assertTrue(pwa_path.is_file(), "Missing required spec `docs/PWA_OFFLINE.md`")
+        pwa = pwa_path.read_text(encoding="utf-8")
+
+        required_pwa_tokens = (
+            CANONICAL_BASE_URL,
+            "sw.js",
+            "PRECACHE_URLS",
+            "CACHE_NAME",
+            "pdf.worker",
+            "Cache-First",
+            "Network-First",
+            "SKIP_WAITING",
+            "manifest.webmanifest",
+            '"standalone"',
+            "window-controls-overlay",
+            "apple-touch-icon.png",
+            "icon-192.png",
+            "icon-512.png",
+            "icon-maskable-512.png",
+            "180×180",
+            "maskable",
+            "shortcuts",
+            "file_handlers",
+            "launchQueue",
+            "setConsumer",
+            "beforeinstallprompt",
+            "Add to Home Screen",
+            "Add to Dock",
+            "navigator.onLine",
+            "Offline Ready",
+            "Offline Mode",
+            "context.setOffline(true)",
+            *ALL_17_TOOL_SLUGS,
+        )
+        for token in required_pwa_tokens:
+            self.assertIn(
+                token,
+                pwa,
+                f"docs/PWA_OFFLINE.md missing required v3.3 Offline PWA token `{token}`",
+            )
+
+        json_blocks = JSON_FENCE_RE.findall(pwa)
+        self.assertGreaterEqual(
+            len(json_blocks),
+            1,
+            "docs/PWA_OFFLINE.md must include a valid ```json `manifest.webmanifest` specification block",
+        )
+        manifest_sample = json.loads(json_blocks[0])
+        validate_manifest_json_object(manifest_sample, self)
+
+        for rel_path in (
+            "README.md",
+            "docs/PRD.md",
+            "docs/ARCHITECTURE.md",
+            "docs/MOBILE_UX.md",
+            "docs/TESTING.md",
+            "docs/CHANGELOG.md",
+        ):
+            text = (REPO_ROOT / rel_path).read_text(encoding="utf-8")
+            self.assertIn(
+                "PWA_OFFLINE.md",
+                text,
+                f"{rel_path} must cross-link to `PWA_OFFLINE.md`",
+            )
+
+    def test_built_pwa_artifacts_when_sw_present(self) -> None:
+        """Enforce full built PWA verification once `web/dist/sw.js` is present."""
+        if not (ROOT / "web" / "dist" / "sw.js").exists():
+            self.skipTest(
+                "Skipping web/dist PWA artifact checks until `npm run build` generates web/dist/sw.js"
+            )
+        validate_built_pwa_dist(WEB_DIST, self)
 
     def test_no_stale_github_io_links_and_custom_domain_canonicals(self) -> None:
         """Ensure README.md and docs/*.md reference openpdf.bennyhwang.me with zero stale github.io links."""
@@ -723,6 +981,7 @@ class DocumentationValidationTests(unittest.TestCase):
 
         docs_requiring_all_17_slugs = (
             "README.md",
+            "docs/PWA_OFFLINE.md",
             "docs/AGENTIC_DESIGN.md",
             "docs/PRD.md",
             "docs/ARCHITECTURE.md",
@@ -757,6 +1016,7 @@ class DocumentationValidationTests(unittest.TestCase):
         )
         for rel_path in (
             "README.md",
+            "docs/PWA_OFFLINE.md",
             "docs/PRD.md",
             "docs/SEO_STRATEGY.md",
             "docs/AGENTIC_DESIGN.md",
@@ -901,6 +1161,8 @@ class DocumentationValidationTests(unittest.TestCase):
             "URL.revokeObjectURL",
             "16,777,216",
             "webkit",
+            "apple-touch-icon.png",
+            "Add to Home Screen",
         )
         for token in required_tokens:
             self.assertIn(
@@ -931,6 +1193,7 @@ class DocumentationValidationTests(unittest.TestCase):
     def test_v3_cross_doc_links_and_webkit_ci_alignment(self) -> None:
         for rel_path in (
             "README.md",
+            "docs/PWA_OFFLINE.md",
             "docs/AGENTIC_DESIGN.md",
             "docs/COMPETITIVE_RESEARCH.md",
             "docs/PRD.md",
@@ -948,6 +1211,7 @@ class DocumentationValidationTests(unittest.TestCase):
 
         for rel_path in (
             "README.md",
+            "docs/PWA_OFFLINE.md",
             "docs/SEO_STRATEGY.md",
             "docs/COMPETITIVE_RESEARCH.md",
             "docs/PRD.md",
@@ -965,6 +1229,7 @@ class DocumentationValidationTests(unittest.TestCase):
 
         for rel_path in (
             "README.md",
+            "docs/PWA_OFFLINE.md",
             "docs/AGENTIC_DESIGN.md",
             "docs/SEO_STRATEGY.md",
             "docs/COMPETITIVE_RESEARCH.md",
@@ -1024,7 +1289,7 @@ class DocumentationValidationTests(unittest.TestCase):
 
 
 class ValidatorHelperSelfTests(unittest.TestCase):
-    """Self-tests for PyYAML `on:`, Playwright args, code fences, link extraction, and SEO/Agentic dist."""
+    """Self-tests for PyYAML `on:`, Playwright args, code fences, link extraction, SEO dist, and PWA dist."""
 
     def test_get_triggers_handles_yaml_1_1_boolean_true_key(self) -> None:
         raw_yaml = "on:\n  push:\n    branches: [master, main]\njobs: {}\n"
@@ -1153,6 +1418,118 @@ class ValidatorHelperSelfTests(unittest.TestCase):
             )
             with self.assertRaises(json.JSONDecodeError):
                 validate_built_seo_dist(dist, self)
+
+    def test_validate_built_pwa_dist_accepts_valid_and_rejects_broken_dist(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            dist = Path(tmp)
+
+            def write_valid_sw(include_worker: bool = True, include_all_slugs: bool = True) -> None:
+                slugs = ALL_17_TOOL_SLUGS if include_all_slugs else ALL_17_TOOL_SLUGS[:-1]
+                precache = [
+                    "/",
+                    "/assets/index-9f8e7d6c.js",
+                    "/assets/index-1a2b3c4d.css",
+                    *(["/assets/pdf.worker.min-5e6f7a8b.mjs"] if include_worker else []),
+                    *(f"/{s}/" for s in slugs),
+                ]
+                (dist / "sw.js").write_text(
+                    "const CACHE_NAME = 'openpdf-v3.3-abc12345';\n"
+                    f"const PRECACHE_URLS = {json.dumps(precache)};\n"
+                    "self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(PRECACHE_URLS))); });\n"
+                    "self.addEventListener('message', (e) => { if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting(); });\n"
+                    "self.addEventListener('fetch', () => {});\n",
+                    encoding="utf-8",
+                )
+
+            def write_valid_icons() -> None:
+                for icon_name, (w, h) in EXPECTED_PWA_PNG_ICONS.items():
+                    (dist / icon_name).write_bytes(_make_minimal_png_bytes(w, h))
+
+            def build_valid_manifest() -> dict[str, Any]:
+                return {
+                    "id": "/",
+                    "name": "OpenPDF — Free Offline Client-Side PDF Studio",
+                    "short_name": "OpenPDF",
+                    "start_url": "/",
+                    "scope": "/",
+                    "display": "standalone",
+                    "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
+                    "icons": [
+                        {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+                        {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+                        {
+                            "src": "/icon-maskable-512.png",
+                            "sizes": "512x512",
+                            "type": "image/png",
+                            "purpose": "maskable",
+                        },
+                    ],
+                    "shortcuts": [
+                        {"name": "Merge PDF", "url": "/merge-pdf/"},
+                        {"name": "Edit PDF", "url": "/edit-pdf/"},
+                        {"name": "Sign PDF", "url": "/sign-pdf/"},
+                        {"name": "Compress PDF", "url": "/compress-pdf/"},
+                    ],
+                    "file_handlers": [
+                        {
+                            "action": "/",
+                            "accept": {
+                                "application/pdf": [".pdf"],
+                                "image/jpeg": [".jpg", ".jpeg"],
+                                "image/png": [".png"],
+                            },
+                        }
+                    ],
+                }
+
+            write_valid_sw()
+            write_valid_icons()
+            (dist / "manifest.webmanifest").write_text(
+                json.dumps(build_valid_manifest()), encoding="utf-8"
+            )
+
+            # 1. Valid PWA dist passes cleanly
+            validate_built_pwa_dist(dist, self)
+
+            # 2. Missing pdf.worker in sw.js is rejected
+            write_valid_sw(include_worker=False)
+            with self.assertRaises(AssertionError):
+                validate_built_pwa_dist(dist, self)
+
+            # 3. Missing tool slug route in sw.js is rejected
+            write_valid_sw(include_worker=True, include_all_slugs=False)
+            with self.assertRaises(AssertionError):
+                validate_built_pwa_dist(dist, self)
+            write_valid_sw()
+
+            # 4. Corrupt PNG magic bytes on icon-192.png is rejected
+            (dist / "icon-192.png").write_bytes(b"NOT_A_PNG_HEADER" * 4)
+            with self.assertRaises(AssertionError):
+                validate_built_pwa_dist(dist, self)
+
+            # 5. Mismatched PNG dimensions on apple-touch-icon.png is rejected
+            write_valid_icons()
+            (dist / "apple-touch-icon.png").write_bytes(_make_minimal_png_bytes(64, 64))
+            with self.assertRaises(AssertionError):
+                validate_built_pwa_dist(dist, self)
+            write_valid_icons()
+
+            # 6. Non-standalone display, missing maskable icon, missing shortcuts, or missing file_handlers rejected
+            for mutator in (
+                lambda m: m.__setitem__("display", "browser"),
+                lambda m: m.__setitem__(
+                    "icons", [i for i in m["icons"] if i.get("purpose") != "maskable"]
+                ),
+                lambda m: m.__setitem__("shortcuts", []),
+                lambda m: m.__setitem__("file_handlers", []),
+            ):
+                bad_manifest = build_valid_manifest()
+                mutator(bad_manifest)
+                (dist / "manifest.webmanifest").write_text(
+                    json.dumps(bad_manifest), encoding="utf-8"
+                )
+                with self.assertRaises(AssertionError):
+                    validate_built_pwa_dist(dist, self)
 
 
 if __name__ == "__main__":

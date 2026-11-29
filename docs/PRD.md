@@ -1,9 +1,9 @@
 # Product Requirements Document (PRD): OpenPDF v3.0 & Multi-Format CLI Suite
 
-> **Document Status:** Approved (OpenPDF v3.1 — 17 Client-Side PDF Tools, Custom Domain & Agent-First Architecture)  
+> **Document Status:** Approved (OpenPDF v3.3 — 17 Client-Side PDF Tools, 100% Offline PWA, Custom Domain & Agent-First Architecture)  
 > **Brand:** **OpenPDF** (`https://openpdf.bennyhwang.me/`)  
 > **Repository:** `Bennyhwanggggg/JPG-To-PDF-Converter`  
-> **Related Docs:** [Agent-First Design (`AGENTIC_DESIGN.md`)](./AGENTIC_DESIGN.md) · [SEO Strategy (`SEO_STRATEGY.md`)](./SEO_STRATEGY.md) · [Competitive Research (`COMPETITIVE_RESEARCH.md`)](./COMPETITIVE_RESEARCH.md) · [Mobile & Responsive UX (`MOBILE_UX.md`)](./MOBILE_UX.md) · [Architecture (`ARCHITECTURE.md`)](./ARCHITECTURE.md) · [Testing Strategy (`TESTING.md`)](./TESTING.md) · [Changelog (`CHANGELOG.md`)](./CHANGELOG.md)
+> **Related Docs:** [Offline PWA (`PWA_OFFLINE.md`)](./PWA_OFFLINE.md) · [Agent-First Design (`AGENTIC_DESIGN.md`)](./AGENTIC_DESIGN.md) · [SEO Strategy (`SEO_STRATEGY.md`)](./SEO_STRATEGY.md) · [Competitive Research (`COMPETITIVE_RESEARCH.md`)](./COMPETITIVE_RESEARCH.md) · [Mobile & Responsive UX (`MOBILE_UX.md`)](./MOBILE_UX.md) · [Architecture (`ARCHITECTURE.md`)](./ARCHITECTURE.md) · [Testing Strategy (`TESTING.md`)](./TESTING.md) · [Changelog (`CHANGELOG.md`)](./CHANGELOG.md)
 
 ---
 
@@ -181,6 +181,7 @@ Every tool below is required to operate **100% client-side in the browser** with
 | **Mobile Safari & Touch UX** | `100dvh`/`svh` dynamic height, `viewport-fit=cover` + `env(safe-area-inset-*)`, `>= 16px` mobile inputs (preventing iOS auto-zoom), `>= 44×44px` touch targets, Pointer-Event drag/draw/crop/sign touch handling, `< lg` sticky bottom dock + bottom-sheet drawer, and native `navigator.share({ files })` (see [`MOBILE_UX.md`](./MOBILE_UX.md)). |
 | **Performance & Memory** | Bounded preview thumbnails, iOS WebKit `16.7 MP` (`16,777,216` px) canvas clamping, sequential page export with immediate canvas zeroing, and undo-safe `URL.revokeObjectURL` / `pdfDoc.destroy()` cleanup. |
 | **Custom Domain Root & Agentic Discovery** | Build cleanly under `VITE_BASE_PATH=/` for `https://openpdf.bennyhwang.me/` (`CNAME`, `.nojekyll`, `llms.txt`, `llms-full.txt`, `.md` twins, `.well-known/**`, `agent-tools.json`, `window.openpdf` SDK, WebMCP) so all 18 HTML entrypoints, web workers (`pdf.worker`), icons, and agent manifests resolve with zero 404s. |
+| **100% Offline PWA & Native App Install** | Precache `/`, all 17 `/<tool-slug>/` routes, hashed JS/CSS bundles, and `pdf.worker*.mjs` in `sw.js` (with `SKIP_WAITING` update banner); ship raster PNG icons (`apple-touch-icon.png` `180×180`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`), `manifest.webmanifest` (`display: "standalone"`, `shortcuts`, OS `file_handlers` via `window.launchQueue.setConsumer`), `beforeinstallprompt` 1-click install, tailored iOS/macOS Safari **Add to Home Screen / Add to Dock** sheet, automatic hiding in `standalone` mode, and live **Offline Ready / Offline Mode** status badge (see [`PWA_OFFLINE.md`](./PWA_OFFLINE.md)). |
 
 ---
 

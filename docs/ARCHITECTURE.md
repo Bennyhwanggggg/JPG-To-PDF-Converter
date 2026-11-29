@@ -1,16 +1,16 @@
 # System Architecture: OpenPDF 17-Tool Client-Side Suite, Pre-Renderer, CLI & CI/CD
 
-> **Document Status:** Approved (OpenPDF v3.1 Architecture — 17 Browser Tools + Custom Domain + Agentic SDK + Static Pre-Rendering + CLI)  
+> **Document Status:** Approved (OpenPDF v3.3 Architecture — 17 Browser Tools + 100% Offline PWA + Custom Domain + Agentic SDK + Static Pre-Rendering + CLI)  
 > **Brand:** **OpenPDF** (`https://openpdf.bennyhwang.me/`)  
-> **Related Docs:** [Agent-First Design (`AGENTIC_DESIGN.md`)](./AGENTIC_DESIGN.md) · [SEO Strategy (`SEO_STRATEGY.md`)](./SEO_STRATEGY.md) · [Product Requirements (`PRD.md`)](./PRD.md) · [Competitive Research (`COMPETITIVE_RESEARCH.md`)](./COMPETITIVE_RESEARCH.md) · [Mobile & Responsive UX (`MOBILE_UX.md`)](./MOBILE_UX.md) · [Testing Strategy (`TESTING.md`)](./TESTING.md) · [Changelog (`CHANGELOG.md`)](./CHANGELOG.md)
+> **Related Docs:** [Offline PWA (`PWA_OFFLINE.md`)](./PWA_OFFLINE.md) · [Agent-First Design (`AGENTIC_DESIGN.md`)](./AGENTIC_DESIGN.md) · [SEO Strategy (`SEO_STRATEGY.md`)](./SEO_STRATEGY.md) · [Product Requirements (`PRD.md`)](./PRD.md) · [Competitive Research (`COMPETITIVE_RESEARCH.md`)](./COMPETITIVE_RESEARCH.md) · [Mobile & Responsive UX (`MOBILE_UX.md`)](./MOBILE_UX.md) · [Testing Strategy (`TESTING.md`)](./TESTING.md) · [Changelog (`CHANGELOG.md`)](./CHANGELOG.md)
 
 ---
 
 ## 1. High-Level System Overview
 
-`JPG-To-PDF-Converter` v3.1 is architected as a **zero-backend monorepo** delivering two complementary local-execution surfaces governed by an automated GitHub Actions verification and custom-domain GitHub Pages publishing pipeline:
+`JPG-To-PDF-Converter` v3.3 is architected as a **zero-backend monorepo** delivering two complementary local-execution surfaces governed by an automated GitHub Actions verification and custom-domain GitHub Pages publishing pipeline:
 
-1. **OpenPDF Static Web Suite (`web/`):** A 100% client-side web application (Vite + React + TypeScript + Tailwind CSS + `window.openpdf` JS SDK + WebMCP + post-build static route & Markdown twin pre-renderer) hosting **17 dedicated PDF tools** at `https://openpdf.bennyhwang.me/`. All processing executes locally in the user's browser (`pdf-lib`, `pdfjs-dist` Web Worker, HTML5 `<canvas>`, `MediaDevices.getUserMedia`, `jszip`) — **zero server uploads, zero sign-ups, zero ads, zero watermarks, unlimited files & pages, 100% free forever**.
+1. **OpenPDF Static Web Suite & Offline PWA (`web/`):** A 100% client-side, installable Progressive Web App (Vite + React + TypeScript + Tailwind CSS + build-time Service Worker `sw.js` precacher + OS `file_handlers` `launchQueue` + `window.openpdf` JS SDK + WebMCP + post-build static route & Markdown twin pre-renderer) hosting **17 dedicated PDF tools** at `https://openpdf.bennyhwang.me/`. All processing executes locally in the user's browser (`pdf-lib`, `pdfjs-dist` Web Worker, HTML5 `<canvas>`, `MediaDevices.getUserMedia`, `jszip`) and works **100% offline** after first visit — **zero server uploads, zero sign-ups, zero ads, zero watermarks, unlimited files & pages, 100% free forever**.
 2. **Python CLI & Library (`imgpdf/` + `main.py`):** Local command-line toolkit and importable Python package built on `Pillow`, `pypdf`, and `PyMuPDF` (`fitz`), with optional `pillow-heif` support.
 3. **CI/CD, SEO Pre-Render & Validation Pipeline (`.github/workflows/` + `scripts/`):** Automated GitHub Actions workflows validating YAML workflows, documentation/SEO specs, Python CLI `pytest` suites, TypeScript/Vitest/Playwright (`chromium` + `webkit` Mobile Safari) checks, and 18-route pre-rendered GitHub Pages artifacts.
 
@@ -85,6 +85,7 @@ JPG-To-PDF-Converter/
 | **PDF Parsing, Decryption & Raster Engine** | **`pdfjs-dist` (Bundled Web Worker)** | Off-main-thread PDF parsing, client-side owner/user password decryption (`unlock-pdf`), `page.getTextContent()` coordinate extraction (`redact-pdf` regex search & `compare-pdf` text diff), and high-DPI `<canvas>` rendering. |
 | **Canvas, Camera & Codec Pipeline** | **HTML5 `<canvas>` + `getUserMedia` + TIFF/BMP Codecs** | Multi-format image normalization (`JPG`, `PNG`, `WebP`, `GIF`, `BMP`, `TIFF`, `SVG`, `AVIF`, `ICO`), client-side `.bmp` encoder (`pdf-to-jpg`), camera document filters (`Magic Color`, `Grayscale`, `B&W`), permanent redaction bitmap flattening, and RGBA pixel-diff overlays. |
 | **Archive Packaging** | **`jszip`** | Bundles multi-page image exports (`pdf-to-jpg`) and multi-document splits (`split-pdf`) into a single `.zip` Blob without server round-trips. |
+| **Offline PWA & OS Integration** | **Service Worker (`sw.js`) + `manifest.webmanifest` + `launchQueue`** | Build-time precache manifest covering `/`, all 17 `/<slug>/` routes, hashed `/assets/*.js` & `*.css`, and `pdf.worker*.mjs`; raster PNG icons (`180`/`192`/`512`/maskable); `standalone` windowing, 4 Dock/Home Screen `shortcuts`, and desktop `file_handlers` ([`PWA_OFFLINE.md`](./PWA_OFFLINE.md)). |
 
 ---
 
@@ -147,7 +148,8 @@ As specified in [`SEO_STRATEGY.md`](./SEO_STRATEGY.md), OpenPDF eliminates the G
    - `web/dist/index.html` (OpenPDF All-Tools Hub) and `web/dist/CNAME` (`openpdf.bennyhwang.me`)
    - `web/dist/<tool-slug>/index.html` for **all 17 tools** (each returning **HTTP `200 OK`** on GitHub Pages with unique `<title>`, `<meta name="description">`, `<link rel="canonical">`, `og:*`, `twitter:*`, JSON-LD `WebApplication` `price: "0"` + `FAQPage`, and crawlable semantic `<header>`, `<nav>`, `<main>`, `<h1>`, `<section>`, `<details>` FAQs, and `<a href>` All-Tools links)
    - `web/dist/llms.txt`, `web/dist/llms-full.txt`, `web/dist/index.md` + 17 `web/dist/<tool-slug>.md` Markdown twins, `web/dist/.well-known/**` manifests, and `web/dist/agent-tools.json` (see [`AGENTIC_DESIGN.md`](./AGENTIC_DESIGN.md))
-   - `web/dist/sitemap.xml` (canonical `https://openpdf.bennyhwang.me/` URLs with `<lastmod>`), `web/dist/robots.txt`, `web/dist/manifest.webmanifest`, `web/dist/.nojekyll`, and `web/dist/404.html` (fallback for unknown URLs only).
+   - `web/dist/sitemap.xml` (canonical `https://openpdf.bennyhwang.me/` URLs with `<lastmod>`), `web/dist/robots.txt`, `web/dist/manifest.webmanifest` (`display: "standalone"`, raster PNG icons, `shortcuts`, `file_handlers`), `web/dist/.nojekyll`, and `web/dist/404.html` (fallback for unknown URLs only)
+   - `web/dist/sw.js` injected with deterministic content-hashed `CACHE_NAME = "openpdf-v3.3-<shortHash>"` and `PRECACHE_URLS` covering `/`, all 17 `/<tool-slug>/` routes, hashed `/assets/*.js` & `*.css`, and `pdf.worker*.mjs` so all 17 tools operate 100% offline (see [`PWA_OFFLINE.md`](./PWA_OFFLINE.md)).
 
 ---
 

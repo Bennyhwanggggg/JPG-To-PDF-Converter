@@ -1,8 +1,8 @@
 # Mobile Safari & Responsive Web UX Architecture: OpenPDF v3.0
 
-> **Document Status:** Approved (OpenPDF v3.1 Mobile Safari & Touch Canvas UX Specification)  
+> **Document Status:** Approved (OpenPDF v3.3 Mobile Safari, Standalone PWA & Touch Canvas UX Specification)  
 > **Brand:** **OpenPDF** (`https://openpdf.bennyhwang.me/`)  
-> **Related Docs:** [Agent-First Design (`AGENTIC_DESIGN.md`)](./AGENTIC_DESIGN.md) · [SEO Strategy (`SEO_STRATEGY.md`)](./SEO_STRATEGY.md) · [Competitive Research (`COMPETITIVE_RESEARCH.md`)](./COMPETITIVE_RESEARCH.md) · [Product Requirements (`PRD.md`)](./PRD.md) · [System Architecture (`ARCHITECTURE.md`)](./ARCHITECTURE.md) · [Testing Strategy (`TESTING.md`)](./TESTING.md) · [Changelog (`CHANGELOG.md`)](./CHANGELOG.md)
+> **Related Docs:** [Offline PWA (`PWA_OFFLINE.md`)](./PWA_OFFLINE.md) · [Agent-First Design (`AGENTIC_DESIGN.md`)](./AGENTIC_DESIGN.md) · [SEO Strategy (`SEO_STRATEGY.md`)](./SEO_STRATEGY.md) · [Competitive Research (`COMPETITIVE_RESEARCH.md`)](./COMPETITIVE_RESEARCH.md) · [Product Requirements (`PRD.md`)](./PRD.md) · [System Architecture (`ARCHITECTURE.md`)](./ARCHITECTURE.md) · [Testing Strategy (`TESTING.md`)](./TESTING.md) · [Changelog (`CHANGELOG.md`)](./CHANGELOG.md)
 
 ---
 
@@ -137,6 +137,7 @@ OpenPDF caches each exported `.pdf` / `.zip` / image `File` in result state so u
 
 ---
 
-## 11. WebKit Mobile Safari Automated CI Verification
+## 11. WebKit Mobile Safari Automated CI Verification & Standalone Home Screen PWA UX
 
-Playwright E2E runs against **both Desktop `chromium` and Mobile Safari `webkit`** (`npx playwright install --with-deps chromium webkit`) in `.github/workflows/ci.yml`, verifying zero horizontal overflow (`390×844`, `320×568`, `844×390`), `>= 16px` mobile inputs, `>= 44×44px` touch targets, sticky dock & bottom-sheet ergonomics, pre-rendered tool route hydration, and **zero external network requests**.
+- **iOS/iPadOS Home Screen & macOS Safari Dock Installation ([`PWA_OFFLINE.md`](./PWA_OFFLINE.md)):** Every pre-rendered route includes `<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />` (raster `180×180` PNG required by iOS Home Screen), `<meta name="apple-mobile-web-app-title" content="OpenPDF" />`, and `<meta name="mobile-web-app-capable" content="yes" />`. Tapping **Install App** on Mobile Safari opens a body-scroll-locked visual **Add to Home Screen** sheet (or **Add to Dock** on macOS Safari), automatically hides when launched in `standalone` mode (`navigator.standalone === true` or `matchMedia('(display-mode: standalone)').matches`), respects Dynamic Island / notch safe-area insets, and keeps `320×568` headers single-line (`<= 56px`).
+- **Dual-Engine Automated Browser Gates:** Playwright E2E runs against **both Desktop `chromium` and Mobile Safari `webkit`** (`npx playwright install --with-deps chromium webkit`) in `.github/workflows/ci.yml`, verifying zero horizontal overflow (`390×844`, `320×568`, `844×390`), `>= 16px` mobile inputs, `>= 44×44px` touch targets, sticky dock & bottom-sheet ergonomics, iOS **Add to Home Screen** install guidance, `context.setOffline(true)` Service Worker execution, pre-rendered tool route hydration, and **zero external network requests**.
