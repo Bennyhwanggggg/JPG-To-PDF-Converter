@@ -591,6 +591,8 @@ export function wrapPdfTextToWidth(
   return out.length > 0 ? out : [''];
 }
 
+export const wrapTextLines = wrapPdfTextToWidth;
+
 /**
  * Applies structured normalized (`0..1` visual top-left) annotations onto a PDF document.
  * Strictly honors the 3-pass Z-order (`source-mask` -> `source-replacement` -> `user`)

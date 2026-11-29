@@ -23,6 +23,7 @@ import {
   resolvePdfFontStyle,
   sampleCoreStrokeInkColor,
   samplePerimeterMaskColor,
+  sampleSurroundingBackgroundHex,
 } from '../src/lib/pdfPageInspector';
 import { encodeRgbaToPng } from '../src/lib/pngCodec';
 
@@ -515,5 +516,53 @@ describe('pdfEditSignUpgrade — High-Fidelity Font/Style Matching, Sign PDF & 3
     expect(toWinAnsiSafe('Done ✅ → Café — 2026')).toBe(
       'Done [OK] -> Café - 2026'
     );
+  });
+
+  it('preserves originMaskBox separation, avoids stray glyph gray-tinting on light paper, and reflows expanded 5-line paragraphs cleanly', async () => {
+    const width = 100;
+    const height = 100;
+    const rgba = new Uint8Array(width * height * 4).fill(255);
+    for (let x = 15; x < 25; x++) {
+      const idx = (64 * width + x) * 4;
+      rgba[idx] = 15;
+      rgba[idx + 1] = 23;
+      rgba[idx + 2] = 42;
+    }
+    expect(
+      sampleSurroundingBackgroundHex({ width, height, rgba }, 0.1, 0.5, 0.4, 0.12)
+    ).toBe('#ffffff');
+
+    const sampleBytes = await buildSampleVisualPdfBytes();
+    const extracted = await extractEditablePageElements(sampleBytes, 0);
+    const para = extracted.textItems.find((t) => t.isParagraph)!;
+    expect(para).toBeDefined();
+    expect(para.originMaskBox).toBeDefined();
+    expect(para.originMaskBox!.x).toBeLessThanOrEqual(para.x);
+
+    const expandedParagraph =
+      'This document certifies that Benny Hwang has completed full identity verification and agrees to uphold all security, privacy, reliability, and product engineering standards established across the entire organization. Furthermore, all amendments recorded on this form have been reviewed, reflowed cleanly across five wrapped lines, and approved for immediate execution.';
+
+    const docState: DocumentEditState = {
+      0: {
+        inspected: true,
+        existingTexts: extracted.textItems.map((t) =>
+          t.id === para.id ? { ...t, text: expandedParagraph } : t
+        ),
+        existingImages: extracted.imageItems,
+        addedItems: [],
+      },
+    };
+
+    const exportedBytes = await applyAnnotationsToPdf(
+      sampleBytes,
+      buildAnnotationsForExport(docState)
+    );
+    const afterPage0 = await extractEditablePageElements(exportedBytes, 0);
+    const afterPara = afterPage0.textItems.find((t) =>
+      t.text.includes('reflowed cleanly across five wrapped lines')
+    );
+    expect(afterPara).toBeDefined();
+    expect(afterPara!.lineCount).toBeGreaterThanOrEqual(4);
+    expect(afterPara!.origX + afterPara!.origW).toBeLessThanOrEqual(0.98);
   });
 });

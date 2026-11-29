@@ -44,6 +44,8 @@ export interface CompletedExportFile {
   detail?: string;
 }
 
+export type CompletedToolExport = CompletedExportFile;
+
 export interface VisualCanvasWorkspaceProps {
   toolSlug: VisualToolSlug;
   initialPdf?: SharedPdfHandoff | null;

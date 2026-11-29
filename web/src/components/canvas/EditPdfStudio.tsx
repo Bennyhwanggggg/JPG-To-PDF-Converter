@@ -1864,6 +1864,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                   key={txt.id}
                   data-editable-item="true"
                   data-testid="existing-pdf-text"
+                  data-is-paragraph={(txt.lineCount ?? 1) > 1 ? 'true' : 'false'}
                   data-pdf-y={txt.y.toFixed(3)}
                   data-font-family={txt.fontFamily}
                   data-font-bold={String(txt.bold)}

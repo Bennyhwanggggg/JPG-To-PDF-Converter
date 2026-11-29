@@ -1,29 +1,56 @@
-import * as pdfjsLib from 'pdfjs-dist';
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 import { encodeBytesToBase64, type PdfFontFamily } from './pdfEditAndSign';
+import { getPdfJs } from './pdfWorker';
 import { encodeRgbaToPng } from './pngCodec';
 
-let inspectorWorkerReady = false;
-function getPdfJs(): typeof pdfjsLib {
-  if (
-    !inspectorWorkerReady &&
-    typeof window !== 'undefined' &&
-    typeof Worker !== 'undefined' &&
-    !(typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent || ''))
-  ) {
-    if (!pdfjsLib.GlobalWorkerOptions.workerSrc) {
-      try {
-        pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
-          'pdfjs-dist/build/pdf.worker.min.mjs',
-          import.meta.url
-        ).toString();
-      } catch {
-        // Fallback when bundled workerSrc is already configured
-      }
-    }
-    inspectorWorkerReady = true;
-  }
-  return pdfjsLib;
+export interface NormalizedBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface InspectedPdfTextBlock {
+  id: string;
+  text: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  xNorm: number;
+  yNorm: number;
+  widthNorm: number;
+  heightNorm: number;
+  fontSize: number;
+  fontName: string;
+}
+
+export interface InspectedPdfImageBox {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  xNorm: number;
+  yNorm: number;
+  widthNorm: number;
+  heightNorm: number;
+}
+
+export interface InspectedPdfPage {
+  pageNumber: number;
+  pageIndex: number;
+  widthPt: number;
+  heightPt: number;
+  rotation: number;
+  textBlocks: InspectedPdfTextBlock[];
+  images: InspectedPdfImageBox[];
+}
+
+export interface InspectedPdfDocument {
+  pageCount: number;
+  pages: InspectedPdfPage[];
 }
 
 export interface InspectableRasterSource {
@@ -50,6 +77,7 @@ export interface ExtractedPdfTextItem {
   origY: number;
   origW: number;
   origH: number;
+  originMaskBox?: NormalizedBox;
   x: number;
   y: number;
   width: number;
@@ -64,8 +92,10 @@ export interface ExtractedPdfTextItem {
   ascentRatio: number;
   lineHeight: number;
   lineCount?: number;
+  isParagraph?: boolean;
   textColor: string;
   backgroundMaskColor: string;
+  maskColor?: string;
   deleted: boolean;
   styleModified?: boolean;
   transparentBg?: boolean;
@@ -180,21 +210,21 @@ export function samplePerimeterMaskColor(
     return '#ffffff';
   }
 
-  const x0 = Math.max(0, Math.floor(nx * raster.width) - 2);
-  const y0 = Math.max(0, Math.floor(ny * raster.height) - 2);
-  const x1 = Math.min(raster.width - 1, Math.ceil((nx + nw) * raster.width) + 2);
-  const y1 = Math.min(raster.height - 1, Math.ceil((ny + nh) * raster.height) + 2);
+  const marginPx = Math.max(2, Math.min(5, Math.round(raster.width * 0.004)));
+  const x0 = Math.max(0, Math.floor(nx * raster.width) - marginPx);
+  const y0 = Math.max(0, Math.floor(ny * raster.height) - marginPx);
+  const x1 = Math.min(raster.width - 1, Math.ceil((nx + nw) * raster.width) + marginPx);
+  const y1 = Math.min(raster.height - 1, Math.ceil((ny + nh) * raster.height) + marginPx);
 
-  const rs: number[] = [];
-  const gs: number[] = [];
-  const bs: number[] = [];
+  const samples: Array<{ r: number; g: number; b: number; luma: number }> = [];
 
   const pushPixel = (px: number, py: number) => {
     const idx = (py * raster.width + px) * 4;
     if (raster.rgba[idx + 3] < 16) return;
-    rs.push(raster.rgba[idx]);
-    gs.push(raster.rgba[idx + 1]);
-    bs.push(raster.rgba[idx + 2]);
+    const r = raster.rgba[idx];
+    const g = raster.rgba[idx + 1];
+    const b = raster.rgba[idx + 2];
+    samples.push({ r, g, b, luma: 0.299 * r + 0.587 * g + 0.114 * b });
   };
 
   const stepX = Math.max(1, Math.floor((x1 - x0 + 1) / 32));
@@ -209,14 +239,23 @@ export function samplePerimeterMaskColor(
     pushPixel(x1, y);
   }
 
-  if (rs.length === 0) return '#ffffff';
+  if (samples.length === 0) return '#ffffff';
 
-  rs.sort((a, b) => a - b);
-  gs.sort((a, b) => a - b);
-  bs.sort((a, b) => a - b);
-  const mid = Math.floor(rs.length / 2);
+  const byLuma = [...samples].sort((a, b) => a.luma - b.luma);
+  const medianLuma = byLuma[Math.floor(byLuma.length / 2)].luma;
+  if (medianLuma >= 180) {
+    const brightPick = byLuma[Math.min(byLuma.length - 1, Math.floor(byLuma.length * 0.75))];
+    return rgbToHex(brightPick.r, brightPick.g, brightPick.b);
+  }
+
+  const rs = samples.map((s) => s.r).sort((a, b) => a - b);
+  const gs = samples.map((s) => s.g).sort((a, b) => a - b);
+  const bs = samples.map((s) => s.b).sort((a, b) => a - b);
+  const mid = Math.floor(samples.length / 2);
   return rgbToHex(rs[mid], gs[mid], bs[mid]);
 }
+
+export const sampleSurroundingBackgroundHex = samplePerimeterMaskColor;
 
 /**
  * Extracts core-stroke ink color inside a glyph bounding box while avoiding washed-out
@@ -1214,6 +1253,12 @@ export async function extractEditablePageElementsFromPage(
       origY,
       origW,
       origH,
+      originMaskBox: {
+        x: origX,
+        y: origY,
+        width: origW,
+        height: origH,
+      },
       x,
       y,
       width,
@@ -1228,8 +1273,10 @@ export async function extractEditablePageElementsFromPage(
       ascentRatio: blk.ascentRatio,
       lineHeight: blk.lineHeight,
       lineCount: blk.lines.length,
+      isParagraph: blk.lines.length > 1,
       textColor: blk.inkColor,
       backgroundMaskColor: bgMaskColor,
+      maskColor: bgMaskColor,
       deleted: false,
     };
   });
@@ -1280,15 +1327,132 @@ export async function extractEditablePageElementsFromPage(
  * Convenience wrapper accepting either an already-opened `PDFDocumentProxy` or raw `Uint8Array` PDF bytes.
  * Always clones `Uint8Array` before passing to `pdfjs.getDocument` so the caller's buffer is never detached.
  */
+export async function inspectPdfDocument(
+  pdfBytes: Uint8Array
+): Promise<InspectedPdfDocument> {
+  if (!pdfBytes || pdfBytes.byteLength === 0) {
+    throw new Error('Cannot inspect an empty PDF buffer.');
+  }
+
+  const pdfjs = getPdfJs();
+  const loadingTask = pdfjs.getDocument({
+    data: pdfBytes.slice(),
+    isEvalSupported: false,
+    disableFontFace: true,
+    verbosity: pdfjs.VerbosityLevel?.ERRORS ?? 0,
+  });
+
+  let pdfDoc: PDFDocumentProxy | null = null;
+  const pages: InspectedPdfPage[] = [];
+  const round2 = (v: number) => Number(v.toFixed(2));
+  const round4 = (v: number) => Number(v.toFixed(4));
+
+  try {
+    pdfDoc = await loadingTask.promise;
+    for (let pageNumber = 1; pageNumber <= pdfDoc.numPages; pageNumber++) {
+      const pageIndex = pageNumber - 1;
+      const pdfPage = await pdfDoc.getPage(pageNumber);
+      try {
+        const viewport = pdfPage.getViewport({ scale: 1 });
+        const extracted = await extractEditablePageElementsFromPage(pdfPage, pageIndex);
+        const vpW = Math.max(1, extracted.pageWidthPt);
+        const vpH = Math.max(1, extracted.pageHeightPt);
+
+        const textBlocks: InspectedPdfTextBlock[] = extracted.textItems.map((t, idx) => ({
+          id: `p${pageNumber}-text-${idx}`,
+          text: t.text,
+          x: round2(t.origX * vpW),
+          y: round2(t.origY * vpH),
+          width: round2(t.origW * vpW),
+          height: round2(t.origH * vpH),
+          xNorm: round4(t.origX),
+          yNorm: round4(t.origY),
+          widthNorm: round4(t.origW),
+          heightNorm: round4(t.origH),
+          fontSize: round2(t.fontSizePt),
+          fontName:
+            t.fontFamily === 'serif'
+              ? t.bold
+                ? 'Times-Bold'
+                : t.italic
+                  ? 'Times-Italic'
+                  : 'Times-Roman'
+              : t.fontFamily === 'mono'
+                ? t.bold
+                  ? 'Courier-Bold'
+                  : 'Courier'
+                : t.bold
+                  ? 'Helvetica-Bold'
+                  : 'Helvetica',
+        }));
+
+        const images: InspectedPdfImageBox[] = extracted.imageItems.map((im, idx) => ({
+          id: `p${pageNumber}-img-${idx}`,
+          name: `image-${idx}`,
+          x: round2(im.origX * vpW),
+          y: round2(im.origY * vpH),
+          width: round2(im.origW * vpW),
+          height: round2(im.origH * vpH),
+          xNorm: round4(im.origX),
+          yNorm: round4(im.origY),
+          widthNorm: round4(im.origW),
+          heightNorm: round4(im.origH),
+        }));
+
+        pages.push({
+          pageNumber,
+          pageIndex,
+          widthPt: round2(vpW),
+          heightPt: round2(vpH),
+          rotation: viewport.rotation,
+          textBlocks,
+          images,
+        });
+      } finally {
+        pdfPage.cleanup();
+      }
+    }
+  } finally {
+    if (pdfDoc) {
+      await pdfDoc.destroy();
+    } else {
+      await loadingTask.destroy();
+    }
+  }
+
+  return {
+    pageCount: pages.length,
+    pages,
+  };
+}
+
+export async function extractEditablePageElements(
+  pdfBytes: Uint8Array
+): Promise<InspectedPdfDocument>;
 export async function extractEditablePageElements(
   pdfSource: PDFDocumentProxy | Uint8Array,
   pageIndex: number,
+  options?: {
+    renderedCanvas?: HTMLCanvasElement | null;
+    raster?: InspectableRasterSource | null;
+    includeFullPageScans?: boolean;
+  }
+): Promise<ExtractedPageElements>;
+export async function extractEditablePageElements(
+  pdfSource: PDFDocumentProxy | Uint8Array,
+  pageIndex?: number,
   options: {
     renderedCanvas?: HTMLCanvasElement | null;
     raster?: InspectableRasterSource | null;
     includeFullPageScans?: boolean;
   } = {}
-): Promise<ExtractedPageElements> {
+): Promise<ExtractedPageElements | InspectedPdfDocument> {
+  if (pageIndex === undefined) {
+    if (!(pdfSource instanceof Uint8Array)) {
+      throw new Error('extractEditablePageElements(pdfBytes) requires a Uint8Array when pageIndex is omitted.');
+    }
+    return inspectPdfDocument(pdfSource);
+  }
   if (pdfSource instanceof Uint8Array) {
     const pdfjs = getPdfJs();
     const copy = pdfSource.slice();

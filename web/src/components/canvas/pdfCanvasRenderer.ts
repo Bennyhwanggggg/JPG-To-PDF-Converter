@@ -1,24 +1,6 @@
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
+import { clampDimensionsForWebKitCanvas } from '../../lib/pdfEditAndSign';
 import { getPdfJs } from '../../lib/pdfWorker';
-
-const MAX_WEBKIT_CANVAS_PIXELS = 16_000_000;
-
-export function clampDimensionsForWebKit(
-  width: number,
-  height: number
-): { width: number; height: number } {
-  const safeW = Math.max(1, Math.round(width));
-  const safeH = Math.max(1, Math.round(height));
-  const area = safeW * safeH;
-  if (area <= MAX_WEBKIT_CANVAS_PIXELS) {
-    return { width: safeW, height: safeH };
-  }
-  const ratio = Math.sqrt(MAX_WEBKIT_CANVAS_PIXELS / area);
-  return {
-    width: Math.max(1, Math.floor(safeW * ratio)),
-    height: Math.max(1, Math.floor(safeH * ratio)),
-  };
-}
 
 export interface RenderedPageMetrics {
   pageCount: number;
@@ -30,7 +12,9 @@ export interface RenderedPageMetrics {
   page: PDFPageProxy;
 }
 
-export async function openPdfJsDocument(pdfBytes: Uint8Array): Promise<PDFDocumentProxy> {
+export async function openPdfJsDocument(
+  pdfBytes: Uint8Array
+): Promise<PDFDocumentProxy> {
   const pdfjs = getPdfJs();
   const safeCopy = pdfBytes.slice();
   const task = pdfjs.getDocument({
@@ -65,7 +49,7 @@ export async function renderPdfPageOntoCanvas(
   const rawScale = targetPixelW / pageWidthPt;
   const unclampedW = Math.round(pageWidthPt * rawScale);
   const unclampedH = Math.round(pageHeightPt * rawScale);
-  const clamped = clampDimensionsForWebKit(unclampedW, unclampedH);
+  const clamped = clampDimensionsForWebKitCanvas(unclampedW, unclampedH);
   const effectiveScale = clamped.width / pageWidthPt;
 
   const renderViewport = page.getViewport({ scale: effectiveScale });

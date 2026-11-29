@@ -6,11 +6,20 @@ export interface UndoRedoState<T> {
   future: T[];
 }
 
-export function useUndoRedoHistory<T>(initialPresent: T, maxDepth = 40) {
-  const [history, setHistory] = useState<UndoRedoState<T>>({
-    past: [],
-    present: initialPresent,
-    future: [],
+export function useUndoRedoHistory<T>(
+  initialPresent: T | (() => T),
+  maxDepth = 40
+) {
+  const [history, setHistory] = useState<UndoRedoState<T>>(() => {
+    const resolved =
+      typeof initialPresent === 'function'
+        ? (initialPresent as () => T)()
+        : initialPresent;
+    return {
+      past: [],
+      present: resolved,
+      future: [],
+    };
   });
 
   const presentRef = useRef<T>(history.present);
@@ -128,9 +137,14 @@ export function isEditableFormElement(target: EventTarget | null): boolean {
   return Boolean(target.isContentEditable);
 }
 
-export function isImeComposingKeyEvent(event: KeyboardEvent | React.KeyboardEvent): boolean {
+export function isImeComposingKeyEvent(
+  event: KeyboardEvent | React.KeyboardEvent
+): boolean {
   const native = 'nativeEvent' in event ? event.nativeEvent : event;
-  return Boolean(native.isComposing || (native as KeyboardEvent & { keyCode?: number }).keyCode === 229);
+  return Boolean(
+    native.isComposing ||
+      (native as KeyboardEvent & { keyCode?: number }).keyCode === 229
+  );
 }
 
 export function useCanvasKeyboardShortcuts(options: {
