@@ -6,20 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
-## [3.4.0] - 2026-11-29
+## [3.5.0] - 2026-11-29
 
 ### Overview
-**Aesthetic Simplification, Complete Footer Removal & Service Worker Live-vs-Local Parity** release for **OpenPDF** ([https://openpdf.bennyhwang.me/](https://openpdf.bennyhwang.me/)) — elevating the entire web studio with calm Apple / Linear / Raycast restraint, zero `<footer>` or `Agents` header clutter anywhere in the application, zero pre-render HTML flash, and immediate Service Worker activation across deployments ([`docs/WEB_STUDIO.md`](./WEB_STUDIO.md), [`docs/PWA_OFFLINE.md`](./PWA_OFFLINE.md), [`docs/SEO_STRATEGY.md`](./SEO_STRATEGY.md), [`docs/AGENTIC_DESIGN.md`](./AGENTIC_DESIGN.md), [`docs/MOBILE_UX.md`](./MOBILE_UX.md)).
+**Aesthetic Simplification, Complete Footer Removal, Service Worker Live-vs-Local Parity & 13-Tool UX Polish** release for **OpenPDF** ([https://openpdf.bennyhwang.me/](https://openpdf.bennyhwang.me/)) — elevating the entire web studio with calm Apple / Linear / Raycast restraint, zero `<footer>` or `Agents` header clutter anywhere in the application, zero pre-render HTML flash, immediate Service Worker activation across deployments, and rich interactive UX across all 17 tools ([`docs/WEB_STUDIO.md`](./WEB_STUDIO.md), [`docs/PWA_OFFLINE.md`](./PWA_OFFLINE.md), [`docs/SEO_STRATEGY.md`](./SEO_STRATEGY.md), [`docs/AGENTIC_DESIGN.md`](./AGENTIC_DESIGN.md), [`docs/MOBILE_UX.md`](./MOBILE_UX.md)).
 
 ### Changed
 - **Complete Footer Removal & Calm UI Redesign (`web/src/App.tsx`, `web/src/components/ToolHub.tsx`, `web/src/components/StandaloneToolsWorkspace.tsx`, `web/src/components/InstallAppModal.tsx`, `web/src/index.css`):**
-  - Removed all `<footer>` elements, top-right `Agents` button clutter, and cluttered bottom "How It Works" / FAQ marketing walls across the Home Hub and all 17 tool routes (`merge-pdf` through `compare-pdf`), preserving structured Schema.org JSON-LD and `sr-only` / `data-seo-prerender` semantics.
+  - Removed all `<footer>` elements, top-right `Agents` button clutter, and cluttered bottom "How It Works" / FAQ marketing walls across the Home Hub and all 17 tool routes (`merge-pdf` through `compare-pdf`), preserving structured Schema.org JSON-LD and `sr-only` `[data-seo-prerender]` semantics.
   - Redesigned the Home Hub with soft radial ambient light/obsidian dark backdrops (`#f8fafc` / `#0b0f19`), centered hero (`All your PDF tools, right in your browser.`), unified Search + Quick-Start dropbar, segmented category pills (`All`, `Organize`, `Convert`, `Edit & Sign`, `Optimize`), and quiet elevated tool cards with concise 4–6 word descriptions.
   - Simplified the sticky glass `<header>` into a single-line bar with the `OpenPDF` home mark, `/ <Tool Name>` breadcrumb switcher, and minimal icon-first right controls (`Undo`/`Redo` scoped to history workspaces, compact `Install` trigger, and `Light/Dark` toggle).
+- **Real-User UX Polish Across All Non-Canvas OpenPDF Tools (`web/src/components/StandaloneToolsWorkspace.tsx`, `web/src/components/PageGrid.tsx`, `web/src/lib/sampleFiles.ts`):**
+  - **Unlock PDF:** Added 1-click **Try Locked PDF** (`openpdf` RC4-40 encrypted sample fixture), `<form>` Enter-to-submit decryption, non-flashing local encryption check, and friendly **"This PDF is already unlocked"** status feedback when uploading an unencrypted PDF.
+  - **Compress, Compare, Organise, Split, Rotate, Page Numbers & Watermark:** Added 1-click live preset size calculation & caching, **Compare PDF** page switcher pills + interactive **Overlay Slider**, per-card **Insert Blank Page After** (`+`), color-coded Split range badges (`Split PDF #N` / `Excluded`), `Reset (0°)` batch rotation pill, cover-page skip (`Start on Page 2`), and **Diagonal (-45°)** / **Tiled Mosaic Repeat** watermarks.
 - **Service Worker Immediate Sync & Zero Pre-Render Flash (`web/public/sw.js`, `web/src/lib/pwa.ts`, `web/scripts/generate-seo-pages.mjs`):**
   - Updated `pwa.ts` to register `/sw.js` with `{ updateViaCache: 'none' }` in production only, trigger `registration.update()` on load and `visibilitychange`, and automatically unregister lingering localhost Service Workers in `import.meta.env.DEV` (`vite dev`).
   - Updated `sw.js` to call `await self.skipWaiting()` unconditionally after `cache.addAll(PRECACHE_URLS)` in `install`, `await self.clients.claim()` in `activate`, and fetch online `navigate` requests with `{ cache: 'no-cache' }` before falling back to precached shells offline.
-  - Wrapped static pre-rendered `#root` fallback HTML inside `<div data-seo-prerender style="display:none">` with zero `<footer>` tags so crawlers and `Is Agentic` read full semantic HTML while human browsers see zero unstyled flash.
+  - Wrapped static pre-rendered `#root` fallback HTML inside accessible `sr-only` `<div data-seo-prerender>` with zero `<footer>` tags so crawlers and `Is Agentic` read 100% of semantic HTML while human browsers see zero unstyled flash.
 
 ---
 

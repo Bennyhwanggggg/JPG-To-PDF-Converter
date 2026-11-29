@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PDFDocument, degrees } from 'pdf-lib';
 import {
   ArrowDown,
@@ -6,50 +6,49 @@ import {
   Camera,
   CheckCircle2,
   Code2,
-  Crop,
+  Columns2,
   Download,
-  Edit3,
   Eye,
   EyeOff,
+  FileText,
   FileUp,
   GitCompare,
-  Hash,
+  KeyRound,
+  Layers,
+  Loader2,
   LockOpen,
   Minimize2,
-  PenTool,
   RefreshCw,
   RotateCw,
+  ShieldCheck,
   Sparkles,
-  Stamp,
   Trash2,
+  Upload,
   VideoOff,
 } from 'lucide-react';
 import { formatBytes } from '../lib/fileShare';
 import { decodeImageFrames, detectFileFormat } from '../lib/imageCodecs';
+import { getToolMeta } from '../lib/openpdfCatalog';
 import { sanitizeOutputStem } from '../lib/pageRanges';
 import {
   UnlockPdfError,
   clampViewportScale,
   compressPdfBytes,
   encodeRgbaToPngBytes,
-  findTextRedactionMatches,
-  redactPdfBytes,
   unlockPdfBytes,
   type CompressPdfResult,
   type PdfCompressionLevel,
-  type RedactionRegion,
 } from '../lib/pdfCompressUnlockRedact';
 import {
-  cropPdfBytes,
   rotatePdfBytes,
   stampPageNumbers,
   stampWatermark,
+  toRomanNumeral,
   type PageNumberFormatStyle,
   type PageNumberPosition,
   type RotateTargetFilter,
   type WatermarkPlacement,
 } from '../lib/pdfCropRotateStamp';
-import { applyAnnotationsToPdf, applySignaturesToPdf } from '../lib/pdfEditAndSign';
 import {
   buildComparisonReportPdf,
   comparePdfDocuments,
@@ -60,9 +59,23 @@ import {
   type ScanFilterMode,
 } from '../lib/pdfScanHtmlCompare';
 import { getPdfJs } from '../lib/pdfWorker';
-import { encodeRgbaToPng } from '../lib/pngCodec';
-import { generateSampleFiles } from '../lib/sampleFiles';
+import {
+  createSampleLockedPdfFile,
+  generateSampleComparePair,
+  generateSampleScanPhoto,
+  generateSingleSamplePdfFile,
+} from '../lib/sampleFiles';
 import type { RotationAngle } from '../types/studio';
+import type { SharedPdfHandoff } from './VisualCanvasWorkspace';
+
+export type { SharedPdfHandoff };
+
+export interface CompletedToolExport {
+  bytes: Uint8Array;
+  filename: string;
+  mimeType: string;
+  summary: string;
+}
 
 export type StandaloneToolSlug =
   | 'compress-pdf'
@@ -72,34 +85,18 @@ export type StandaloneToolSlug =
   | 'compare-pdf'
   | 'rotate-pdf'
   | 'page-numbers'
-  | 'watermark-pdf'
-  | 'crop-pdf'
-  | 'edit-pdf'
-  | 'sign-pdf'
-  | 'redact-pdf';
-
-export interface SharedPdfHandoff {
-  id: string;
-  name: string;
-  bytes: Uint8Array;
-}
-
-export interface CompletedToolExport {
-  bytes: Uint8Array;
-  filename: string;
-  mimeType: string;
-  summary: string;
-}
+  | 'watermark-pdf';
 
 interface StandaloneToolsWorkspaceProps {
   toolSlug: StandaloneToolSlug;
   initialPdf: SharedPdfHandoff | null;
+  sharedWorkspacePageCount?: number;
   onSyncSharedPdf: (file: File) => Promise<void>;
-  onExportComplete: (file: CompletedToolExport) => void;
+  onExportComplete: (result: CompletedToolExport) => void;
   onError: (message: string) => void;
 }
 
-interface ScanItem {
+interface ScanPageItem {
   id: string;
   name: string;
   width: number;
@@ -125,8 +122,10 @@ const HTML_TEMPLATES: Record<'invoice' | 'resume' | 'report', { label: string; h
     <tr><th>Description</th><th>Qty</th><th>Unit Price</th><th>Amount</th></tr>
     <tr><td>Client-Side Document Workflow Architecture</td><td>1</td><td>$2,400.00</td><td>$2,400.00</td></tr>
     <tr><td>Mobile Safari Accessibility &amp; Touch QA</td><td>1</td><td>$1,150.00</td><td>$1,150.00</td></tr>
+    <tr><td>Static SEO Route Pre-Rendering Setup</td><td>1</td><td>$850.00</td><td>$850.00</td></tr>
   </table>
-  <h3>Total Due: $3,550.00 AUD</h3>
+  <h3>Total Due: $4,400.00 AUD (GST Inclusive)</h3>
+  <p>Generated 100% client-side with OpenPDF.</p>
 </body>
 </html>`,
   },
@@ -141,7 +140,7 @@ const HTML_TEMPLATES: Record<'invoice' | 'resume' | 'report', { label: string; h
   <h2>Experience</h2>
   <ul>
     <li>Architected a zero-upload 17-tool client-side PDF suite for desktop and Mobile Safari.</li>
-    <li>Reduced PDF rasterization memory footprint with bounded canvas viewports.</li>
+    <li>Reduced PDF rasterization memory footprint by 62% with bounded canvas viewports.</li>
   </ul>
 </body>
 </html>`,
@@ -164,57 +163,6 @@ const HTML_TEMPLATES: Record<'invoice' | 'resume' | 'report', { label: string; h
   },
 };
 
-const TOOL_COPY: Record<StandaloneToolSlug, { title: string; subtitle: string }> = {
-  'compress-pdf': {
-    title: 'Compress PDF',
-    subtitle: 'Reduce file size locally while preserving crisp text and layout.',
-  },
-  'unlock-pdf': {
-    title: 'Unlock PDF',
-    subtitle: 'Remove owner restrictions or decrypt password-protected PDFs locally.',
-  },
-  'pdf-scanner': {
-    title: 'PDF Scanner',
-    subtitle: 'Capture pages with your camera and enhance clarity in one click.',
-  },
-  'html-to-pdf': {
-    title: 'HTML to PDF',
-    subtitle: 'Render clean HTML markup into paginated vector PDFs.',
-  },
-  'compare-pdf': {
-    title: 'Compare PDF',
-    subtitle: 'Inspect visual pixel differences and line-by-line text changes.',
-  },
-  'rotate-pdf': {
-    title: 'Rotate PDF',
-    subtitle: 'Rotate all, portrait, landscape, odd, or even pages losslessly.',
-  },
-  'page-numbers': {
-    title: 'Add Page Numbers',
-    subtitle: 'Insert clean header or footer page numbers with optional cover-page skip.',
-  },
-  'watermark-pdf': {
-    title: 'Add Watermark',
-    subtitle: 'Stamp translucent diagonal, centered, or tiled text watermarks.',
-  },
-  'crop-pdf': {
-    title: 'Crop PDF',
-    subtitle: 'Trim whitespace margins cleanly across all, odd, or even pages.',
-  },
-  'edit-pdf': {
-    title: 'Edit PDF',
-    subtitle: 'Place clean text annotations and callouts onto any page.',
-  },
-  'sign-pdf': {
-    title: 'Sign PDF',
-    subtitle: 'Create a styled signature stamp and apply it to one or all pages.',
-  },
-  'redact-pdf': {
-    title: 'Redact PDF',
-    subtitle: 'Search and permanently destroy sensitive text and PII with metadata scrubbing.',
-  },
-};
-
 function sanitizeHtmlForPreview(rawHtml: string): string {
   const safe = rawHtml
     .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
@@ -233,78 +181,50 @@ function sanitizeHtmlForPreview(rawHtml: string): string {
 function rgbaToDataUrl(rgba: Uint8ClampedArray | Uint8Array, w: number, h: number): string {
   const pngBytes = encodeRgbaToPngBytes(rgba, w, h);
   let bin = '';
-  const chunk = 0x8000;
-  for (let i = 0; i < pngBytes.length; i += chunk) {
-    bin += String.fromCharCode(...pngBytes.subarray(i, Math.min(i + chunk, pngBytes.length)));
-  }
+  for (let i = 0; i < pngBytes.length; i++) bin += String.fromCharCode(pngBytes[i]);
   return `data:image/png;base64,${btoa(bin)}`;
 }
 
-async function renderPdfPageBitmap(pdfBytes: Uint8Array, pageIndex: number, scale = 1.1) {
-  const pdfjs = getPdfJs();
-  const doc = await pdfjs.getDocument({ data: pdfBytes.slice() }).promise;
-  try {
-    const page = await doc.getPage(Math.min(doc.numPages, Math.max(1, pageIndex + 1)));
-    const rawVp = page.getViewport({ scale: 1 });
-    const safeScale = clampViewportScale(rawVp.width, rawVp.height, scale);
-    const vp = page.getViewport({ scale: safeScale });
-    const w = Math.max(1, Math.round(vp.width));
-    const h = Math.max(1, Math.round(vp.height));
-    const canvas = document.createElement('canvas');
-    canvas.width = w;
-    canvas.height = h;
-    const ctx = canvas.getContext('2d')!;
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, w, h);
-    await page.render({ canvasContext: ctx, viewport: vp }).promise;
-    const rgba = new Uint8ClampedArray(ctx.getImageData(0, 0, w, h).data);
-    const dataUrl = canvas.toDataURL('image/png');
-    canvas.width = 0;
-    canvas.height = 0;
-    return { width: w, height: h, rgba, dataUrl, pageCount: doc.numPages };
-  } finally {
-    await doc.destroy();
+function renderEnhancedPreview(
+  rgba: Uint8ClampedArray,
+  w: number,
+  h: number,
+  filter: ScanFilterMode,
+): string {
+  const enhanced = enhanceScanRgba(rgba, w, h, filter);
+  return rgbaToDataUrl(enhanced, w, h);
+}
+
+function formatPreviewPageNumber(
+  num: number,
+  total: number,
+  format: PageNumberFormatStyle,
+): string {
+  switch (format) {
+    case 'numeric':
+      return `${num}`;
+    case 'page-x':
+      return `Page ${num}`;
+    case 'x-of-n':
+      return `${num} / ${total}`;
+    case 'page-x-of-n':
+      return `Page ${num} of ${total}`;
+    case 'roman-lower':
+      return toRomanNumeral(num, false);
+    case 'roman-upper':
+      return toRomanNumeral(num, true);
   }
 }
 
-async function createSamplePdfWithPii(): Promise<File> {
-  const doc = await PDFDocument.create();
-  for (let i = 1; i <= 3; i++) {
-    const page = doc.addPage([595, 842]);
-    page.drawText(`OpenPDF Architecture Brief — Page ${i}`, { x: 48, y: 780, size: 18 });
-    page.drawText('Email: contact@openpdf.example', { x: 48, y: 740, size: 12 });
-    page.drawText('SSN: 123-45-6789', { x: 48, y: 718, size: 12 });
-    page.drawText('Status: VERIFICATION READY', { x: 48, y: 696, size: 12 });
-  }
-  const bytes = await doc.save();
-  return new File([bytes.slice()], '01-Architecture-Brief.pdf', { type: 'application/pdf' });
-}
-
-async function createSampleComparisonPair() {
-  const bytesA = await convertHtmlToPdfBytes(
-    '<h1>Agreement v1</h1><p>Payment terms: Net 30 days</p><p>Clause 4: Standard warranty.</p>',
-    { pageSize: 'a4' },
-  );
-  const bytesB = await convertHtmlToPdfBytes(
-    '<h1>Agreement v2</h1><p>Payment terms: Net 15 days</p><p>Clause 4: Extended 24-month warranty.</p>',
-    { pageSize: 'a4' },
-  );
-  return {
-    nameA: 'Contract-v1-Original.pdf',
-    bytesA,
-    nameB: 'Contract-v2-Revised.pdf',
-    bytesB,
-  };
-}
-
-export function StandaloneToolsWorkspace({
+export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> = ({
   toolSlug,
   initialPdf,
+  sharedWorkspacePageCount = 0,
   onSyncSharedPdf,
   onExportComplete,
   onError,
-}: StandaloneToolsWorkspaceProps) {
-  const copy = TOOL_COPY[toolSlug];
+}) => {
+  const meta = getToolMeta(toolSlug)!;
   const pdfInputRef = useRef<HTMLInputElement | null>(null);
   const scanFileInputRef = useRef<HTMLInputElement | null>(null);
   const htmlFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -315,127 +235,217 @@ export function StandaloneToolsWorkspace({
 
   const [isBusy, setIsBusy] = useState(false);
 
-  const usesSinglePdf =
-    toolSlug !== 'pdf-scanner' && toolSlug !== 'html-to-pdf' && toolSlug !== 'compare-pdf';
+  const acceptsSharedSinglePdf =
+    toolSlug === 'compress-pdf' ||
+    toolSlug === 'unlock-pdf' ||
+    toolSlug === 'rotate-pdf' ||
+    toolSlug === 'page-numbers' ||
+    toolSlug === 'watermark-pdf';
 
   const [pdfName, setPdfName] = useState<string>(
-    usesSinglePdf && initialPdf ? initialPdf.name : '',
+    acceptsSharedSinglePdf && initialPdf ? initialPdf.name : '',
   );
   const [pdfBytes, setPdfBytes] = useState<Uint8Array | null>(
-    usesSinglePdf && initialPdf ? initialPdf.bytes : null,
+    acceptsSharedSinglePdf && initialPdf ? initialPdf.bytes : null,
   );
   const [handedOffId, setHandedOffId] = useState<string | null>(
-    usesSinglePdf && initialPdf ? initialPdf.id : null,
+    acceptsSharedSinglePdf && initialPdf ? initialPdf.id : null,
   );
-  const [pagePreviewUrl, setPagePreviewUrl] = useState<string | null>(null);
+  const [loadedPdfPageCount, setLoadedPdfPageCount] = useState<number>(1);
+
+  // 1. COMPRESS (with 1-click live preset caching!)
+  const [compressLevel, setCompressLevel] = useState<PdfCompressionLevel>(() => {
+    if (typeof window !== 'undefined') {
+      const lvl = (new URLSearchParams(window.location.search).get('level') ?? '').toLowerCase();
+      if (lvl === 'extreme' || lvl === 'recommended' || lvl === 'lossless') return lvl;
+    }
+    return 'recommended';
+  });
+  const [presetCache, setPresetCache] = useState<
+    Partial<Record<PdfCompressionLevel, CompressPdfResult>>
+  >({});
+  const [isPreviewingPreset, setIsPreviewingPreset] = useState(false);
+
+  // 2. UNLOCK
+  const [unlockPassword, setUnlockPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [unlockNeedsPassword, setUnlockNeedsPassword] = useState(false);
+  const [unlockErrorMsg, setUnlockErrorMsg] = useState<string | null>(null);
+  const [unlockStatusKind, setUnlockStatusKind] = useState<
+    'idle' | 'inspecting' | 'already-unlocked' | 'owner-stripped' | 'password-decrypted'
+  >('idle');
+  const [unlockedCleanBytes, setUnlockedCleanBytes] = useState<Uint8Array | null>(null);
+  const [unlockedPageCount, setUnlockedPageCount] = useState<number>(0);
+  const [isSampleLockedPdf, setIsSampleLockedPdf] = useState(false);
+
+  // 3. ROTATE / PAGE NUMBERS / WATERMARK
+  const [rotateTarget, setRotateTarget] = useState<RotateTargetFilter>('all');
+  const [rotateDelta, setRotateDelta] = useState<90 | -90 | 180 | 0>(90);
+
+  const [pnPosition, setPnPosition] = useState<PageNumberPosition>('bottom-center');
+  const [pnFormat, setPnFormat] = useState<PageNumberFormatStyle>('page-x-of-n');
+  const [pnStartPage, setPnStartPage] = useState(1);
+  const [pnStartNumber, setPnStartNumber] = useState(1);
+  const [pnFontSize, setPnFontSize] = useState(11);
+  const [pnMarginPt, setPnMarginPt] = useState(24);
+  const [pnColor, setPnColor] = useState('#1e293b');
+
+  const [wmKind, setWmKind] = useState<'text' | 'image'>('text');
+  const [wmText, setWmText] = useState('CONFIDENTIAL');
+  const [wmLogoBytes, setWmLogoBytes] = useState<Uint8Array | null>(null);
+  const [wmPlacement, setWmPlacement] = useState<WatermarkPlacement>('diagonal');
+  const [wmOpacity, setWmOpacity] = useState(0.24);
+  const [wmAngle, setWmAngle] = useState(-35);
+  const [wmFontSize, setWmFontSize] = useState(44);
+  const [wmColor, setWmColor] = useState('#dc2626');
+
+  // 4. SCANNER
+  const [scans, setScans] = useState<ScanPageItem[]>([]);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
+  const [cameraError, setCameraError] = useState<string | null>(null);
+
+  // 5. HTML TO PDF
+  const [htmlCode, setHtmlCode] = useState<string>(HTML_TEMPLATES.invoice.html);
+  const [htmlMobileTab, setHtmlMobileTab] = useState<'code' | 'preview'>('code');
+  const [htmlPageSize, setHtmlPageSize] = useState<'a4' | 'letter'>('a4');
+  const [htmlOrientation, setHtmlOrientation] = useState<'portrait' | 'landscape'>('portrait');
+  const [htmlMarginPt, setHtmlMarginPt] = useState(44);
+
+  // 6. COMPARE PDF
+  const [docA, setDocA] = useState<{ name: string; bytes: Uint8Array } | null>(null);
+  const [docB, setDocB] = useState<{ name: string; bytes: Uint8Array } | null>(null);
+  const [comparison, setComparison] = useState<PdfComparisonSummary | null>(null);
+  const [visualDiffPreviews, setVisualDiffPreviews] = useState<
+    Array<{ urlA: string; urlB: string; urlDiff: string }>
+  >([]);
+  const [compareTab, setCompareTab] = useState<'visual' | 'overlay' | 'text'>('visual');
+  const [comparePageFilter, setComparePageFilter] = useState<number | 'all'>('all');
+  const [overlaySplitPct, setOverlaySplitPct] = useState<number>(50);
+  const [overlayBlendMode, setOverlayBlendMode] = useState<'wipe' | 'opacity'>('wipe');
+
+  const inspectLoadedPdfForUnlock = useCallback(async (bytes: Uint8Array, sampleLocked = false) => {
+    setUnlockErrorMsg(null);
+    setUnlockedCleanBytes(null);
+    setUnlockNeedsPassword(false);
+    setUnlockStatusKind('inspecting');
+    setIsSampleLockedPdf(sampleLocked);
+    try {
+      let wasInputEncrypted = false;
+      try {
+        const probe = await PDFDocument.load(bytes, { updateMetadata: false });
+        wasInputEncrypted = probe.isEncrypted;
+      } catch {
+        wasInputEncrypted = true;
+      }
+      const unlocked = await unlockPdfBytes(bytes, '');
+      setUnlockNeedsPassword(false);
+      setUnlockedCleanBytes(unlocked.bytes);
+      setUnlockedPageCount(unlocked.pageCount);
+      setUnlockStatusKind(wasInputEncrypted ? 'owner-stripped' : 'already-unlocked');
+    } catch (err) {
+      setUnlockStatusKind('idle');
+      if (err instanceof UnlockPdfError && err.code === 'PASSWORD_REQUIRED') {
+        setUnlockNeedsPassword(true);
+      } else if (err instanceof UnlockPdfError) {
+        setUnlockErrorMsg(err.message);
+      }
+    }
+  }, []);
 
   useEffect(() => {
-    if (usesSinglePdf && initialPdf && (!pdfBytes || initialPdf.id !== handedOffId)) {
+    if (acceptsSharedSinglePdf && initialPdf && (!pdfBytes || initialPdf.id !== handedOffId)) {
       setPdfName(initialPdf.name);
       setPdfBytes(initialPdf.bytes);
       setHandedOffId(initialPdf.id);
-      setCompressResult(null);
-      setUnlockNeedsPassword(false);
-      setUnlockErrorMsg(null);
+      setPresetCache({});
+      setUnlockPassword('');
+      if (toolSlug === 'unlock-pdf') {
+        void inspectLoadedPdfForUnlock(initialPdf.bytes, false);
+      }
     }
-  }, [handedOffId, initialPdf, pdfBytes, usesSinglePdf]);
+  }, [acceptsSharedSinglePdf, handedOffId, initialPdf, inspectLoadedPdfForUnlock, pdfBytes, toolSlug]);
 
+  // Also inspect unlock status when switching into unlock-pdf while a PDF is already loaded!
   useEffect(() => {
-    let cancelled = false;
     if (
-      !pdfBytes ||
-      (toolSlug !== 'crop-pdf' &&
-        toolSlug !== 'edit-pdf' &&
-        toolSlug !== 'sign-pdf' &&
-        toolSlug !== 'redact-pdf')
+      toolSlug === 'unlock-pdf' &&
+      pdfBytes &&
+      unlockStatusKind === 'idle' &&
+      !unlockNeedsPassword &&
+      !unlockErrorMsg
     ) {
-      setPagePreviewUrl(null);
-      return;
+      void inspectLoadedPdfForUnlock(pdfBytes, isSampleLockedPdf);
     }
-    renderPdfPageBitmap(pdfBytes, 0, 1.0)
-      .then((res) => {
-        if (!cancelled) setPagePreviewUrl(res.dataUrl);
+  }, [
+    inspectLoadedPdfForUnlock,
+    isSampleLockedPdf,
+    pdfBytes,
+    toolSlug,
+    unlockErrorMsg,
+    unlockNeedsPassword,
+    unlockStatusKind,
+  ]);
+
+  // Inspect page count of loaded single PDF for live page-number preview
+  useEffect(() => {
+    if (!pdfBytes) return;
+    let cancelled = false;
+    PDFDocument.load(pdfBytes, { updateMetadata: false })
+      .then((doc) => {
+        if (!cancelled) setLoadedPdfPageCount(Math.max(1, doc.getPageCount()));
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [pdfBytes, toolSlug]);
+  }, [pdfBytes]);
 
-  const [compressPreset, setCompressPreset] = useState<PdfCompressionLevel>(() => {
-    if (typeof window !== 'undefined') {
-      const lvl = new URLSearchParams(window.location.search).get('level')?.toLowerCase();
-      if (lvl === 'extreme' || lvl === 'recommended' || lvl === 'lossless') return lvl;
-    }
-    return 'recommended';
-  });
-  const [compressResult, setCompressResult] = useState<CompressPdfResult | null>(null);
+  // 1-Click Live Compression Size Preview
+  useEffect(() => {
+    if (toolSlug !== 'compress-pdf' || !pdfBytes) return;
+    if (presetCache[compressLevel]) return;
+    let cancelled = false;
+    setIsPreviewingPreset(true);
+    compressPdfBytes(pdfBytes, { level: compressLevel })
+      .then((res) => {
+        if (!cancelled) {
+          setPresetCache((prev) => ({ ...prev, [compressLevel]: res }));
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setIsPreviewingPreset(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [compressLevel, pdfBytes, presetCache, toolSlug]);
 
-  const [unlockPassword, setUnlockPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [unlockNeedsPassword, setUnlockNeedsPassword] = useState(false);
-  const [unlockErrorMsg, setUnlockErrorMsg] = useState<string | null>(null);
-
-  const [scans, setScans] = useState<ScanItem[]>([]);
-  const [cameraOpen, setCameraOpen] = useState(false);
-  const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
-  const [cameraError, setCameraError] = useState<string | null>(null);
-
-  const [htmlCode, setHtmlCode] = useState<string>(HTML_TEMPLATES.invoice.html);
-  const [htmlMobileTab, setHtmlMobileTab] = useState<'code' | 'preview'>('code');
-  const [htmlPageSize, setHtmlPageSize] = useState<'a4' | 'letter'>('a4');
-  const [htmlOrientation, setHtmlOrientation] = useState<'portrait' | 'landscape'>('portrait');
-  const [htmlMarginPt, setHtmlMarginPt] = useState<number>(44);
-
-  const [docA, setDocA] = useState<{ name: string; bytes: Uint8Array } | null>(null);
-  const [docB, setDocB] = useState<{ name: string; bytes: Uint8Array } | null>(null);
-  const [comparison, setComparison] = useState<
-    (PdfComparisonSummary & {
-      visualCards: Array<{
-        pageNumber: number;
-        similarityPercent: number;
-        urlA: string;
-        urlB: string;
-        diffUrl: string;
-      }>;
-    }) | null
-  >(null);
-  const [compareTab, setCompareTab] = useState<'visual' | 'text'>('visual');
-
-  const [rotateTarget, setRotateTarget] = useState<RotateTargetFilter>('all');
-  const [rotateDelta, setRotateDelta] = useState<90 | 180 | 270>(90);
-  const [numPos, setNumPos] = useState<PageNumberPosition>('bottom-center');
-  const [numFormat, setNumFormat] = useState<PageNumberFormatStyle>('page-x-of-n');
-  const [numStartPage, setNumStartPage] = useState<number>(1);
-  const [wmText, setWmText] = useState<string>('CONFIDENTIAL');
-  const [wmPlacement, setWmPlacement] = useState<WatermarkPlacement>('diagonal');
-  const [cropMarginPt, setCropMarginPt] = useState<number>(24);
-  const [editNoteText, setEditNoteText] = useState<string>('Approved');
-  const [signerName, setSignerName] = useState<string>('Alex Morgan');
-  const [signAllPages, setSignAllPages] = useState<boolean>(false);
-  const [redactSearch, setRedactSearch] = useState<string>(() =>
-    typeof window !== 'undefined'
-      ? new URLSearchParams(window.location.search).get('search') ?? ''
-      : '',
-  );
-  const [redactMatches, setRedactMatches] = useState<RedactionRegion[]>([]);
+  const activeCompressResult = presetCache[compressLevel] ?? null;
 
   const stopCamera = useCallback(() => {
     if (mediaStreamRef.current) {
-      for (const track of mediaStreamRef.current.getTracks()) track.stop();
+      mediaStreamRef.current.getTracks().forEach((t) => t.stop());
       mediaStreamRef.current = null;
     }
     setCameraOpen(false);
   }, []);
 
-  useEffect(() => () => stopCamera(), [stopCamera, toolSlug]);
+  useEffect(() => {
+    return () => {
+      stopCamera();
+    };
+  }, [stopCamera, toolSlug]);
 
   const startCamera = useCallback(
     async (mode: 'environment' | 'user') => {
       stopCamera();
       setCameraError(null);
       if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
-        setCameraError('Live camera unavailable in this browser. Upload a photo or try sample.');
+        setCameraError(
+          'Live camera API unavailable here. Use Take Photo / Upload or Load Sample Document Photo.',
+        );
         return;
       }
       try {
@@ -452,217 +462,68 @@ export function StandaloneToolsWorkspace({
           }
         });
       } catch {
-        setCameraError('Camera permission denied. Upload a photo or load a sample scan.');
+        setCameraError(
+          'Camera permission denied or no camera detected. Use Take Photo / Upload or Load Sample Document Photo.',
+        );
       }
     },
     [stopCamera],
   );
 
-  const handleSelectSinglePdf = useCallback(
-    async (file: File) => {
-      setIsBusy(true);
-      try {
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        setPdfName(file.name);
-        setPdfBytes(bytes);
-        setCompressResult(null);
-        setUnlockErrorMsg(null);
-        setRedactMatches([]);
-
-        if (toolSlug === 'unlock-pdf') {
-          try {
-            const unlocked = await unlockPdfBytes(bytes, '');
-            setUnlockNeedsPassword(false);
-            const stem = sanitizeOutputStem(file.name, 'document');
-            onExportComplete({
-              bytes: unlocked.bytes,
-              filename: `${stem}-unlocked.pdf`,
-              mimeType: 'application/pdf',
-              summary: `Unlocked (${unlocked.pageCount} pages)`,
-            });
-          } catch (err) {
-            if (err instanceof UnlockPdfError && err.code === 'PASSWORD_REQUIRED') {
-              setUnlockNeedsPassword(true);
-            } else if (err instanceof UnlockPdfError) {
-              setUnlockErrorMsg(err.message);
-            }
-          }
-        } else {
-          await onSyncSharedPdf(file);
-        }
-      } finally {
-        setIsBusy(false);
-      }
-    },
-    [onExportComplete, onSyncSharedPdf, toolSlug],
-  );
-
-  const handleLoadSingleSample = useCallback(async () => {
+  const handleSelectSinglePdf = async (file: File, options?: { isSampleLocked?: boolean }) => {
     setIsBusy(true);
     try {
-      const sample = await createSamplePdfWithPii();
-      await handleSelectSinglePdf(sample);
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      setPdfName(file.name);
+      setPdfBytes(bytes);
+      setPresetCache({});
+      setUnlockPassword('');
+      setUnlockErrorMsg(null);
+
+      if (toolSlug === 'unlock-pdf') {
+        await inspectLoadedPdfForUnlock(bytes, Boolean(options?.isSampleLocked));
+      } else {
+        await onSyncSharedPdf(file);
+      }
     } finally {
       setIsBusy(false);
     }
-  }, [handleSelectSinglePdf]);
+  };
 
-  const addScanFiles = useCallback(
-    async (files: FileList | File[]) => {
-      setIsBusy(true);
-      try {
-        const nextItems: ScanItem[] = [];
-        for (const file of Array.from(files)) {
-          const rawBytes = new Uint8Array(await file.arrayBuffer());
-          const detected = detectFileFormat(rawBytes, file.name, file.type);
-          if (!detected || detected === 'pdf') continue;
-          const frames = await decodeImageFrames(rawBytes, file.name, detected);
-          for (const frame of frames) {
-            const fetched = await fetch(frame.thumbnailUrl);
-            const bmp = await createImageBitmap(await fetched.blob());
-            const scale = Math.min(1, 900 / Math.max(bmp.width, bmp.height, 1));
-            const w = Math.max(1, Math.round(bmp.width * scale));
-            const h = Math.max(1, Math.round(bmp.height * scale));
-            const c = document.createElement('canvas');
-            c.width = w;
-            c.height = h;
-            const ctx = c.getContext('2d')!;
-            ctx.drawImage(bmp, 0, 0, w, h);
-            const rgba = new Uint8ClampedArray(ctx.getImageData(0, 0, w, h).data);
-            c.width = 0;
-            c.height = 0;
-            bmp.close();
-            const filter: ScanFilterMode = 'magic-color';
-            const enhanced = enhanceScanRgba(rgba, w, h, filter);
-            nextItems.push({
-              id: `scan_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-              name: file.name,
-              width: w,
-              height: h,
-              rgba,
-              filter,
-              rotation: 0,
-              previewUrl: rgbaToDataUrl(enhanced, w, h),
-            });
-          }
-        }
-        setScans((prev) => [...prev, ...nextItems]);
-      } catch (err) {
-        onError(err instanceof Error ? err.message : 'Could not decode scan photo.');
-      } finally {
-        setIsBusy(false);
-      }
-    },
-    [onError],
-  );
-
-  const handleLoadSampleScan = useCallback(async () => {
-    const allSamples = await generateSampleFiles();
-    const imgSample =
-      allSamples.find((f) => !f.name.toLowerCase().endsWith('.pdf')) ??
-      new File(
-        [encodeRgbaToPng(180, 240, new Uint8Array(180 * 240 * 4).fill(235)).slice()],
-        'sample-scan.png',
-        { type: 'image/png' },
-      );
-    await addScanFiles([imgSample]);
-  }, [addScanFiles]);
-
-  const handleLoadSampleComparison = useCallback(async () => {
+  const handleLoadSingleSample = async () => {
     setIsBusy(true);
     try {
-      const pair = await createSampleComparisonPair();
-      setDocA({ name: pair.nameA, bytes: pair.bytesA });
-      setDocB({ name: pair.nameB, bytes: pair.bytesB });
+      const sample = await generateSingleSamplePdfFile();
+      await handleSelectSinglePdf(sample, { isSampleLocked: false });
     } finally {
       setIsBusy(false);
     }
-  }, []);
+  };
 
-  const autoSampleRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const sampleFlag = new URLSearchParams(window.location.search).get('sample')?.toLowerCase();
-    if (sampleFlag !== '1' && sampleFlag !== 'true' && sampleFlag !== 'yes') return;
-    if (autoSampleRef.current === toolSlug) return;
-    autoSampleRef.current = toolSlug;
-
-    if (usesSinglePdf && !pdfBytes) {
-      void handleLoadSingleSample();
-    } else if (toolSlug === 'pdf-scanner' && scans.length === 0) {
-      void handleLoadSampleScan();
-    } else if (toolSlug === 'compare-pdf' && !docA && !docB) {
-      void handleLoadSampleComparison();
-    }
-  }, [
-    docA,
-    docB,
-    handleLoadSampleComparison,
-    handleLoadSampleScan,
-    handleLoadSingleSample,
-    pdfBytes,
-    scans.length,
-    toolSlug,
-    usesSinglePdf,
-  ]);
-
-  useEffect(() => {
-    if (toolSlug !== 'compare-pdf' || !docA || !docB) return;
-    let cancelled = false;
+  const handleLoadLockedSample = async () => {
     setIsBusy(true);
-    (async () => {
-      try {
-        const cmp = await comparePdfDocuments(docA.bytes, docB.bytes);
-        const visualCards = [];
-        for (const pg of cmp.pages) {
-          const idx = pg.pageNumber - 1;
-          const renderA = await renderPdfPageBitmap(docA.bytes, idx, 0.9);
-          const renderB = await renderPdfPageBitmap(docB.bytes, idx, 0.9);
-          const w = Math.min(renderA.width, renderB.width);
-          const h = Math.min(renderA.height, renderB.height);
-          let diffUrl = renderB.dataUrl;
-          if (renderA.width === renderB.width && renderA.height === renderB.height) {
-            const diff = diffRgbaBuffers(renderA.rgba, renderB.rgba, w, h);
-            diffUrl = rgbaToDataUrl(diff.diffRgba, w, h);
-          }
-          visualCards.push({
-            pageNumber: pg.pageNumber,
-            similarityPercent: pg.similarityPercent,
-            urlA: renderA.dataUrl,
-            urlB: renderB.dataUrl,
-            diffUrl,
-          });
-        }
-        if (!cancelled) {
-          setComparison({ ...cmp, visualCards });
-        }
-      } catch (err) {
-        if (!cancelled) onError(err instanceof Error ? err.message : 'Comparison failed.');
-      } finally {
-        if (!cancelled) setIsBusy(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [docA, docB, onError, toolSlug]);
+    try {
+      const locked = createSampleLockedPdfFile('openpdf');
+      await handleSelectSinglePdf(locked, { isSampleLocked: true });
+    } finally {
+      setIsBusy(false);
+    }
+  };
 
   const handleRunCompress = async () => {
     if (!pdfBytes) return;
     setIsBusy(true);
     try {
-      const res = await compressPdfBytes(pdfBytes, { level: compressPreset });
-      setCompressResult(res);
-      const stem = sanitizeOutputStem(pdfName, 'document');
-      const savedPct = Math.max(
-        0,
-        Math.round(((res.originalBytes - res.compressedBytes) / Math.max(1, res.originalBytes)) * 1000) / 10,
-      );
+      const res =
+        presetCache[compressLevel] ??
+        (await compressPdfBytes(pdfBytes, { level: compressLevel }));
+      setPresetCache((prev) => ({ ...prev, [compressLevel]: res }));
+      const stem = sanitizeOutputStem(pdfName.replace(/\.[^.]+$/, ''), 'openpdf');
       onExportComplete({
         bytes: res.bytes,
         filename: `${stem}-compressed.pdf`,
         mimeType: 'application/pdf',
-        summary: `${formatBytes(res.originalBytes)} → ${formatBytes(res.compressedBytes)} (${savedPct}% saved)`,
+        summary: `${formatBytes(res.originalBytes)} → ${formatBytes(res.compressedBytes)} (${res.savedPercent}% saved • ${compressLevel})`,
       });
     } catch (err) {
       onError(err instanceof Error ? err.message : 'Compression failed.');
@@ -673,17 +534,39 @@ export function StandaloneToolsWorkspace({
 
   const handleRunUnlock = async () => {
     if (!pdfBytes) return;
+    const stem = sanitizeOutputStem(pdfName.replace(/\.[^.]+$/, ''), 'openpdf');
+
+    if (
+      unlockedCleanBytes &&
+      (unlockStatusKind === 'already-unlocked' ||
+        unlockStatusKind === 'owner-stripped' ||
+        unlockStatusKind === 'password-decrypted')
+    ) {
+      onExportComplete({
+        bytes: unlockedCleanBytes,
+        filename: `${stem}-unlocked.pdf`,
+        mimeType: 'application/pdf',
+        summary:
+          unlockStatusKind === 'already-unlocked'
+            ? `Already unlocked (${unlockedPageCount} pages)`
+            : `Unlocked (${unlockedPageCount} pages)`,
+      });
+      return;
+    }
+
     setIsBusy(true);
     setUnlockErrorMsg(null);
     try {
       const res = await unlockPdfBytes(pdfBytes, unlockPassword);
       setUnlockNeedsPassword(false);
-      const stem = sanitizeOutputStem(pdfName, 'document');
+      setUnlockedCleanBytes(res.bytes);
+      setUnlockedPageCount(res.pageCount);
+      setUnlockStatusKind(unlockPassword ? 'password-decrypted' : 'already-unlocked');
       onExportComplete({
         bytes: res.bytes,
         filename: `${stem}-unlocked.pdf`,
         mimeType: 'application/pdf',
-        summary: `Decrypted ${res.pageCount} page(s)`,
+        summary: `Decrypted ${res.pageCount} page(s) locally`,
       });
     } catch (err) {
       if (err instanceof UnlockPdfError) {
@@ -699,6 +582,146 @@ export function StandaloneToolsWorkspace({
     }
   };
 
+  const handleRunRotateExport = async () => {
+    if (!pdfBytes) return;
+    setIsBusy(true);
+    try {
+      const out =
+        rotateDelta === 0
+          ? pdfBytes
+          : await rotatePdfBytes(pdfBytes, { delta: rotateDelta, target: rotateTarget });
+      const stem = sanitizeOutputStem(pdfName.replace(/\.[^.]+$/, ''), 'openpdf');
+      onExportComplete({
+        bytes: out,
+        filename: `${stem}-rotated.pdf`,
+        mimeType: 'application/pdf',
+        summary: rotateDelta === 0 ? 'Original 0° orientation' : `Rotated ${rotateTarget} (${rotateDelta}°)`,
+      });
+    } catch (err) {
+      onError(err instanceof Error ? err.message : 'Rotation failed.');
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const handleRunPageNumbersExport = async () => {
+    if (!pdfBytes) return;
+    setIsBusy(true);
+    try {
+      const out = await stampPageNumbers(pdfBytes, {
+        position: pnPosition,
+        format: pnFormat,
+        startPage: pnStartPage,
+        startNumber: pnStartNumber,
+        fontSize: pnFontSize,
+        marginPt: pnMarginPt,
+        color: pnColor,
+      });
+      const stem = sanitizeOutputStem(pdfName.replace(/\.[^.]+$/, ''), 'openpdf');
+      onExportComplete({
+        bytes: out,
+        filename: `${stem}-numbered.pdf`,
+        mimeType: 'application/pdf',
+        summary: `Page numbers (${pnPosition})`,
+      });
+    } catch (err) {
+      onError(err instanceof Error ? err.message : 'Page numbering failed.');
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const handleRunWatermarkExport = async () => {
+    if (!pdfBytes) return;
+    setIsBusy(true);
+    try {
+      const out = await stampWatermark(pdfBytes, {
+        text: wmKind === 'text' ? wmText || 'CONFIDENTIAL' : undefined,
+        imageBytes: wmKind === 'image' && wmLogoBytes ? wmLogoBytes : undefined,
+        placement: wmPlacement,
+        opacity: wmOpacity,
+        rotationDeg: wmAngle,
+        fontSize: wmFontSize,
+        color: wmColor,
+      });
+      const stem = sanitizeOutputStem(pdfName.replace(/\.[^.]+$/, ''), 'openpdf');
+      onExportComplete({
+        bytes: out,
+        filename: `${stem}-watermarked.pdf`,
+        mimeType: 'application/pdf',
+        summary: `Watermark (${wmPlacement})`,
+      });
+    } catch (err) {
+      onError(err instanceof Error ? err.message : 'Watermark failed.');
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const addScanFiles = async (files: FileList | File[]) => {
+    setIsBusy(true);
+    try {
+      const added: ScanPageItem[] = [];
+      for (const file of Array.from(files)) {
+        const raw = new Uint8Array(await file.arrayBuffer());
+        const fmt = detectFileFormat(raw, file.name, file.type);
+        const imgFmt = fmt && fmt !== 'pdf' ? fmt : 'jpeg';
+        const frames = await decodeImageFrames(raw, file.name, imgFmt);
+        for (const frame of frames) {
+          const resp = await fetch(frame.thumbnailUrl);
+          const blob = await resp.blob();
+          const bmp = await createImageBitmap(blob);
+          const c = document.createElement('canvas');
+          c.width = bmp.width;
+          c.height = bmp.height;
+          try {
+            const ctx = c.getContext('2d')!;
+            ctx.drawImage(bmp, 0, 0);
+            const rgba = new Uint8ClampedArray(ctx.getImageData(0, 0, c.width, c.height).data);
+            const filter: ScanFilterMode = 'magic-color';
+            added.push({
+              id: `scan_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+              name: file.name,
+              width: c.width,
+              height: c.height,
+              rgba,
+              filter,
+              rotation: 0,
+              previewUrl: renderEnhancedPreview(rgba, c.width, c.height, filter),
+            });
+          } finally {
+            c.width = 0;
+            c.height = 0;
+            bmp.close();
+          }
+        }
+      }
+      setScans((prev) => [...prev, ...added]);
+    } catch (err) {
+      onError(err instanceof Error ? err.message : 'Unable to decode scan photo.');
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const handleLoadSampleScan = () => {
+    const sample = generateSampleScanPhoto();
+    const filter: ScanFilterMode = 'magic-color';
+    setScans((prev) => [
+      ...prev,
+      {
+        id: `sample_scan_${Date.now()}`,
+        name: sample.name,
+        width: sample.width,
+        height: sample.height,
+        rgba: sample.rgba,
+        filter,
+        rotation: 0,
+        previewUrl: renderEnhancedPreview(sample.rgba, sample.width, sample.height, filter),
+      },
+    ]);
+  };
+
   const handleExportScans = async () => {
     if (scans.length === 0) return;
     setIsBusy(true);
@@ -708,8 +731,19 @@ export function StandaloneToolsWorkspace({
         const enhanced = enhanceScanRgba(scan.rgba, scan.width, scan.height, scan.filter);
         const pngBytes = encodeRgbaToPngBytes(enhanced, scan.width, scan.height);
         const embedded = await doc.embedPng(pngBytes);
-        const page = doc.addPage([scan.width, scan.height]);
-        page.drawImage(embedded, { x: 0, y: 0, width: scan.width, height: scan.height });
+        const isLand = scan.width > scan.height;
+        const pageW = isLand ? 841.89 : 595.28;
+        const pageH = isLand ? 595.28 : 841.89;
+        const scale = Math.min((pageW - 36) / scan.width, (pageH - 36) / scan.height);
+        const drawW = scan.width * scale;
+        const drawH = scan.height * scale;
+        const page = doc.addPage([pageW, pageH]);
+        page.drawImage(embedded, {
+          x: (pageW - drawW) / 2,
+          y: (pageH - drawH) / 2,
+          width: drawW,
+          height: drawH,
+        });
         if (scan.rotation !== 0) {
           page.setRotation(degrees(scan.rotation));
         }
@@ -737,6 +771,7 @@ export function StandaloneToolsWorkspace({
         pageSize: htmlPageSize,
         orientation: htmlOrientation,
         marginPt: htmlMarginPt,
+        title: 'OpenPDF HTML Export',
       });
       onExportComplete({
         bytes: out,
@@ -751,427 +786,1201 @@ export function StandaloneToolsWorkspace({
     }
   };
 
+  // Run text + visual diff when both PDFs are loaded in Compare PDF
+  useEffect(() => {
+    if (toolSlug !== 'compare-pdf' || !docA || !docB) return;
+    let cancelled = false;
+    setIsBusy(true);
+
+    (async () => {
+      try {
+        const summary = await comparePdfDocuments(docA.bytes, docB.bytes);
+        if (cancelled) return;
+        setComparison(summary);
+        setComparePageFilter('all');
+
+        if (typeof document !== 'undefined' && !/jsdom/i.test(navigator.userAgent)) {
+          const pdfjs = getPdfJs();
+          const tA = pdfjs.getDocument({ data: docA.bytes.slice() });
+          const tB = pdfjs.getDocument({ data: docB.bytes.slice() });
+          let pA: Awaited<typeof tA.promise> | null = null;
+          let pB: Awaited<typeof tB.promise> | null = null;
+          try {
+            [pA, pB] = await Promise.all([tA.promise, tB.promise]);
+            const previews: Array<{ urlA: string; urlB: string; urlDiff: string }> = [];
+            const renderRgba = async (
+              proxy: Awaited<typeof tA.promise>,
+              idx: number,
+              wRef?: number,
+              hRef?: number,
+            ) => {
+              if (idx >= proxy.numPages) {
+                const w = wRef ?? 240;
+                const h = hRef ?? 320;
+                const blank = new Uint8ClampedArray(w * h * 4).fill(255);
+                return { w, h, rgba: blank, url: rgbaToDataUrl(blank, w, h) };
+              }
+              const pg = await proxy.getPage(idx + 1);
+              try {
+                const base = pg.getViewport({ scale: 1 });
+                const scale = clampViewportScale(base.width, base.height, 96 / 72);
+                const vp = pg.getViewport({ scale });
+                const w = wRef ?? Math.max(1, Math.round(vp.width));
+                const h = hRef ?? Math.max(1, Math.round(vp.height));
+                const c = document.createElement('canvas');
+                c.width = w;
+                c.height = h;
+                try {
+                  const ctx = c.getContext('2d')!;
+                  ctx.fillStyle = '#ffffff';
+                  ctx.fillRect(0, 0, w, h);
+                  const fitVp = pg.getViewport({
+                    scale: Math.min(w / Math.max(1, base.width), h / Math.max(1, base.height)),
+                  });
+                  await pg.render({ canvasContext: ctx, viewport: fitVp }).promise;
+                  const rgba = new Uint8ClampedArray(ctx.getImageData(0, 0, w, h).data);
+                  const url = c.toDataURL('image/png');
+                  return { w, h, rgba, url };
+                } finally {
+                  c.width = 0;
+                  c.height = 0;
+                }
+              } finally {
+                pg.cleanup();
+              }
+            };
+
+            for (let i = 0; i < summary.maxPages; i++) {
+              const rA = await renderRgba(pA, i);
+              const rB = await renderRgba(pB, i, rA.w, rA.h);
+              const d = diffRgbaBuffers(rA.rgba, rB.rgba, rA.w, rA.h);
+              previews.push({
+                urlA: rA.url,
+                urlB: rB.url,
+                urlDiff: rgbaToDataUrl(d.diffRgba, rA.w, rA.h),
+              });
+            }
+            if (!cancelled) setVisualDiffPreviews(previews);
+          } finally {
+            if (pA) await pA.destroy();
+            if (pB) await pB.destroy();
+            await tA.destroy();
+            await tB.destroy();
+          }
+        }
+      } catch (err) {
+        if (!cancelled) onError(err instanceof Error ? err.message : 'Comparison failed.');
+      } finally {
+        if (!cancelled) setIsBusy(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [docA, docB, onError, toolSlug]);
+
   const handleExportCompareReport = async () => {
     if (!comparison) return;
     setIsBusy(true);
     try {
-      const reportBytes = await buildComparisonReportPdf(comparison, {
+      const out = await buildComparisonReportPdf(comparison, {
         labelA: docA?.name ?? 'Original-A.pdf',
         labelB: docB?.name ?? 'Revised-B.pdf',
       });
       onExportComplete({
-        bytes: reportBytes,
+        bytes: out,
         filename: 'openpdf-comparison-report.pdf',
         mimeType: 'application/pdf',
-        summary: `${comparison.changedPagesCount} changed page(s)`,
+        summary: `${comparison.overallSimilarityPercent}% similarity • ${comparison.changedPagesCount} changed page(s)`,
       });
     } finally {
       setIsBusy(false);
     }
   };
 
-  const handleRunSecondaryPdfTool = async () => {
-    if (!pdfBytes) return;
-    setIsBusy(true);
-    try {
-      const stem = sanitizeOutputStem(pdfName, 'document');
-      if (toolSlug === 'rotate-pdf') {
-        const out = await rotatePdfBytes(pdfBytes, { target: rotateTarget, delta: rotateDelta });
-        onExportComplete({
-          bytes: out,
-          filename: `${stem}-rotated.pdf`,
-          mimeType: 'application/pdf',
-          summary: `Rotated ${rotateDelta}° (${rotateTarget})`,
-        });
-      } else if (toolSlug === 'page-numbers') {
-        const out = await stampPageNumbers(pdfBytes, {
-          position: numPos,
-          format: numFormat,
-          startPage: numStartPage,
-        });
-        onExportComplete({
-          bytes: out,
-          filename: `${stem}-numbered.pdf`,
-          mimeType: 'application/pdf',
-          summary: `Numbered (${numPos})`,
-        });
-      } else if (toolSlug === 'watermark-pdf') {
-        const out = await stampWatermark(pdfBytes, {
-          text: wmText || 'CONFIDENTIAL',
-          placement: wmPlacement,
-          opacity: 0.24,
-        });
-        onExportComplete({
-          bytes: out,
-          filename: `${stem}-watermarked.pdf`,
-          mimeType: 'application/pdf',
-          summary: `Watermark (${wmPlacement})`,
-        });
-      } else if (toolSlug === 'crop-pdf') {
-        const out = await cropPdfBytes(pdfBytes, {
-          top: cropMarginPt,
-          right: cropMarginPt,
-          bottom: cropMarginPt,
-          left: cropMarginPt,
-          unit: 'pt',
-        });
-        onExportComplete({
-          bytes: out,
-          filename: `${stem}-cropped.pdf`,
-          mimeType: 'application/pdf',
-          summary: `Cropped ${cropMarginPt}pt margins`,
-        });
-      } else if (toolSlug === 'edit-pdf') {
-        const out = await applyAnnotationsToPdf(pdfBytes, [
-          {
-            kind: 'text',
-            pageIndex: 0,
-            x: 0.1,
-            y: 0.12,
-            text: editNoteText || 'Approved',
-            fontSize: 16,
-            color: '#0f172a',
-          },
-        ]);
-        onExportComplete({
-          bytes: out,
-          filename: `${stem}-edited.pdf`,
-          mimeType: 'application/pdf',
-          summary: 'Annotation applied',
-        });
-      } else if (toolSlug === 'sign-pdf') {
-        const sigPng = encodeRgbaToPng(120, 40, new Uint8Array(120 * 40 * 4).fill(30));
-        const out = await applySignaturesToPdf(pdfBytes, [
-          {
-            pageIndex: 0,
-            applyToAllPages: signAllPages,
-            x: 0.56,
-            y: 0.8,
-            width: 0.32,
-            height: 0.09,
-            imageBytes: sigPng,
-            signerName: signerName || 'Alex Morgan',
-          },
-        ]);
-        onExportComplete({
-          bytes: out,
-          filename: `${stem}-signed.pdf`,
-          mimeType: 'application/pdf',
-          summary: 'Signed locally',
-        });
-      } else if (toolSlug === 'redact-pdf') {
-        let regions = redactMatches;
-        if (redactSearch.trim() && regions.length === 0) {
-          const found = await findTextRedactionMatches(pdfBytes, redactSearch.trim());
-          regions = found;
-          setRedactMatches(found);
-        }
-        if (regions.length === 0) {
-          regions = [{ pageIndex: 0, x: 0.08, y: 0.25, width: 0.6, height: 0.08 }];
-        }
-        const out = await redactPdfBytes(pdfBytes, regions);
-        onExportComplete({
-          bytes: out,
-          filename: `${stem}-redacted.pdf`,
-          mimeType: 'application/pdf',
-          summary: `Permanently redacted (${regions.length} region(s))`,
-        });
-      }
-    } catch (err) {
-      onError(err instanceof Error ? err.message : 'PDF operation failed.');
-    } finally {
-      setIsBusy(false);
-    }
-  };
+  const hasMobileStickyDock =
+    (toolSlug === 'pdf-scanner' && scans.length > 0) ||
+    toolSlug === 'html-to-pdf' ||
+    (toolSlug === 'compare-pdf' && Boolean(comparison));
 
-  const scanPiiPreset = async (pattern: string) => {
-    if (!pdfBytes) return;
-    const found = await findTextRedactionMatches(pdfBytes, pattern, { useRegex: true });
-    setRedactMatches((prev) => [...prev, ...found]);
-  };
+  const visibleComparedPages = useMemo(() => {
+    if (!comparison) return [];
+    const withIdx = comparison.pages.map((pg, idx) => ({ pg, idx }));
+    if (comparePageFilter === 'all') return withIdx;
+    return withIdx.filter((item) => item.pg.pageNumber === comparePageFilter);
+  }, [comparePageFilter, comparison]);
 
   return (
-    <div
-      data-testid={`specialized-workspace-${toolSlug}`}
-      className="workspace-scroll-clearance space-y-6 pt-1 sm:pt-3"
-    >
-      {usesSinglePdf && (
-        <input
-          ref={pdfInputRef}
-          data-testid="specialized-file-input"
-          data-agent-input="file"
-          type="file"
-          accept=".pdf,application/pdf"
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f) void handleSelectSinglePdf(f);
-            e.target.value = '';
-          }}
-          className="hidden"
-        />
+    <div className={`space-y-5 ${hasMobileStickyDock ? 'pb-20' : ''}`}>
+      <input
+        ref={pdfInputRef}
+        type="file"
+        data-testid="standalone-pdf-input"
+        data-agent-file-input={acceptsSharedSinglePdf ? 'primary' : undefined}
+        accept=".pdf,application/pdf"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) void handleSelectSinglePdf(f);
+          e.target.value = '';
+        }}
+        className="sr-only"
+      />
+
+      {/* Empty single-PDF drop card */}
+      {acceptsSharedSinglePdf && !pdfBytes && (
+        <div className="mx-auto max-w-3xl rounded-3xl border-2 border-dashed border-slate-300 bg-white p-6 text-center shadow-xs sm:p-10 dark:border-slate-700 dark:bg-slate-900">
+          <h1
+            data-testid="hero-tool-heading"
+            className="text-xl font-extrabold text-slate-900 sm:text-3xl dark:text-white"
+          >
+            {meta.name}
+          </h1>
+          <p className="mx-auto mt-2 max-w-xl text-xs text-slate-600 sm:text-sm dark:text-slate-400">
+            {meta.description}
+          </p>
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+            <button
+              type="button"
+              data-testid={`${toolSlug}-choose-pdf`}
+              disabled={isBusy}
+              onClick={() => pdfInputRef.current?.click()}
+              className="inline-flex min-h-[46px] items-center gap-2 rounded-2xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-indigo-700"
+            >
+              <FileUp className="h-4 w-4" />
+              <span>Select PDF File</span>
+            </button>
+            {toolSlug === 'unlock-pdf' && (
+              <button
+                type="button"
+                data-testid="unlock-load-locked-sample"
+                data-agent-action="load-sample"
+                disabled={isBusy}
+                onClick={() => void handleLoadLockedSample()}
+                className="inline-flex min-h-[46px] items-center gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm font-semibold text-amber-900 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-200"
+              >
+                <KeyRound className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+                <span>Try Locked PDF</span>
+              </button>
+            )}
+            <button
+              type="button"
+              data-testid={
+                toolSlug === 'compress-pdf' ? 'compress-load-sample' : 'standalone-load-sample'
+              }
+              data-agent-action="load-sample"
+              disabled={isBusy}
+              onClick={() => void handleLoadSingleSample()}
+              className="inline-flex min-h-[46px] items-center gap-2 rounded-2xl border border-slate-300 bg-slate-50 px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+            >
+              <Sparkles className="h-4 w-4 text-amber-500" />
+              <span>{toolSlug === 'unlock-pdf' ? 'Try Unlocked PDF' : 'Load Sample PDF'}</span>
+            </button>
+          </div>
+        </div>
       )}
 
       {/* 1. COMPRESS PDF */}
-      {toolSlug === 'compress-pdf' && (
-        <div className="mx-auto max-w-2xl">
-          <div className="rounded-2xl border border-slate-200/75 bg-white/95 p-6 shadow-xs sm:p-8 dark:border-slate-800/85 dark:bg-slate-900/85">
-            <h1 data-testid="hero-tool-heading" className="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl dark:text-white">
-              {copy.title}
-            </h1>
-            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{copy.subtitle}</p>
-
-            {!pdfBytes ? (
-              <div className="mt-6 rounded-2xl border border-dashed border-slate-200/90 bg-slate-50/60 p-6 text-center sm:p-8 dark:border-slate-800 dark:bg-slate-950/40">
-                <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
-                  Drop a PDF or choose a file from your device
-                </p>
-                <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
-                  <button
-                    type="button"
-                    data-testid="compress-choose-pdf"
-                    disabled={isBusy}
-                    onClick={() => pdfInputRef.current?.click()}
-                    className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-100"
-                  >
-                    <FileUp className="h-4 w-4" />
-                    <span>Select PDF</span>
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="compress-load-sample"
-                    data-agent-action="load-sample"
-                    disabled={isBusy}
-                    onClick={() => void handleLoadSingleSample()}
-                    className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200/85 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
-                  >
-                    <Sparkles className="h-4 w-4 text-indigo-500 dark:text-indigo-400" />
-                    <span>Try Sample</span>
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="mt-6 space-y-5">
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/75 bg-slate-50/70 px-4 py-3 dark:border-slate-800 dark:bg-slate-950/50">
-                  <div className="min-w-0">
-                    <p data-testid="compress-loaded-filename" className="truncate text-sm font-semibold text-slate-900 dark:text-white">
-                      {pdfName}
-                    </p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      {formatBytes(pdfBytes.byteLength)}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => pdfInputRef.current?.click()}
-                    className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-200/85 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                  >
-                    <FileUp className="h-3.5 w-3.5" />
-                    <span>Change</span>
-                  </button>
-                </div>
-
-                <select
-                  data-testid="compress-level-select"
-                  aria-label="Compression level"
-                  value={compressPreset}
-                  onChange={(e) => setCompressPreset(e.target.value as PdfCompressionLevel)}
-                  className="sr-only"
+      {toolSlug === 'compress-pdf' && pdfBytes && (
+        <div className="mx-auto max-w-3xl rounded-3xl border border-slate-200 bg-white p-5 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-xl font-extrabold text-slate-900 sm:text-2xl dark:text-white">
+                  Compress PDF
+                </h1>
+                <span
+                  data-testid="workspace-page-count"
+                  className="inline-flex items-center rounded-xl bg-indigo-50 px-2.5 py-0.5 text-xs font-bold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300"
                 >
-                  <option value="recommended">Recommended</option>
-                  <option value="extreme">Extreme</option>
-                  <option value="lossless">Lossless</option>
-                </select>
-
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                  {(
-                    [
-                      { id: 'recommended', title: 'Recommended', desc: 'Crisp quality, smaller size.' },
-                      { id: 'extreme', title: 'Extreme', desc: 'Smallest possible file size.' },
-                      { id: 'lossless', title: 'Lossless', desc: 'Object-stream compaction.' },
-                    ] as const
-                  ).map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      data-testid={`compress-preset-${p.id}`}
-                      onClick={() => setCompressPreset(p.id)}
-                      className={`rounded-xl border p-3.5 text-left transition ${
-                        compressPreset === p.id
-                          ? 'border-slate-900 bg-slate-900/[0.03] ring-1 ring-slate-900/20 dark:border-white dark:bg-white/[0.06] dark:ring-white/20'
-                          : 'border-slate-200/75 bg-white hover:border-slate-300 dark:border-slate-800 dark:bg-slate-950/40 dark:hover:border-slate-700'
-                      }`}
-                    >
-                      <p className="text-xs font-semibold text-slate-900 dark:text-white">{p.title}</p>
-                      <p className="mt-0.5 text-xs leading-snug text-slate-500 dark:text-slate-400">{p.desc}</p>
-                    </button>
-                  ))}
-                </div>
-
-                {compressResult ? (
-                  <div data-testid="compression-stats-card" className="grid grid-cols-3 gap-2 rounded-xl border border-emerald-200/80 bg-emerald-50/60 p-3.5 text-center dark:border-emerald-900/60 dark:bg-emerald-950/30">
-                    <div>
-                      <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400">Original</span>
-                      <span className="text-sm font-semibold text-slate-900 dark:text-white">{formatBytes(compressResult.originalBytes)}</span>
-                    </div>
-                    <div>
-                      <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400">Compressed</span>
-                      <span className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">{formatBytes(compressResult.compressedBytes)}</span>
-                    </div>
-                    <div>
-                      <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400">Saved</span>
-                      <span className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">
-                        {Math.max(0, Math.round(((compressResult.originalBytes - compressResult.compressedBytes) / Math.max(1, compressResult.originalBytes)) * 1000) / 10)}%
-                      </span>
-                    </div>
-                  </div>
-                ) : null}
-
-                <button
-                  type="button"
-                  data-testid="btn-run-compress"
-                  data-agent-action="export"
-                  disabled={isBusy}
-                  onClick={() => void handleRunCompress()}
-                  className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800 disabled:opacity-45 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-100"
-                >
-                  <Minimize2 className="h-4 w-4" />
-                  <span>{isBusy ? 'Compressing…' : 'Compress PDF'}</span>
-                </button>
+                  {sharedWorkspacePageCount > 0 ? sharedWorkspacePageCount : loadedPdfPageCount} Pages
+                </span>
               </div>
-            )}
+              <p
+                data-testid="compress-loaded-filename"
+                className="text-xs font-semibold text-slate-500 dark:text-slate-400"
+              >
+                {pdfName} ({formatBytes(pdfBytes.byteLength)})
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => pdfInputRef.current?.click()}
+              className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-slate-300 bg-slate-50 px-3 text-xs font-semibold dark:border-slate-700 dark:bg-slate-800"
+            >
+              <FileUp className="h-3.5 w-3.5" />
+              <span>Replace PDF</span>
+            </button>
           </div>
+
+          <select
+            data-testid="compress-level-select"
+            aria-label="Compression level"
+            value={compressLevel}
+            onChange={(e) => setCompressLevel(e.target.value as PdfCompressionLevel)}
+            className="sr-only"
+          >
+            <option value="recommended">Recommended</option>
+            <option value="extreme">Extreme</option>
+            <option value="lossless">Lossless</option>
+          </select>
+
+          <div className="mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+            {(
+              [
+                {
+                  id: 'recommended',
+                  title: 'Recommended',
+                  desc: 'Balanced crisp visual quality & strong byte savings.',
+                },
+                {
+                  id: 'extreme',
+                  title: 'Extreme',
+                  desc: 'Maximum compression for email & portal limits.',
+                },
+                {
+                  id: 'lossless',
+                  title: 'Lossless',
+                  desc: '100% vector quality via PDF object streams.',
+                },
+              ] as const
+            ).map((p) => {
+              const cached = presetCache[p.id];
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  data-testid={`compress-preset-${p.id}`}
+                  aria-pressed={compressLevel === p.id}
+                  onClick={() => setCompressLevel(p.id)}
+                  className={`flex flex-col justify-between rounded-2xl border p-3.5 text-left transition ${
+                    compressLevel === p.id
+                      ? 'border-indigo-600 bg-indigo-50/80 ring-2 ring-indigo-500/25 dark:border-indigo-400 dark:bg-indigo-500/15'
+                      : 'border-slate-200 bg-white hover:border-slate-300 dark:border-slate-800 dark:bg-slate-950/50'
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-1.5">
+                      <p className="text-xs font-extrabold text-slate-900 dark:text-white">
+                        {p.title}
+                      </p>
+                      {cached ? (
+                        <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300">
+                          {formatBytes(cached.compressedBytes)}
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-400">{p.desc}</p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {isPreviewingPreset && !activeCompressResult ? (
+            <div className="mt-4 flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs font-semibold text-slate-600 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-300">
+              <Loader2 className="h-4 w-4 animate-spin text-indigo-500" />
+              <span>Calculating {compressLevel} size locally…</span>
+            </div>
+          ) : activeCompressResult ? (
+            <div
+              data-testid="compression-stats-card"
+              className="mt-4 grid grid-cols-3 gap-2 rounded-2xl border border-emerald-300 bg-emerald-50/80 p-4 text-center dark:border-emerald-800 dark:bg-emerald-950/35"
+            >
+              <div>
+                <span className="block text-[11px] font-semibold text-slate-500">Original</span>
+                <span className="text-sm font-extrabold text-slate-900 dark:text-white">
+                  {formatBytes(activeCompressResult.originalBytes)}
+                </span>
+              </div>
+              <div>
+                <span className="block text-[11px] font-semibold text-slate-500">
+                  Compressed ({compressLevel})
+                </span>
+                <span
+                  data-testid="compress-output-size"
+                  className="text-sm font-extrabold text-emerald-700 dark:text-emerald-300"
+                >
+                  {formatBytes(activeCompressResult.compressedBytes)}
+                </span>
+              </div>
+              <div>
+                <span className="block text-[11px] font-semibold text-slate-500">Saved</span>
+                <span className="text-sm font-extrabold text-emerald-700 dark:text-emerald-300">
+                  {activeCompressResult.savedPercent}%
+                </span>
+              </div>
+            </div>
+          ) : null}
+
+          <button
+            type="button"
+            data-testid="btn-run-compress"
+            data-agent-action="export"
+            disabled={isBusy}
+            onClick={() => void handleRunCompress()}
+            className="mt-5 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-45"
+          >
+            <Minimize2 className="h-4 w-4" />
+            <span>
+              {isBusy
+                ? 'Compressing Locally…'
+                : activeCompressResult
+                  ? `Download Compressed PDF (${formatBytes(activeCompressResult.compressedBytes)})`
+                  : 'Compress & Download PDF'}
+            </span>
+          </button>
         </div>
       )}
 
       {/* 2. UNLOCK PDF */}
-      {toolSlug === 'unlock-pdf' && (
-        <div className="mx-auto max-w-xl">
-          <div className="rounded-2xl border border-slate-200/75 bg-white/95 p-6 shadow-xs sm:p-8 dark:border-slate-800/85 dark:bg-slate-900/85">
-            <h1 data-testid="hero-tool-heading" className="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl dark:text-white">
-              {copy.title}
-            </h1>
-            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{copy.subtitle}</p>
-
-            {!pdfBytes ? (
-              <div className="mt-6 rounded-2xl border border-dashed border-slate-200/90 bg-slate-50/60 p-6 text-center sm:p-8 dark:border-slate-800 dark:bg-slate-950/40">
-                <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
-                  Select a restricted or password-protected PDF
-                </p>
-                <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
-                  <button type="button" data-testid="unlock-choose-pdf" disabled={isBusy} onClick={() => pdfInputRef.current?.click()} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-100">
-                    <FileUp className="h-4 w-4" />
-                    <span>Select PDF</span>
-                  </button>
-                  <button type="button" data-testid="unlock-load-sample" data-agent-action="load-sample" disabled={isBusy} onClick={() => void handleLoadSingleSample()} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200/85 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">
-                    <Sparkles className="h-4 w-4 text-indigo-500 dark:text-indigo-400" />
-                    <span>Try Sample</span>
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="mt-6 space-y-4">
-                <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/75 bg-slate-50/70 px-4 py-3 dark:border-slate-800 dark:bg-slate-950/50">
-                  <span className="truncate text-sm font-semibold text-slate-900 dark:text-white">{pdfName}</span>
-                  <button type="button" onClick={() => pdfInputRef.current?.click()} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-200/85 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                    Change
-                  </button>
-                </div>
-
-                {(unlockNeedsPassword || unlockErrorMsg) && (
-                  <div className="space-y-2">
-                    <label htmlFor="unlock-pwd" className="block text-xs font-medium text-slate-600 dark:text-slate-300">Document password</label>
-                    <div className="flex gap-2">
-                      <input id="unlock-pwd" data-testid="input-unlock-password" type={showPassword ? 'text' : 'password'} value={unlockPassword} onChange={(e) => setUnlockPassword(e.target.value)} placeholder="Enter PDF password…" className="min-h-10 flex-1 rounded-xl border border-slate-200/90 bg-white px-3.5 py-2 text-base text-slate-900 sm:text-sm dark:border-slate-700 dark:bg-slate-950 dark:text-white" />
-                      <button type="button" data-testid="btn-toggle-password-visibility" onClick={() => setShowPassword((s) => !s)} aria-label={showPassword ? 'Hide password' : 'Show password'} className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-xl border border-slate-200/90 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                        {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {unlockErrorMsg ? (
-                  <p role="alert" data-testid="unlock-error-msg" className="rounded-xl border border-rose-200 bg-rose-50/90 px-3.5 py-2.5 text-xs font-medium text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200">
-                    {unlockErrorMsg}
-                  </p>
-                ) : null}
-
-                <button type="button" data-testid="btn-run-unlock" data-agent-action="export" disabled={isBusy} onClick={() => void handleRunUnlock()} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800 disabled:opacity-45 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-100">
-                  <LockOpen className="h-4 w-4" />
-                  <span>{isBusy ? 'Unlocking…' : 'Unlock PDF'}</span>
+      {toolSlug === 'unlock-pdf' && pdfBytes && (
+        <div className="mx-auto max-w-2xl space-y-4 rounded-3xl border border-slate-200 bg-white p-5 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h1 className="text-xl font-extrabold text-slate-900 dark:text-white">Unlock PDF</h1>
+              <p className="truncate text-xs font-semibold text-slate-500">{pdfName}</p>
+            </div>
+            <div className="flex items-center gap-1.5">
+              {!isSampleLockedPdf ? (
+                <button
+                  type="button"
+                  data-testid="unlock-switch-to-locked-sample"
+                  onClick={() => void handleLoadLockedSample()}
+                  className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-2.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-200"
+                >
+                  <KeyRound className="h-3.5 w-3.5" />
+                  <span>Try Locked PDF</span>
                 </button>
-              </div>
-            )}
+              ) : null}
+              <button
+                type="button"
+                onClick={() => pdfInputRef.current?.click()}
+                className="inline-flex min-h-[38px] items-center rounded-xl border border-slate-300 bg-slate-50 px-3 text-xs font-semibold dark:border-slate-700 dark:bg-slate-800"
+              >
+                Replace PDF
+              </button>
+            </div>
           </div>
+
+          {unlockStatusKind === 'already-unlocked' ? (
+            <div
+              role="status"
+              data-testid="unlock-already-unlocked-banner"
+              className="flex items-start gap-2.5 rounded-2xl border border-emerald-300 bg-emerald-50/90 p-3.5 text-xs text-emerald-950 dark:border-emerald-500/40 dark:bg-emerald-950/40 dark:text-emerald-100"
+            >
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              <div>
+                <p className="font-extrabold">This PDF is already unlocked</p>
+                <p className="mt-0.5 text-emerald-800 dark:text-emerald-200/90">
+                  No open password or owner restrictions were detected on{' '}
+                  <strong>{pdfName}</strong> ({unlockedPageCount}{' '}
+                  {unlockedPageCount === 1 ? 'page' : 'pages'}). You can use it right away or save a
+                  clean copy below.
+                </p>
+              </div>
+            </div>
+          ) : unlockStatusKind === 'owner-stripped' ? (
+            <div
+              role="status"
+              className="flex items-start gap-2.5 rounded-2xl border border-emerald-300 bg-emerald-50/90 p-3.5 text-xs text-emerald-950 dark:border-emerald-500/40 dark:bg-emerald-950/40 dark:text-emerald-100"
+            >
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              <div>
+                <p className="font-extrabold">Owner restrictions removed automatically</p>
+                <p className="mt-0.5 text-emerald-800 dark:text-emerald-200/90">
+                  Print, copy, and edit restrictions were stripped locally ({unlockedPageCount}{' '}
+                  {unlockedPageCount === 1 ? 'page' : 'pages'}).
+                </p>
+              </div>
+            </div>
+          ) : unlockStatusKind === 'password-decrypted' ? (
+            <div
+              role="status"
+              data-testid="unlock-decrypted-banner"
+              className="flex items-start gap-2.5 rounded-2xl border border-emerald-300 bg-emerald-50/90 p-3.5 text-xs text-emerald-950 dark:border-emerald-500/40 dark:bg-emerald-950/40 dark:text-emerald-100"
+            >
+              <LockOpen className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              <div>
+                <p className="font-extrabold">PDF Unlocked Successfully!</p>
+                <p className="mt-0.5 text-emerald-800 dark:text-emerald-200/90">
+                  Decrypted {unlockedPageCount} {unlockedPageCount === 1 ? 'page' : 'pages'} 100%
+                  locally in browser memory — password permanently removed.
+                </p>
+              </div>
+            </div>
+          ) : null}
+
+          {(unlockNeedsPassword || unlockErrorMsg) && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void handleRunUnlock();
+              }}
+              className="space-y-3"
+            >
+              {isSampleLockedPdf ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/90 px-3.5 py-2 text-xs text-amber-950 dark:border-amber-500/30 dark:bg-amber-950/35 dark:text-amber-200">
+                  <span>
+                    Sample encrypted PDF loaded — password is{' '}
+                    <code className="rounded bg-amber-200/70 px-1.5 py-0.5 font-mono font-bold dark:bg-amber-900">
+                      openpdf
+                    </code>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUnlockPassword('openpdf');
+                      setUnlockErrorMsg(null);
+                    }}
+                    className="rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-amber-700"
+                  >
+                    Fill &ldquo;openpdf&rdquo;
+                  </button>
+                </div>
+              ) : null}
+
+              <div>
+                <label htmlFor="unlock-pwd" className="mb-1.5 block text-xs font-bold">
+                  Document Open Password (decrypted 100% locally)
+                </label>
+                <div className="flex min-w-0 gap-2">
+                  <input
+                    id="unlock-pwd"
+                    data-testid="input-unlock-password"
+                    type={showPassword ? 'text' : 'password'}
+                    value={unlockPassword}
+                    onChange={(e) => setUnlockPassword(e.target.value)}
+                    placeholder="Enter PDF password..."
+                    className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-base lg:text-sm dark:border-slate-700 dark:bg-slate-950"
+                  />
+                  <button
+                    type="button"
+                    data-testid="btn-toggle-password-visibility"
+                    onClick={() => setShowPassword((s) => !s)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-slate-50 dark:border-slate-700 dark:bg-slate-800"
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+
+              {unlockErrorMsg && (
+                <p
+                  role="alert"
+                  data-testid="unlock-error-msg"
+                  className="rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-800 dark:border-rose-500/40 dark:bg-rose-950/40 dark:text-rose-200"
+                >
+                  {unlockErrorMsg}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                data-testid="btn-run-unlock"
+                data-agent-action="export"
+                disabled={isBusy}
+                className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white hover:bg-indigo-700 disabled:opacity-45"
+              >
+                <LockOpen className="h-4 w-4" />
+                <span>{isBusy ? 'Decrypting…' : 'Unlock & Export Clean PDF'}</span>
+              </button>
+            </form>
+          )}
+
+          {unlockStatusKind === 'inspecting' ? (
+            <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs font-semibold text-slate-600 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-300">
+              <Loader2 className="h-4 w-4 animate-spin text-indigo-500" />
+              <span>Checking PDF encryption locally…</span>
+            </div>
+          ) : !unlockNeedsPassword && !unlockErrorMsg ? (
+            <button
+              type="button"
+              data-testid="btn-run-unlock"
+              data-agent-action="export"
+              disabled={isBusy}
+              onClick={() => void handleRunUnlock()}
+              className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-45"
+            >
+              <Download className="h-4 w-4" />
+              <span>
+                {unlockStatusKind === 'already-unlocked'
+                  ? 'Download Clean Copy (.pdf)'
+                  : 'Download Unlocked PDF'}
+              </span>
+            </button>
+          ) : null}
         </div>
       )}
 
-      {/* 3. PDF SCANNER */}
+      {/* 3. ROTATE PDF */}
+      {toolSlug === 'rotate-pdf' && pdfBytes && (
+        <div className="mx-auto max-w-3xl rounded-3xl border border-slate-200 bg-white p-5 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex items-center justify-between">
+            <div>
+              <h1 className="text-xl font-extrabold text-slate-900 dark:text-white">Rotate PDF</h1>
+              <p className="text-xs font-semibold text-slate-500">{pdfName}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => pdfInputRef.current?.click()}
+              className="min-h-[40px] rounded-xl border border-slate-300 bg-slate-50 px-3 text-xs font-semibold dark:border-slate-700 dark:bg-slate-800"
+            >
+              Replace PDF
+            </button>
+          </div>
+
+          <div data-testid="rotate-batch-pills" className="mt-4 flex flex-wrap gap-2">
+            {(
+              [
+                { label: 'All 90° CW', target: 'all', delta: 90, testId: 'pill-rotate-all-cw' },
+                { label: 'All 90° CCW', target: 'all', delta: -90, testId: 'pill-rotate-all-ccw' },
+                { label: '180°', target: 'all', delta: 180, testId: 'pill-rotate-180' },
+                { label: 'Portrait Only', target: 'portrait', delta: 90, testId: 'pill-rotate-portrait' },
+                { label: 'Landscape Only', target: 'landscape', delta: 90, testId: 'pill-rotate-landscape' },
+                { label: 'Even Pages', target: 'even', delta: 90, testId: 'pill-rotate-even' },
+                { label: 'Odd Pages', target: 'odd', delta: 90, testId: 'pill-rotate-odd' },
+              ] as const
+            ).map((pill) => {
+              const active = rotateTarget === pill.target && rotateDelta === pill.delta;
+              return (
+                <button
+                  key={pill.label}
+                  type="button"
+                  data-testid={pill.testId}
+                  onClick={() => {
+                    setRotateTarget(pill.target);
+                    setRotateDelta(pill.delta);
+                  }}
+                  className={`min-h-[42px] rounded-xl border px-3.5 py-2 text-xs font-bold transition ${
+                    active
+                      ? 'border-indigo-600 bg-indigo-600 text-white'
+                      : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
+                  }`}
+                >
+                  {pill.label}
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              data-testid="pill-rotate-reset"
+              disabled={rotateDelta === 0}
+              onClick={() => {
+                setRotateTarget('all');
+                setRotateDelta(0);
+              }}
+              className="min-h-[42px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+            >
+              Reset (0°)
+            </button>
+          </div>
+
+          <button
+            type="button"
+            data-testid="btn-export-rotate-pdf"
+            data-agent-action="export"
+            disabled={isBusy}
+            onClick={() => void handleRunRotateExport()}
+            className="mt-5 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white hover:bg-indigo-700"
+          >
+            <RotateCw className="h-4 w-4" />
+            <span>Export Rotated PDF</span>
+          </button>
+        </div>
+      )}
+
+      {/* 4. ADD PAGE NUMBERS */}
+      {toolSlug === 'page-numbers' && pdfBytes && (
+        <div className="mx-auto max-w-3xl space-y-4 rounded-3xl border border-slate-200 bg-white p-5 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex items-center justify-between">
+            <div>
+              <h1 className="text-xl font-extrabold text-slate-900 dark:text-white">
+                Add Page Numbers
+              </h1>
+              <p className="text-xs font-semibold text-slate-500">
+                {pdfName} ({loadedPdfPageCount} {loadedPdfPageCount === 1 ? 'page' : 'pages'})
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => pdfInputRef.current?.click()}
+              className="min-h-[40px] rounded-xl border border-slate-300 bg-slate-50 px-3 text-xs font-semibold dark:border-slate-700 dark:bg-slate-800"
+            >
+              Replace PDF
+            </button>
+          </div>
+
+          {/* Live cover-skip & formatted number preview strip */}
+          <div className="grid grid-cols-3 gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950/60">
+            {Array.from({ length: Math.min(3, Math.max(1, loadedPdfPageCount)) }, (_, idx) => {
+              const pNum1 = idx + 1;
+              const skipped = pNum1 < pnStartPage;
+              const totalNumbered = Math.max(1, loadedPdfPageCount - (pnStartPage - 1));
+              const dispTotal = pnStartNumber + totalNumbered - 1;
+              const dispVal = pnStartNumber + (pNum1 - pnStartPage);
+              return (
+                <div
+                  key={pNum1}
+                  className="relative flex h-24 flex-col items-center justify-center rounded-xl border border-slate-200 bg-white p-2 text-center shadow-2xs dark:border-slate-700 dark:bg-slate-900"
+                >
+                  <span className="text-[10px] font-bold text-slate-400">Page #{pNum1}</span>
+                  {skipped ? (
+                    <span
+                      data-testid="pagenum-skipped-badge"
+                      className="mt-1 rounded-full bg-slate-900/80 px-2 py-0.5 text-[10px] font-semibold text-white"
+                    >
+                      Cover — Unnumbered
+                    </span>
+                  ) : (
+                    <span
+                      data-testid="pagenum-live-overlay"
+                      style={{ color: pnColor }}
+                      className="mt-1 text-xs font-extrabold"
+                    >
+                      {formatPreviewPageNumber(dispVal, dispTotal, pnFormat)}
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="grid grid-cols-3 gap-2">
+            {(
+              [
+                'top-left',
+                'top-center',
+                'top-right',
+                'bottom-left',
+                'bottom-center',
+                'bottom-right',
+              ] as const
+            ).map((pos) => (
+              <button
+                key={pos}
+                type="button"
+                data-testid={`pagenum-pos-${pos}`}
+                onClick={() => setPnPosition(pos)}
+                className={`min-h-[42px] rounded-xl border px-2 text-xs font-bold capitalize ${
+                  pnPosition === pos
+                    ? 'border-indigo-600 bg-indigo-600 text-white'
+                    : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
+                }`}
+              >
+                {pos.replace('-', ' ')}
+              </button>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div>
+              <label htmlFor="pn-format" className="mb-1 block text-xs font-semibold">
+                Format
+              </label>
+              <select
+                id="pn-format"
+                data-testid="select-pagenum-format"
+                value={pnFormat}
+                onChange={(e) => setPnFormat(e.target.value as PageNumberFormatStyle)}
+                className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-base lg:text-xs font-semibold dark:border-slate-700 dark:bg-slate-800"
+              >
+                <option value="numeric">1, 2, 3</option>
+                <option value="page-x">Page 1</option>
+                <option value="x-of-n">1 / N</option>
+                <option value="page-x-of-n">Page 1 of N</option>
+                <option value="roman-lower">i, ii, iii</option>
+                <option value="roman-upper">I, II, III</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="pn-start-page" className="mb-1 block text-xs font-semibold">
+                Start on Page
+              </label>
+              <input
+                id="pn-start-page"
+                data-testid="input-pagenum-start"
+                type="number"
+                min={1}
+                value={pnStartPage}
+                onChange={(e) => setPnStartPage(Math.max(1, Number(e.target.value) || 1))}
+                className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-base lg:text-xs dark:border-slate-700 dark:bg-slate-800"
+              />
+            </div>
+            <div>
+              <label htmlFor="pn-first-num" className="mb-1 block text-xs font-semibold">
+                First Number
+              </label>
+              <input
+                id="pn-first-num"
+                type="number"
+                min={1}
+                value={pnStartNumber}
+                onChange={(e) => setPnStartNumber(Math.max(1, Number(e.target.value) || 1))}
+                className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-base lg:text-xs dark:border-slate-700 dark:bg-slate-800"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2">
+            <input
+              type="number"
+              min={8}
+              max={32}
+              value={pnFontSize}
+              onChange={(e) => setPnFontSize(Number(e.target.value) || 11)}
+              aria-label="Font size"
+              className="min-h-[44px] rounded-xl border border-slate-200 bg-slate-50 px-3 text-base lg:text-xs dark:border-slate-700 dark:bg-slate-800"
+            />
+            <input
+              type="number"
+              min={10}
+              max={96}
+              value={pnMarginPt}
+              onChange={(e) => setPnMarginPt(Number(e.target.value) || 24)}
+              aria-label="Margin pt"
+              className="min-h-[44px] rounded-xl border border-slate-200 bg-slate-50 px-3 text-base lg:text-xs dark:border-slate-700 dark:bg-slate-800"
+            />
+            <input
+              type="color"
+              value={pnColor}
+              onChange={(e) => setPnColor(e.target.value)}
+              aria-label="Number color"
+              className="h-11 w-full cursor-pointer rounded-xl border border-slate-200 bg-slate-50 p-1"
+            />
+          </div>
+
+          <button
+            type="button"
+            data-testid="btn-export-page-numbers"
+            data-agent-action="export"
+            disabled={isBusy}
+            onClick={() => void handleRunPageNumbersExport()}
+            className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white hover:bg-indigo-700"
+          >
+            <Download className="h-4 w-4" />
+            <span>Export Numbered PDF</span>
+          </button>
+        </div>
+      )}
+
+      {/* 5. ADD WATERMARK */}
+      {toolSlug === 'watermark-pdf' && pdfBytes && (
+        <div className="mx-auto max-w-3xl space-y-4 rounded-3xl border border-slate-200 bg-white p-5 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex items-center justify-between">
+            <div>
+              <h1 className="text-xl font-extrabold text-slate-900 dark:text-white">
+                Add Watermark
+              </h1>
+              <p className="text-xs font-semibold text-slate-500">{pdfName}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => pdfInputRef.current?.click()}
+              className="min-h-[40px] rounded-xl border border-slate-300 bg-slate-50 px-3 text-xs font-semibold dark:border-slate-700 dark:bg-slate-800"
+            >
+              Replace PDF
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+            <button
+              type="button"
+              data-testid="watermark-kind-text"
+              onClick={() => setWmKind('text')}
+              className={`min-h-[40px] rounded-lg text-xs font-bold ${
+                wmKind === 'text' ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white' : ''
+              }`}
+            >
+              Text Watermark
+            </button>
+            <button
+              type="button"
+              data-testid="watermark-kind-image"
+              onClick={() => setWmKind('image')}
+              className={`min-h-[40px] rounded-lg text-xs font-bold ${
+                wmKind === 'image' ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white' : ''
+              }`}
+            >
+              Image / Logo
+            </button>
+          </div>
+
+          {wmKind === 'text' ? (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <input
+                type="text"
+                data-testid="input-watermark-text"
+                value={wmText}
+                onChange={(e) => setWmText(e.target.value)}
+                placeholder="CONFIDENTIAL"
+                className="min-h-[44px] rounded-xl border border-slate-200 bg-slate-50 px-3 text-base lg:text-xs font-bold sm:col-span-2 dark:border-slate-700 dark:bg-slate-800"
+              />
+              <input
+                type="color"
+                value={wmColor}
+                onChange={(e) => setWmColor(e.target.value)}
+                aria-label="Watermark color"
+                className="h-11 w-full cursor-pointer rounded-xl border border-slate-200 bg-slate-50 p-1"
+              />
+            </div>
+          ) : (
+            <label className="flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 text-xs font-semibold dark:border-slate-700 dark:bg-slate-800">
+              <Upload className="h-4 w-4 text-indigo-600" />
+              <span>{wmLogoBytes ? 'Replace Uploaded Logo' : 'Upload PNG or JPG Logo'}</span>
+              <input
+                type="file"
+                data-testid="watermark-logo-input"
+                accept="image/png,image/jpeg"
+                onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  if (f) setWmLogoBytes(new Uint8Array(await f.arrayBuffer()));
+                }}
+                className="sr-only"
+              />
+            </label>
+          )}
+
+          <div className="flex flex-wrap gap-2">
+            {(
+              [
+                { id: 'diagonal', label: 'Diagonal (-45°)', testId: 'watermark-pos-diagonal' },
+                { id: 'tile', label: 'Tiled Mosaic Repeat', testId: 'watermark-pos-tiled' },
+                { id: 'center', label: 'Center', testId: 'watermark-pos-center' },
+                { id: 'top-left', label: 'Top Left', testId: 'watermark-pos-top-left' },
+                { id: 'top-center', label: 'Top Center', testId: 'watermark-pos-top-center' },
+                { id: 'top-right', label: 'Top Right', testId: 'watermark-pos-top-right' },
+                { id: 'bottom-left', label: 'Bottom Left', testId: 'watermark-pos-bottom-left' },
+                { id: 'bottom-center', label: 'Bottom Center', testId: 'watermark-pos-bottom-center' },
+                { id: 'bottom-right', label: 'Bottom Right', testId: 'watermark-pos-bottom-right' },
+              ] as const
+            ).map((pl) => (
+              <button
+                key={pl.id}
+                type="button"
+                data-testid={pl.testId}
+                onClick={() => setWmPlacement(pl.id)}
+                className={`min-h-[38px] rounded-xl border px-3 text-xs font-bold ${
+                  wmPlacement === pl.id
+                    ? 'border-indigo-600 bg-indigo-600 text-white'
+                    : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
+                }`}
+              >
+                {pl.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-3 gap-3">
+            <div>
+              <span className="block text-[11px] font-semibold">
+                Opacity ({Math.round(wmOpacity * 100)}%)
+              </span>
+              <input
+                type="range"
+                min={8}
+                max={95}
+                value={Math.round(wmOpacity * 100)}
+                onChange={(e) => setWmOpacity(Number(e.target.value) / 100)}
+                className="w-full accent-indigo-600"
+              />
+            </div>
+            <div>
+              <span className="block text-[11px] font-semibold">Angle ({wmAngle}°)</span>
+              <input
+                type="range"
+                min={-90}
+                max={90}
+                value={wmAngle}
+                onChange={(e) => setWmAngle(Number(e.target.value))}
+                className="w-full accent-indigo-600"
+              />
+            </div>
+            <div>
+              <span className="block text-[11px] font-semibold">Size ({wmFontSize} pt)</span>
+              <input
+                type="range"
+                min={16}
+                max={96}
+                value={wmFontSize}
+                onChange={(e) => setWmFontSize(Number(e.target.value))}
+                className="w-full accent-indigo-600"
+              />
+            </div>
+          </div>
+
+          <button
+            type="button"
+            data-testid="btn-export-watermark-pdf"
+            data-agent-action="export"
+            disabled={isBusy}
+            onClick={() => void handleRunWatermarkExport()}
+            className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white hover:bg-indigo-700"
+          >
+            <Download className="h-4 w-4" />
+            <span>Export Watermarked PDF</span>
+          </button>
+        </div>
+      )}
+
+      {/* 6. PDF SCANNER */}
       {toolSlug === 'pdf-scanner' && (
-        <div className="mx-auto max-w-4xl space-y-5">
-          <input ref={scanFileInputRef} data-testid="specialized-file-input" data-agent-input="file" type="file" accept="image/*" capture="environment" multiple onChange={(e) => { if (e.target.files?.length) void addScanFiles(e.target.files); e.target.value = ''; }} className="hidden" />
-          <div className="rounded-2xl border border-slate-200/75 bg-white/95 p-6 shadow-xs sm:p-7 dark:border-slate-800/85 dark:bg-slate-900/85">
-            <h1 data-testid="hero-tool-heading" className="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl dark:text-white">{copy.title}</h1>
-            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{copy.subtitle}</p>
-            <div className="mt-5 flex flex-wrap gap-2">
+        <div className="space-y-4">
+          <input
+            ref={scanFileInputRef}
+            type="file"
+            data-testid="scanner-file-input"
+            data-agent-file-input="primary"
+            accept="image/*"
+            capture="environment"
+            multiple
+            onChange={(e) => {
+              if (e.target.files?.length) void addScanFiles(e.target.files);
+              e.target.value = '';
+            }}
+            className="sr-only"
+          />
+
+          <div className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-7 dark:border-slate-800 dark:bg-slate-900">
+            <h1
+              data-testid="hero-tool-heading"
+              className="text-xl font-extrabold text-slate-900 sm:text-2xl dark:text-white"
+            >
+              PDF Scanner from Camera
+            </h1>
+            <p className="mt-1 text-xs text-slate-600 sm:text-sm dark:text-slate-400">
+              {meta.description}
+            </p>
+
+            <div className="mt-4 flex flex-wrap gap-2.5">
               {!cameraOpen ? (
-                <button type="button" data-testid="btn-open-camera" onClick={() => void startCamera(facingMode)} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-xs font-medium text-white transition hover:bg-slate-800 sm:text-sm dark:bg-white dark:text-slate-950 dark:hover:bg-slate-100">
+                <button
+                  type="button"
+                  onClick={() => void startCamera(facingMode)}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-indigo-700 sm:text-sm"
+                >
                   <Camera className="h-4 w-4" />
-                  <span>Open Camera</span>
+                  <span>Open Live Camera</span>
                 </button>
               ) : (
-                <button type="button" onClick={stopCamera} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-slate-800 px-4 py-2 text-xs font-medium text-white sm:text-sm">
+                <button
+                  type="button"
+                  onClick={stopCamera}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-slate-800 px-4 py-2.5 text-xs font-bold text-white"
+                >
                   <VideoOff className="h-4 w-4" />
                   <span>Close Camera</span>
                 </button>
               )}
-              <button type="button" data-testid="btn-scan-upload-photo" onClick={() => scanFileInputRef.current?.click()} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200/85 bg-white px-4 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-50 sm:text-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">
-                <FileUp className="h-4 w-4" />
-                <span>Upload Photo</span>
+
+              <button
+                type="button"
+                onClick={() => scanFileInputRef.current?.click()}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-800 sm:text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+              >
+                <FileUp className="h-4 w-4 text-indigo-600" />
+                <span>Take Photo / Upload</span>
               </button>
-              <button type="button" data-testid="btn-scan-load-sample" data-agent-action="load-sample" disabled={isBusy} onClick={() => void handleLoadSampleScan()} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200/85 bg-slate-50/80 px-4 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100 sm:text-sm dark:border-slate-800 dark:bg-slate-800/70 dark:text-slate-200 dark:hover:bg-slate-800">
-                <Sparkles className="h-4 w-4 text-indigo-500 dark:text-indigo-400" />
-                <span>Try Sample</span>
+
+              <button
+                type="button"
+                data-testid="btn-scan-load-sample"
+                data-agent-action="load-sample"
+                onClick={handleLoadSampleScan}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-300 bg-slate-50 px-4 py-2.5 text-xs font-semibold text-slate-800 sm:text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+              >
+                <Sparkles className="h-4 w-4 text-amber-500" />
+                <span>Load Sample Document Photo</span>
               </button>
             </div>
-            {cameraError ? <p className="mt-3 rounded-xl border border-amber-200/80 bg-amber-50/80 px-3.5 py-2 text-xs text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200">{cameraError}</p> : null}
-            {cameraOpen ? (
+
+            {cameraError && (
+              <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs text-amber-900">
+                {cameraError}
+              </p>
+            )}
+
+            {cameraOpen && (
               <div className="mt-4 space-y-3 rounded-2xl bg-slate-950 p-3">
-                <video ref={videoRef} playsInline muted className="mx-auto max-h-80 w-full rounded-xl object-contain" />
+                <video
+                  ref={videoRef}
+                  playsInline
+                  muted
+                  className="mx-auto max-h-80 w-full rounded-xl object-contain"
+                />
                 <div className="flex items-center justify-center gap-3">
-                  <button type="button" onClick={() => { const next = facingMode === 'environment' ? 'user' : 'environment'; setFacingMode(next); void startCamera(next); }} className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs font-medium text-white">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = facingMode === 'environment' ? 'user' : 'environment';
+                      setFacingMode(next);
+                      void startCamera(next);
+                    }}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3.5 text-xs font-semibold text-white"
+                  >
                     <RefreshCw className="h-4 w-4" />
                     <span>Flip</span>
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const video = videoRef.current;
+                      if (!video || video.videoWidth === 0) return;
+                      const w = Math.min(900, video.videoWidth);
+                      const h = Math.round((video.videoHeight / video.videoWidth) * w);
+                      const c = document.createElement('canvas');
+                      c.width = w;
+                      c.height = h;
+                      try {
+                        const ctx = c.getContext('2d')!;
+                        ctx.drawImage(video, 0, 0, w, h);
+                        const rgba = new Uint8ClampedArray(ctx.getImageData(0, 0, w, h).data);
+                        const filter: ScanFilterMode = 'magic-color';
+                        setScans((prev) => [
+                          ...prev,
+                          {
+                            id: `cam_${Date.now()}`,
+                            name: `Scan-${prev.length + 1}.png`,
+                            width: w,
+                            height: h,
+                            rgba,
+                            filter,
+                            rotation: 0,
+                            previewUrl: renderEnhancedPreview(rgba, w, h, filter),
+                          },
+                        ]);
+                      } finally {
+                        c.width = 0;
+                        c.height = 0;
+                      }
+                    }}
+                    className="inline-flex min-h-[48px] items-center gap-2 rounded-full bg-indigo-600 px-6 text-sm font-extrabold text-white"
+                  >
+                    <Camera className="h-4 w-4" />
+                    <span>Shutter</span>
+                  </button>
                 </div>
               </div>
-            ) : null}
+            )}
           </div>
 
           {scans.length > 0 && (
             <div className="space-y-4">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {scans.map((scan, idx) => (
-                  <article key={scan.id} data-testid="scan-card" className="flex flex-col overflow-hidden rounded-2xl border border-slate-200/75 bg-white/95 shadow-xs dark:border-slate-800/85 dark:bg-slate-900/85">
-                    <div className="flex items-center justify-between border-b border-slate-100 px-3.5 py-2.5 dark:border-slate-800">
-                      <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">Page {idx + 1}</span>
-                      <div className="flex items-center gap-1">
-                        <button type="button" disabled={idx === 0} aria-label="Move scan earlier" onClick={() => setScans((prev) => { const arr = [...prev]; [arr[idx - 1], arr[idx]] = [arr[idx], arr[idx - 1]]; return arr; })} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 disabled:opacity-30 dark:hover:bg-slate-800"><ArrowUp className="h-3.5 w-3.5" /></button>
-                        <button type="button" disabled={idx === scans.length - 1} aria-label="Move scan later" onClick={() => setScans((prev) => { const arr = [...prev]; [arr[idx + 1], arr[idx]] = [arr[idx], arr[idx + 1]]; return arr; })} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 disabled:opacity-30 dark:hover:bg-slate-800"><ArrowDown className="h-3.5 w-3.5" /></button>
-                        <button type="button" aria-label="Rotate scan 90 degrees" onClick={() => setScans((prev) => prev.map((s) => s.id === scan.id ? { ...s, rotation: ((s.rotation + 90) % 360) as RotationAngle } : s))} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"><RotateCw className="h-3.5 w-3.5" /></button>
-                        <button type="button" aria-label="Delete scan" onClick={() => setScans((prev) => prev.filter((s) => s.id !== scan.id))} className="rounded-lg p-1.5 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40"><Trash2 className="h-3.5 w-3.5" /></button>
+                  <article
+                    key={scan.id}
+                    data-testid="scan-card"
+                    className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
+                  >
+                    <div className="flex items-center justify-between border-b border-slate-100 px-3 py-2 dark:border-slate-800">
+                      <span className="truncate text-xs font-bold">Scan #{idx + 1}</span>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={() =>
+                            setScans((prev) => {
+                              const copy = [...prev];
+                              [copy[idx - 1], copy[idx]] = [copy[idx], copy[idx - 1]];
+                              return copy;
+                            })
+                          }
+                          aria-label={`Move scan ${idx + 1} earlier`}
+                          className="rounded p-1 disabled:opacity-30"
+                        >
+                          <ArrowUp className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === scans.length - 1}
+                          onClick={() =>
+                            setScans((prev) => {
+                              const copy = [...prev];
+                              [copy[idx + 1], copy[idx]] = [copy[idx], copy[idx + 1]];
+                              return copy;
+                            })
+                          }
+                          aria-label={`Move scan ${idx + 1} later`}
+                          className="rounded p-1 disabled:opacity-30"
+                        >
+                          <ArrowDown className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="btn-rotate-scan"
+                          onClick={() =>
+                            setScans((prev) =>
+                              prev.map((s) =>
+                                s.id === scan.id
+                                  ? { ...s, rotation: ((s.rotation + 90) % 360) as RotationAngle }
+                                  : s,
+                              ),
+                            )
+                          }
+                          aria-label="Rotate scan"
+                          className="rounded p-1"
+                        >
+                          <RotateCw className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setScans((prev) => prev.filter((s) => s.id !== scan.id))
+                          }
+                          aria-label="Delete scan"
+                          className="rounded p-1 text-rose-600"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
                       </div>
                     </div>
-                    <div className="flex aspect-[3/4] items-center justify-center bg-slate-50 p-3 dark:bg-slate-950/70">
-                      <img src={scan.previewUrl} alt={`Scan ${idx + 1}`} style={{ transform: `rotate(${scan.rotation}deg)` }} className="max-h-full max-w-full rounded object-contain shadow-xs" />
+                    <div className="flex aspect-[3/4] items-center justify-center bg-slate-100 p-3 dark:bg-slate-950">
+                      <img
+                        src={scan.previewUrl}
+                        alt={`Scan ${idx + 1}`}
+                        style={{ transform: `rotate(${scan.rotation}deg)` }}
+                        className="max-h-full max-w-full rounded object-contain shadow"
+                      />
                     </div>
                     <div className="grid grid-cols-2 gap-1 border-t border-slate-100 p-2.5 dark:border-slate-800">
-                      {([
-                        { id: 'magic-color', label: 'Magic Color' },
-                        { id: 'bw-document', label: 'B&W Doc' },
-                        { id: 'grayscale', label: 'Grayscale' },
-                        { id: 'original', label: 'Original' },
-                      ] as const).map((flt) => (
-                        <button key={flt.id} type="button" data-testid={`scan-filter-${flt.id}`} onClick={() => setScans((prev) => prev.map((s) => { if (s.id !== scan.id) return s; const enhanced = enhanceScanRgba(s.rgba, s.width, s.height, flt.id); return { ...s, filter: flt.id, previewUrl: rgbaToDataUrl(enhanced, s.width, s.height) }; }))} className={`min-h-8 rounded-lg px-2 py-1 text-[11px] font-medium transition ${scan.filter === flt.id ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-950' : 'bg-slate-100/80 text-slate-600 hover:bg-slate-200/70 dark:bg-slate-800 dark:text-slate-300'}`}>
+                      {(
+                        [
+                          { id: 'magic-color', label: 'Magic Color' },
+                          { id: 'bw-document', label: 'B&W Document' },
+                          { id: 'grayscale', label: 'Grayscale' },
+                          { id: 'original', label: 'Original' },
+                        ] as const
+                      ).map((flt) => (
+                        <button
+                          key={flt.id}
+                          type="button"
+                          data-testid={`scan-filter-${flt.id}`}
+                          onClick={() =>
+                            setScans((prev) =>
+                              prev.map((s) =>
+                                s.id === scan.id
+                                  ? {
+                                      ...s,
+                                      filter: flt.id,
+                                      previewUrl: renderEnhancedPreview(
+                                        s.rgba,
+                                        s.width,
+                                        s.height,
+                                        flt.id,
+                                      ),
+                                    }
+                                  : s,
+                              ),
+                            )
+                          }
+                          className={`min-h-[38px] rounded-lg px-2 text-[11px] font-bold ${
+                            scan.filter === flt.id
+                              ? 'bg-indigo-600 text-white'
+                              : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                          }`}
+                        >
                           {flt.label}
                         </button>
                       ))}
@@ -1179,148 +1988,488 @@ export function StandaloneToolsWorkspace({
                   </article>
                 ))}
               </div>
-              <button type="button" data-testid="btn-export-scanned-pdf" data-agent-action="export" disabled={isBusy} onClick={() => void handleExportScans()} className="hidden min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800 lg:flex dark:bg-white dark:text-slate-950 dark:hover:bg-slate-100">
+
+              <button
+                type="button"
+                data-testid="btn-export-scanned-pdf"
+                data-agent-action="export"
+                disabled={isBusy}
+                onClick={() => void handleExportScans()}
+                className="hidden min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white lg:flex"
+              >
                 <Download className="h-4 w-4" />
-                <span>Export Scanned PDF ({scans.length} Page{scans.length === 1 ? '' : 's'})</span>
+                <span>Export Scanned A4 PDF ({scans.length})</span>
               </button>
             </div>
           )}
         </div>
       )}
 
-      {/* 4. HTML TO PDF */}
+      {/* 7. HTML TO PDF */}
       {toolSlug === 'html-to-pdf' && (
         <div className="space-y-4">
-          <input ref={htmlFileInputRef} data-testid="specialized-file-input" data-agent-input="file" type="file" accept=".html,.htm,text/html" onChange={async (e) => { const f = e.target.files?.[0]; if (f) setHtmlCode(await f.text()); e.target.value = ''; }} className="hidden" />
-          <div className="flex flex-col gap-4 rounded-2xl border border-slate-200/75 bg-white/95 p-5 shadow-xs sm:flex-row sm:items-center sm:justify-between dark:border-slate-800/85 dark:bg-slate-900/85">
+          <input
+            ref={htmlFileInputRef}
+            type="file"
+            data-agent-file-input="primary"
+            accept=".html,.htm,text/html"
+            onChange={async (e) => {
+              const f = e.target.files?.[0];
+              if (f) setHtmlCode(await f.text());
+              e.target.value = '';
+            }}
+            className="sr-only"
+          />
+
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
             <div>
-              <h1 data-testid="hero-tool-heading" className="text-lg font-semibold tracking-tight text-slate-900 sm:text-xl dark:text-white">{copy.title}</h1>
+              <h1
+                data-testid="hero-tool-heading"
+                className="text-lg font-extrabold text-slate-900 sm:text-xl dark:text-white"
+              >
+                Convert HTML to Multi-Page PDF
+              </h1>
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
                 {(['invoice', 'resume', 'report'] as const).map((tplKey) => (
-                  <button key={tplKey} type="button" data-testid={`html-template-${tplKey}`} onClick={() => setHtmlCode(HTML_TEMPLATES[tplKey].html)} className="inline-flex min-h-8 items-center rounded-lg border border-slate-200/80 bg-slate-50/80 px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-800/70 dark:text-slate-200 dark:hover:bg-slate-800">
+                  <button
+                    key={tplKey}
+                    type="button"
+                    data-testid={`html-template-${tplKey}`}
+                    onClick={() => setHtmlCode(HTML_TEMPLATES[tplKey].html)}
+                    className="min-h-[38px] rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-bold dark:border-slate-700 dark:bg-slate-800"
+                  >
                     {HTML_TEMPLATES[tplKey].label}
                   </button>
                 ))}
-                <button type="button" onClick={() => htmlFileInputRef.current?.click()} className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-slate-200/80 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 transition hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
+                <button
+                  type="button"
+                  onClick={() => htmlFileInputRef.current?.click()}
+                  className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold dark:border-slate-700 dark:bg-slate-900"
+                >
                   <FileUp className="h-3.5 w-3.5" />
                   <span>Upload .html</span>
                 </button>
               </div>
             </div>
+
             <div className="flex flex-wrap items-center gap-2">
-              <select value={htmlPageSize} onChange={(e) => setHtmlPageSize(e.target.value as 'a4' | 'letter')} aria-label="HTML PDF page size" className="min-h-10 rounded-xl border border-slate-200/80 bg-slate-50/80 px-3 py-1.5 text-xs font-medium text-slate-700 dark:border-slate-800 dark:bg-slate-800/80 dark:text-slate-200">
+              <select
+                value={htmlPageSize}
+                onChange={(e) => setHtmlPageSize(e.target.value as 'a4' | 'letter')}
+                aria-label="HTML PDF page size"
+                className="min-h-[44px] rounded-xl border border-slate-200 bg-slate-50 px-3 text-base lg:text-xs font-semibold dark:border-slate-700 dark:bg-slate-800"
+              >
                 <option value="a4">A4</option>
                 <option value="letter">US Letter</option>
               </select>
-              <select value={htmlOrientation} onChange={(e) => setHtmlOrientation(e.target.value as 'portrait' | 'landscape')} aria-label="HTML PDF orientation" className="min-h-10 rounded-xl border border-slate-200/80 bg-slate-50/80 px-3 py-1.5 text-xs font-medium text-slate-700 dark:border-slate-800 dark:bg-slate-800/80 dark:text-slate-200">
+              <select
+                value={htmlOrientation}
+                onChange={(e) => setHtmlOrientation(e.target.value as 'portrait' | 'landscape')}
+                aria-label="HTML PDF orientation"
+                className="min-h-[44px] rounded-xl border border-slate-200 bg-slate-50 px-3 text-base lg:text-xs font-semibold dark:border-slate-700 dark:bg-slate-800"
+              >
                 <option value="portrait">Portrait</option>
                 <option value="landscape">Landscape</option>
               </select>
-              <select value={htmlMarginPt} onChange={(e) => setHtmlMarginPt(Number(e.target.value))} aria-label="HTML PDF margins" className="min-h-10 rounded-xl border border-slate-200/80 bg-slate-50/80 px-3 py-1.5 text-xs font-medium text-slate-700 dark:border-slate-800 dark:bg-slate-800/80 dark:text-slate-200">
+              <select
+                value={htmlMarginPt}
+                onChange={(e) => setHtmlMarginPt(Number(e.target.value))}
+                aria-label="HTML PDF margins"
+                className="min-h-[44px] rounded-xl border border-slate-200 bg-slate-50 px-3 text-base lg:text-xs font-semibold dark:border-slate-700 dark:bg-slate-800"
+              >
                 <option value={28}>Compact</option>
                 <option value={44}>Standard</option>
                 <option value={64}>Wide</option>
               </select>
-              <button type="button" data-testid="btn-export-html-pdf" data-agent-action="export" disabled={isBusy} onClick={() => void handleExportHtmlPdf()} className="hidden min-h-10 items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-xs font-medium text-white transition hover:bg-slate-800 lg:inline-flex dark:bg-white dark:text-slate-950 dark:hover:bg-slate-100">
-                <Download className="h-3.5 w-3.5" />
-                <span>Export PDF</span>
+
+              <button
+                type="button"
+                data-testid="btn-export-html-pdf"
+                data-agent-action="export"
+                disabled={isBusy}
+                onClick={() => void handleExportHtmlPdf()}
+                className="hidden min-h-[44px] items-center gap-2 rounded-xl bg-indigo-600 px-4 text-xs font-bold text-white hover:bg-indigo-700 lg:inline-flex"
+              >
+                <Download className="h-4 w-4" />
+                <span>Convert HTML to PDF</span>
               </button>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-1 rounded-xl border border-slate-200/75 bg-slate-100/80 p-1 lg:hidden dark:border-slate-800 dark:bg-slate-900/80">
-            <button type="button" data-testid="html-tab-code" onClick={() => setHtmlMobileTab('code')} className={`min-h-9 rounded-lg text-xs font-medium transition ${htmlMobileTab === 'code' ? 'bg-white text-slate-900 shadow-2xs dark:bg-slate-800 dark:text-white' : 'text-slate-500 dark:text-slate-400'}`}>HTML Source</button>
-            <button type="button" data-testid="html-tab-preview" onClick={() => setHtmlMobileTab('preview')} className={`min-h-9 rounded-lg text-xs font-medium transition ${htmlMobileTab === 'preview' ? 'bg-white text-slate-900 shadow-2xs dark:bg-slate-800 dark:text-white' : 'text-slate-500 dark:text-slate-400'}`}>Preview</button>
+          <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-200/70 p-1 lg:hidden dark:bg-slate-800">
+            <button
+              type="button"
+              data-testid="html-tab-code"
+              onClick={() => setHtmlMobileTab('code')}
+              className={`min-h-[40px] rounded-lg text-xs font-bold ${
+                htmlMobileTab === 'code' ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-white' : ''
+              }`}
+            >
+              HTML Code
+            </button>
+            <button
+              type="button"
+              data-testid="html-tab-preview"
+              onClick={() => setHtmlMobileTab('preview')}
+              className={`min-h-[40px] rounded-lg text-xs font-bold ${
+                htmlMobileTab === 'preview' ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-white' : ''
+              }`}
+            >
+              Preview
+            </button>
           </div>
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <div className={htmlMobileTab === 'preview' ? 'max-lg:hidden' : ''}>
-              <label htmlFor="html-source-editor" className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400"><Code2 className="h-3.5 w-3.5" /><span>HTML</span></label>
-              <textarea id="html-source-editor" data-testid="textarea-html-source" value={htmlCode} onChange={(e) => setHtmlCode(e.target.value)} rows={16} className="w-full rounded-2xl border border-slate-200/80 bg-[#0d121f] p-4 font-mono text-xs leading-relaxed text-slate-100 focus:border-slate-500 focus:outline-none dark:border-slate-800" />
+              <label htmlFor="html-source-editor" className="mb-1.5 flex items-center gap-1.5 text-xs font-bold">
+                <Code2 className="h-3.5 w-3.5" />
+                <span>HTML Source</span>
+              </label>
+              <textarea
+                id="html-source-editor"
+                data-testid="textarea-html-source"
+                value={htmlCode}
+                onChange={(e) => setHtmlCode(e.target.value)}
+                rows={15}
+                className="w-full rounded-2xl border border-slate-200 bg-slate-950 p-4 font-mono text-base lg:text-xs leading-relaxed text-slate-100 dark:border-slate-800"
+              />
             </div>
+
             <div className={htmlMobileTab === 'code' ? 'max-lg:hidden' : ''}>
-              <span className="mb-1.5 block text-xs font-medium text-slate-500 dark:text-slate-400">Preview</span>
-              <iframe title="Sandboxed HTML Preview" data-testid="html-preview-iframe" sandbox="" srcDoc={sanitizedPreviewDoc} className="h-[388px] w-full rounded-2xl border border-slate-200/80 bg-white shadow-xs dark:border-slate-800" />
+              <span className="mb-1.5 block text-xs font-bold">Sandboxed Live Preview</span>
+              <iframe
+                title="Sandboxed HTML Preview"
+                data-testid="html-preview-iframe"
+                sandbox=""
+                srcDoc={sanitizedPreviewDoc}
+                className="h-[370px] w-full rounded-2xl border border-slate-200 bg-white dark:border-slate-800"
+              />
             </div>
           </div>
         </div>
       )}
 
-      {/* 5. COMPARE PDF */}
+      {/* 8. COMPARE PDF */}
       {toolSlug === 'compare-pdf' && (
-        <div className="space-y-5">
-          <input ref={compareInputARef} data-testid="specialized-file-input" data-agent-input="file" type="file" accept=".pdf,application/pdf" onChange={async (e) => { const f = e.target.files?.[0]; if (f) setDocA({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) }); e.target.value = ''; }} className="hidden" />
-          <input ref={compareInputBRef} data-testid="specialized-secondary-file-input" data-agent-input="file-secondary" type="file" accept=".pdf,application/pdf" onChange={async (e) => { const f = e.target.files?.[0]; if (f) setDocB({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) }); e.target.value = ''; }} className="hidden" />
+        <div className="space-y-4">
+          <input
+            ref={compareInputARef}
+            type="file"
+            data-testid="compare-input-a"
+            data-agent-file-input="primary"
+            accept=".pdf,application/pdf"
+            onChange={async (e) => {
+              const f = e.target.files?.[0];
+              if (f) setDocA({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) });
+              e.target.value = '';
+            }}
+            className="sr-only"
+          />
+          <input
+            ref={compareInputBRef}
+            type="file"
+            data-testid="compare-input-b"
+            data-agent-file-input="secondary"
+            accept=".pdf,application/pdf"
+            onChange={async (e) => {
+              const f = e.target.files?.[0];
+              if (f) setDocB({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) });
+              e.target.value = '';
+            }}
+            className="sr-only"
+          />
 
-          <div className="rounded-2xl border border-slate-200/75 bg-white/95 p-6 shadow-xs sm:p-7 dark:border-slate-800/85 dark:bg-slate-900/85">
+          <div className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-7 dark:border-slate-800 dark:bg-slate-900">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h1 data-testid="hero-tool-heading" className="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl dark:text-white">{copy.title}</h1>
-                <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{copy.subtitle}</p>
+                <h1
+                  data-testid="hero-tool-heading"
+                  className="text-xl font-extrabold text-slate-900 sm:text-2xl dark:text-white"
+                >
+                  Compare Two PDF Documents
+                </h1>
+                <p className="mt-1 text-xs text-slate-600 sm:text-sm dark:text-slate-400">
+                  {meta.description}
+                </p>
               </div>
-              <button type="button" data-testid="btn-compare-load-sample" data-agent-action="load-sample" disabled={isBusy} onClick={() => void handleLoadSampleComparison()} className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200/85 bg-slate-50/80 px-3.5 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-800/70 dark:text-slate-200 dark:hover:bg-slate-800">
-                <Sparkles className="h-3.5 w-3.5 text-indigo-500 dark:text-indigo-400" />
-                <span>Load Sample Pair</span>
+              <button
+                type="button"
+                data-testid="btn-compare-load-sample"
+                data-agent-action="load-sample"
+                disabled={isBusy}
+                onClick={async () => {
+                  const { fileA, fileB, bytesA, bytesB } = await generateSampleComparePair();
+                  setDocA({ name: fileA.name, bytes: bytesA });
+                  setDocB({ name: fileB.name, bytes: bytesB });
+                }}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-300 bg-slate-50 px-4 text-xs font-bold text-slate-800 sm:text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+              >
+                <Sparkles className="h-4 w-4 text-amber-500" />
+                <span>Load Sample Original &amp; Revised PDFs</span>
               </button>
             </div>
+
             <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <button type="button" data-testid="compare-dropzone-a" onClick={() => compareInputARef.current?.click()} className="flex min-h-24 flex-col items-center justify-center rounded-xl border border-dashed border-slate-200/90 bg-slate-50/60 p-4 text-center transition hover:border-slate-300 dark:border-slate-800 dark:bg-slate-950/40">
-                <span className="text-xs font-semibold text-slate-900 dark:text-white">Original PDF (A)</span>
-                <span className="mt-1 max-w-full truncate text-xs text-slate-500 dark:text-slate-400">{docA ? `${docA.name} · ${formatBytes(docA.bytes.byteLength)}` : 'Choose file'}</span>
+              <button
+                type="button"
+                data-testid="compare-dropzone-a"
+                onClick={() => compareInputARef.current?.click()}
+                className="flex min-h-24 flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50/70 p-4 text-center dark:border-slate-700 dark:bg-slate-950/50"
+              >
+                <span className="text-xs font-extrabold">Original PDF A</span>
+                <span className="mt-1 max-w-full truncate text-xs text-slate-500">
+                  {docA ? `${docA.name} (${formatBytes(docA.bytes.byteLength)})` : 'Tap to choose Original PDF'}
+                </span>
               </button>
-              <button type="button" data-testid="compare-dropzone-b" onClick={() => compareInputBRef.current?.click()} className="flex min-h-24 flex-col items-center justify-center rounded-xl border border-dashed border-slate-200/90 bg-slate-50/60 p-4 text-center transition hover:border-slate-300 dark:border-slate-800 dark:bg-slate-950/40">
-                <span className="text-xs font-semibold text-slate-900 dark:text-white">Revised PDF (B)</span>
-                <span className="mt-1 max-w-full truncate text-xs text-slate-500 dark:text-slate-400">{docB ? `${docB.name} · ${formatBytes(docB.bytes.byteLength)}` : 'Choose file'}</span>
+              <button
+                type="button"
+                data-testid="compare-dropzone-b"
+                onClick={() => compareInputBRef.current?.click()}
+                className="flex min-h-24 flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50/70 p-4 text-center dark:border-slate-700 dark:bg-slate-950/50"
+              >
+                <span className="text-xs font-extrabold">Revised PDF B</span>
+                <span className="mt-1 max-w-full truncate text-xs text-slate-500">
+                  {docB ? `${docB.name} (${formatBytes(docB.bytes.byteLength)})` : 'Tap to choose Revised PDF'}
+                </span>
               </button>
             </div>
           </div>
 
-          {comparison ? (
+          {comparison && (
             <div data-testid="compare-results-panel" className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/75 bg-white/95 p-4 shadow-xs dark:border-slate-800/85 dark:bg-slate-900/85">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span data-testid="compare-similarity-badge" className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300">
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                    <span>{comparison.visualCards[0]?.similarityPercent ?? 100}% Match</span>
-                  </span>
-                  <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                    {comparison.changedPagesCount} of {comparison.maxPages} page(s) changed
-                  </span>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="inline-flex rounded-xl border border-slate-200/75 bg-slate-100/80 p-1 dark:border-slate-800 dark:bg-slate-800/80">
-                    <button type="button" data-testid="compare-mode-visual" onClick={() => setCompareTab('visual')} className={`min-h-8 rounded-lg px-3 text-xs font-medium transition ${compareTab === 'visual' ? 'bg-white text-slate-900 shadow-2xs dark:bg-slate-900 dark:text-white' : 'text-slate-500 dark:text-slate-400'}`}>Visual Diff</button>
-                    <button type="button" data-testid="compare-mode-text" onClick={() => setCompareTab('text')} className={`min-h-8 rounded-lg px-3 text-xs font-medium transition ${compareTab === 'text' ? 'bg-white text-slate-900 shadow-2xs dark:bg-slate-900 dark:text-white' : 'text-slate-500 dark:text-slate-400'}`}>Text Diff</button>
+              <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-extrabold text-emerald-900">
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      <span>{comparison.overallSimilarityPercent}% Similar</span>
+                    </span>
+                    <span className="rounded-full bg-rose-100 px-3 py-1 text-xs font-bold text-rose-900">
+                      {comparison.changedPagesCount} of {comparison.maxPages} page(s) changed
+                    </span>
                   </div>
-                  <button type="button" data-testid="btn-export-comparison-report" data-agent-action="export" onClick={() => void handleExportCompareReport()} className="hidden min-h-10 items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-xs font-medium text-white transition hover:bg-slate-800 lg:inline-flex dark:bg-white dark:text-slate-950 dark:hover:bg-slate-100">
-                    <GitCompare className="h-3.5 w-3.5" />
-                    <span>Export Report</span>
-                  </button>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="inline-flex flex-wrap rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+                      <button
+                        type="button"
+                        data-testid="compare-mode-visual"
+                        onClick={() => setCompareTab('visual')}
+                        className={`inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2.5 text-xs font-bold ${
+                          compareTab === 'visual' ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white' : ''
+                        }`}
+                      >
+                        <Columns2 className="h-3.5 w-3.5" />
+                        <span>Side-by-Side</span>
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="compare-mode-overlay"
+                        onClick={() => setCompareTab('overlay')}
+                        className={`inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2.5 text-xs font-bold ${
+                          compareTab === 'overlay' ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white' : ''
+                        }`}
+                      >
+                        <Layers className="h-3.5 w-3.5" />
+                        <span>Overlay Slider</span>
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="compare-mode-text"
+                        onClick={() => setCompareTab('text')}
+                        className={`inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2.5 text-xs font-bold ${
+                          compareTab === 'text' ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white' : ''
+                        }`}
+                      >
+                        <FileText className="h-3.5 w-3.5" />
+                        <span>Text Diff</span>
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      data-testid="btn-export-comparison-report"
+                      data-agent-action="export"
+                      onClick={() => void handleExportCompareReport()}
+                      className="hidden min-h-[44px] items-center gap-2 rounded-xl bg-indigo-600 px-4 text-xs font-bold text-white hover:bg-indigo-700 lg:inline-flex"
+                    >
+                      <GitCompare className="h-4 w-4" />
+                      <span>Export Comparison Report PDF</span>
+                    </button>
+                  </div>
                 </div>
+
+                {comparison.pages.length > 1 ? (
+                  <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-3 dark:border-slate-800">
+                    <button
+                      type="button"
+                      data-testid="compare-page-pill-all"
+                      onClick={() => setComparePageFilter('all')}
+                      className={`inline-flex min-h-[36px] items-center rounded-xl px-3 py-1 text-xs font-bold ${
+                        comparePageFilter === 'all'
+                          ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-950'
+                          : 'border border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
+                      }`}
+                    >
+                      All Pages ({comparison.pages.length})
+                    </button>
+                    {comparison.pages.map((pg) => (
+                      <button
+                        key={pg.pageNumber}
+                        type="button"
+                        data-testid={`compare-page-pill-${pg.pageNumber}`}
+                        onClick={() => setComparePageFilter(pg.pageNumber)}
+                        className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3 py-1 text-xs font-bold ${
+                          comparePageFilter === pg.pageNumber
+                            ? 'bg-indigo-600 text-white'
+                            : 'border border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
+                        }`}
+                      >
+                        <span>Page {pg.pageNumber}</span>
+                        <span
+                          className={`h-2 w-2 rounded-full ${
+                            pg.hasChanges ? 'bg-rose-500' : 'bg-emerald-500'
+                          }`}
+                        />
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+
+                {compareTab === 'overlay' ? (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-950/60">
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setOverlayBlendMode('wipe')}
+                        className={`rounded-lg px-2.5 py-1 text-xs font-bold ${
+                          overlayBlendMode === 'wipe'
+                            ? 'bg-indigo-600 text-white'
+                            : 'bg-white text-slate-700 dark:bg-slate-800 dark:text-slate-200'
+                        }`}
+                      >
+                        Split Wipe
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setOverlayBlendMode('opacity')}
+                        className={`rounded-lg px-2.5 py-1 text-xs font-bold ${
+                          overlayBlendMode === 'opacity'
+                            ? 'bg-indigo-600 text-white'
+                            : 'bg-white text-slate-700 dark:bg-slate-800 dark:text-slate-200'
+                        }`}
+                      >
+                        Opacity Blend
+                      </button>
+                    </div>
+                    <div className="flex min-w-[200px] flex-1 items-center gap-2.5 sm:max-w-sm">
+                      <span className="text-[11px] font-bold">Original A</span>
+                      <input
+                        type="range"
+                        data-testid="compare-overlay-slider"
+                        aria-label="Overlay comparison slider"
+                        min={0}
+                        max={100}
+                        value={overlaySplitPct}
+                        onChange={(e) => setOverlaySplitPct(Number(e.target.value))}
+                        className="flex-1 accent-indigo-600"
+                      />
+                      <span className="text-[11px] font-bold">Revised B ({overlaySplitPct}%)</span>
+                    </div>
+                  </div>
+                ) : null}
               </div>
 
-              {comparison.visualCards.map((card, cIdx) => {
-                const textPage = comparison.pages[cIdx];
+              {visibleComparedPages.map(({ pg, idx }) => {
+                const vis = visualDiffPreviews[idx];
+                const hasTextChanges = pg.lineDiffs.some((d) => d.type !== 'unchanged');
                 return (
-                  <div key={card.pageNumber} className="rounded-2xl border border-slate-200/75 bg-white/95 p-4 shadow-xs sm:p-5 dark:border-slate-800/85 dark:bg-slate-900/85">
+                  <div
+                    key={pg.pageNumber}
+                    data-testid={`compare-page-card-${pg.pageNumber}`}
+                    className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
+                  >
                     <div className="mb-3 flex items-center justify-between">
-                      <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Page {card.pageNumber}</h3>
-                      <span className="text-xs text-slate-500 dark:text-slate-400">{card.similarityPercent}% visual match</span>
+                      <div className="flex items-center gap-2">
+                        <h3 className="text-sm font-bold">Page {pg.pageNumber}</h3>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                            pg.hasChanges
+                              ? 'bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-300'
+                              : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300'
+                          }`}
+                        >
+                          {pg.hasChanges ? 'Changes Detected' : 'Identical'}
+                        </span>
+                      </div>
+                      <span className="text-xs text-slate-500">
+                        {pg.similarityPercent}% similarity
+                      </span>
                     </div>
-                    {compareTab === 'visual' ? (
+
+                    {compareTab === 'visual' && vis ? (
                       <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-                        {[{ title: 'Original (A)', src: card.urlA }, { title: 'Revised (B)', src: card.urlB }, { title: 'Differences', src: card.diffUrl }].map((col) => (
-                          <div key={col.title} className="rounded-xl border border-slate-200/75 bg-slate-50/70 p-2.5 dark:border-slate-800 dark:bg-slate-950/60">
-                            <span className="mb-1.5 block text-[11px] font-medium text-slate-500 dark:text-slate-400">{col.title}</span>
-                            <img src={col.src} alt={`${col.title} page ${card.pageNumber}`} className="mx-auto max-h-72 rounded object-contain" />
+                        {[
+                          { title: 'Original (A)', src: vis.urlA },
+                          { title: 'Revised (B)', src: vis.urlB },
+                          { title: 'Magenta Diff Map', src: vis.urlDiff },
+                        ].map((col) => (
+                          <div
+                            key={col.title}
+                            className="rounded-xl border border-slate-200 bg-slate-50 p-2.5 dark:border-slate-800 dark:bg-slate-950"
+                          >
+                            <span className="mb-1.5 block text-[11px] font-bold">{col.title}</span>
+                            <img
+                              src={col.src}
+                              alt={`${col.title} page ${pg.pageNumber}`}
+                              className="mx-auto max-h-72 rounded object-contain"
+                            />
                           </div>
                         ))}
                       </div>
+                    ) : compareTab === 'overlay' && vis ? (
+                      <div className="mx-auto max-w-xl rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950">
+                        <div
+                          data-testid="compare-overlay-stage"
+                          className="relative mx-auto aspect-[210/297] max-h-[420px] overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-slate-700"
+                        >
+                          <img
+                            src={vis.urlB}
+                            alt={`Revised B page ${pg.pageNumber}`}
+                            className="absolute inset-0 h-full w-full object-contain"
+                          />
+                          <img
+                            src={vis.urlA}
+                            alt={`Original A page ${pg.pageNumber}`}
+                            style={
+                              overlayBlendMode === 'wipe'
+                                ? { clipPath: `inset(0 ${overlaySplitPct}% 0 0)` }
+                                : { opacity: (100 - overlaySplitPct) / 100 }
+                            }
+                            className="absolute inset-0 h-full w-full object-contain"
+                          />
+                        </div>
+                      </div>
                     ) : (
-                      <div className="space-y-1 rounded-xl border border-slate-200/75 bg-slate-50/70 p-3 font-mono text-xs dark:border-slate-800 dark:bg-slate-950/60">
-                        {textPage?.lineDiffs.map((line, lIdx) => (
-                          <div key={`${card.pageNumber}_${lIdx}`} className={`rounded px-2 py-1 ${line.type === 'added' ? 'bg-emerald-500/12 text-emerald-900 dark:bg-emerald-400/15 dark:text-emerald-200' : line.type === 'removed' ? 'bg-rose-500/12 text-rose-900 line-through dark:bg-rose-400/15 dark:text-rose-200' : 'text-slate-600 dark:text-slate-400'}`}>
-                            {line.type === 'added' ? '+ ' : line.type === 'removed' ? '- ' : '  '}{line.value}
+                      <div className="space-y-1 rounded-xl border border-slate-200 bg-slate-50 p-3 font-mono text-xs dark:border-slate-800 dark:bg-slate-950">
+                        {!hasTextChanges ? (
+                          <p className="mb-2 rounded-lg bg-emerald-100/80 px-2.5 py-1.5 font-sans text-xs font-semibold text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-200">
+                            No text additions or deletions detected on Page {pg.pageNumber}.
+                          </p>
+                        ) : null}
+                        {pg.lineDiffs.map((line, lIdx) => (
+                          <div
+                            key={`${pg.pageNumber}_${lIdx}`}
+                            className={`rounded px-2 py-1 ${
+                              line.type === 'added'
+                                ? 'bg-emerald-100 text-emerald-950 dark:bg-emerald-500/20 dark:text-emerald-200'
+                                : line.type === 'removed'
+                                  ? 'bg-rose-100 text-rose-950 line-through dark:bg-rose-500/20 dark:text-rose-200'
+                                  : 'text-slate-600 dark:text-slate-400'
+                            }`}
+                          >
+                            {line.type === 'added' ? '+ ' : line.type === 'removed' ? '- ' : '  '}
+                            {line.value}
                           </div>
                         ))}
                       </div>
@@ -1329,180 +2478,40 @@ export function StandaloneToolsWorkspace({
                 );
               })}
             </div>
-          ) : null}
+          )}
         </div>
       )}
 
-      {/* 6. SECONDARY SINGLE-PDF TOOLS */}
-      {(toolSlug === 'rotate-pdf' ||
-        toolSlug === 'page-numbers' ||
-        toolSlug === 'watermark-pdf' ||
-        toolSlug === 'crop-pdf' ||
-        toolSlug === 'edit-pdf' ||
-        toolSlug === 'sign-pdf' ||
-        toolSlug === 'redact-pdf') && (
-        <div className="mx-auto max-w-3xl">
-          <div className="rounded-2xl border border-slate-200/75 bg-white/95 p-6 shadow-xs sm:p-8 dark:border-slate-800/85 dark:bg-slate-900/85">
-            <h1 data-testid="hero-tool-heading" className="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl dark:text-white">{copy.title}</h1>
-            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{copy.subtitle}</p>
-
-            {!pdfBytes ? (
-              <div className="mt-6 rounded-2xl border border-dashed border-slate-200/90 bg-slate-50/60 p-6 text-center sm:p-8 dark:border-slate-800 dark:bg-slate-950/40">
-                <p className="text-sm font-medium text-slate-700 dark:text-slate-200">Select a PDF document to get started</p>
-                <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
-                  <button type="button" disabled={isBusy} onClick={() => pdfInputRef.current?.click()} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-100">
-                    <FileUp className="h-4 w-4" />
-                    <span>Select PDF</span>
-                  </button>
-                  <button type="button" data-testid="visual-load-sample" data-agent-action="load-sample" disabled={isBusy} onClick={() => void handleLoadSingleSample()} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200/85 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">
-                    <Sparkles className="h-4 w-4 text-indigo-500 dark:text-indigo-400" />
-                    <span>Try Sample</span>
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="mt-6 space-y-5">
-                <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/75 bg-slate-50/70 px-4 py-3 dark:border-slate-800 dark:bg-slate-950/50">
-                  <span className="truncate text-sm font-semibold text-slate-900 dark:text-white">{pdfName}</span>
-                  <button type="button" onClick={() => pdfInputRef.current?.click()} className="inline-flex min-h-9 items-center rounded-lg border border-slate-200/85 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">Change</button>
-                </div>
-
-                {pagePreviewUrl ? (
-                  <div data-testid="visual-page-stage" className="relative flex justify-center rounded-xl border border-slate-200/75 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/60">
-                    <img src={pagePreviewUrl} alt="PDF page preview" className="max-h-72 rounded object-contain shadow-xs" />
-                    {toolSlug === 'sign-pdf' && (
-                      <div data-testid="signature-placement-box" className="pointer-events-none absolute right-8 bottom-8 rounded-lg border border-indigo-500 bg-white/90 px-3 py-1.5 text-xs font-semibold text-slate-900 shadow">{signerName}</div>
-                    )}
-                    {toolSlug === 'redact-pdf' && redactMatches.length > 0 && (
-                      <div data-testid="redaction-box" className="pointer-events-none absolute top-10 left-10 rounded bg-black px-2 py-0.5 text-[10px] font-semibold text-white">{redactMatches.length} match(es) queued</div>
-                    )}
-                  </div>
-                ) : null}
-
-                {toolSlug === 'rotate-pdf' && (
-                  <div className="grid grid-cols-2 gap-3">
-                    <select value={rotateDelta} onChange={(e) => setRotateDelta(Number(e.target.value) as 90 | 180 | 270)} aria-label="Rotation angle" className="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-900">
-                      <option value={90}>90° Clockwise</option>
-                      <option value={180}>180°</option>
-                      <option value={270}>90° Counter-Clockwise</option>
-                    </select>
-                    <select value={rotateTarget} onChange={(e) => setRotateTarget(e.target.value as RotateTargetFilter)} aria-label="Target pages" className="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-900">
-                      <option value="all">All Pages</option>
-                      <option value="portrait">Portrait Only</option>
-                      <option value="landscape">Landscape Only</option>
-                      <option value="odd">Odd Pages</option>
-                      <option value="even">Even Pages</option>
-                    </select>
-                  </div>
-                )}
-
-                {toolSlug === 'page-numbers' && (
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    <select value={numPos} onChange={(e) => setNumPos(e.target.value as PageNumberPosition)} aria-label="Position" className="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-900">
-                      <option value="bottom-center">Bottom Center</option>
-                      <option value="bottom-right">Bottom Right</option>
-                      <option value="top-right">Top Right</option>
-                    </select>
-                    <select value={numFormat} onChange={(e) => setNumFormat(e.target.value as PageNumberFormatStyle)} aria-label="Format" className="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-900">
-                      <option value="page-x-of-n">Page 1 of N</option>
-                      <option value="numeric">1, 2, 3</option>
-                      <option value="roman-lower">i, ii, iii</option>
-                    </select>
-                    <input type="number" min={1} value={numStartPage} onChange={(e) => setNumStartPage(Math.max(1, Number(e.target.value)))} aria-label="Start page" className="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-900" />
-                  </div>
-                )}
-
-                {toolSlug === 'watermark-pdf' && (
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <input type="text" value={wmText} onChange={(e) => setWmText(e.target.value)} aria-label="Watermark text" className="min-h-10 rounded-xl border border-slate-200 bg-white px-3.5 text-sm dark:border-slate-700 dark:bg-slate-900" />
-                    <select value={wmPlacement} onChange={(e) => setWmPlacement(e.target.value as WatermarkPlacement)} aria-label="Watermark placement" className="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-900">
-                      <option value="diagonal">Diagonal</option>
-                      <option value="center">Center</option>
-                      <option value="tile">Tiled Mosaic</option>
-                    </select>
-                  </div>
-                )}
-
-                {toolSlug === 'crop-pdf' && (
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">Margin trim (points)</label>
-                    <input type="number" min={0} max={140} value={cropMarginPt} onChange={(e) => setCropMarginPt(Math.max(0, Number(e.target.value)))} className="mt-1 min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm dark:border-slate-700 dark:bg-slate-900" />
-                  </div>
-                )}
-
-                {toolSlug === 'edit-pdf' && (
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">Text annotation</label>
-                    <input type="text" value={editNoteText} onChange={(e) => setEditNoteText(e.target.value)} className="mt-1 min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm dark:border-slate-700 dark:bg-slate-900" />
-                  </div>
-                )}
-
-                {toolSlug === 'sign-pdf' && (
-                  <div className="space-y-3">
-                    <input type="text" value={signerName} onChange={(e) => setSignerName(e.target.value)} aria-label="Signer name" className="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm dark:border-slate-700 dark:bg-slate-900" />
-                    <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
-                      <input type="checkbox" checked={signAllPages} onChange={(e) => setSignAllPages(e.target.checked)} />
-                      <span>Apply signature to all pages</span>
-                    </label>
-                  </div>
-                )}
-
-                {toolSlug === 'redact-pdf' && (
-                  <div className="space-y-3">
-                    <input type="text" data-testid="redact-search-input" value={redactSearch} onChange={(e) => setRedactSearch(e.target.value)} placeholder="Search text or regex to redact…" className="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm dark:border-slate-700 dark:bg-slate-900" />
-                    <div className="flex flex-wrap gap-1.5">
-                      <button type="button" data-testid="btn-pii-email" onClick={() => void scanPiiPreset('[A-Za-z0-9._%+\\-]+@[A-Za-z0-9.\\-]+\\.[A-Za-z]{2,}')} className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">Scan Emails</button>
-                      <button type="button" data-testid="btn-pii-ssn" onClick={() => void scanPiiPreset('\\b\\d{3}-\\d{2}-\\d{4}\\b')} className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">Scan SSNs</button>
-                    </div>
-                  </div>
-                )}
-
-                <button type="button" data-testid={`btn-export-${toolSlug}`} data-agent-action="export" disabled={isBusy} onClick={() => void handleRunSecondaryPdfTool()} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800 disabled:opacity-45 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-100">
-                  {toolSlug === 'rotate-pdf' && <RotateCw className="h-4 w-4" />}
-                  {toolSlug === 'page-numbers' && <Hash className="h-4 w-4" />}
-                  {toolSlug === 'watermark-pdf' && <Stamp className="h-4 w-4" />}
-                  {toolSlug === 'crop-pdf' && <Crop className="h-4 w-4" />}
-                  {toolSlug === 'edit-pdf' && <Edit3 className="h-4 w-4" />}
-                  {toolSlug === 'sign-pdf' && <PenTool className="h-4 w-4" />}
-                  {toolSlug === 'redact-pdf' && <EyeOff className="h-4 w-4" />}
-                  <span>{isBusy ? 'Processing…' : `Export ${copy.title}`}</span>
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {((toolSlug === 'pdf-scanner' && scans.length > 0) ||
-        toolSlug === 'html-to-pdf' ||
-        (toolSlug === 'compare-pdf' && comparison)) && (
+      {/* Sticky Mobile Action Dock (< lg) for tall scrolling standalone tools */}
+      {hasMobileStickyDock && (
         <div
           data-testid="standalone-mobile-dock"
-          className="safe-dock fixed inset-x-0 bottom-0 z-20 flex items-center justify-center border-t border-slate-200/70 bg-white/90 backdrop-blur-xl lg:hidden dark:border-slate-800/70 dark:bg-[#0b0f19]/90"
+          className="safe-dock fixed right-0 bottom-0 left-0 z-30 border-t border-slate-200/90 bg-white/95 shadow-[0_-8px_24px_rgba(15,23,42,0.08)] backdrop-blur-md lg:hidden dark:border-slate-800 dark:bg-slate-900/95"
         >
-          <button
-            type="button"
-            data-testid="btn-mobile-standalone-export"
-            data-agent-action="export"
-            disabled={isBusy}
-            onClick={() => {
-              if (toolSlug === 'pdf-scanner') void handleExportScans();
-              else if (toolSlug === 'html-to-pdf') void handleExportHtmlPdf();
-              else if (toolSlug === 'compare-pdf') void handleExportCompareReport();
-            }}
-            className="inline-flex min-h-11 w-full max-w-2xl items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold whitespace-nowrap text-white shadow-sm transition hover:bg-slate-800 disabled:opacity-45 sm:text-sm dark:bg-white dark:text-slate-950 dark:hover:bg-slate-100"
-          >
-            <Download className="h-4 w-4 shrink-0" />
-            <span>
-              {toolSlug === 'pdf-scanner'
-                ? `Export Scanned PDF (${scans.length})`
-                : toolSlug === 'html-to-pdf'
-                  ? 'Export PDF'
-                  : 'Export Comparison Report'}
-            </span>
-          </button>
+          <div className="mx-auto flex max-w-2xl items-center">
+            <button
+              type="button"
+              data-testid="btn-mobile-standalone-export"
+              disabled={isBusy}
+              onClick={() => {
+                if (toolSlug === 'pdf-scanner') void handleExportScans();
+                else if (toolSlug === 'html-to-pdf') void handleExportHtmlPdf();
+                else if (toolSlug === 'compare-pdf') void handleExportCompareReport();
+              }}
+              className="studio-mobile-dock-btn inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-4 py-2 text-xs font-extrabold whitespace-nowrap text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50 sm:text-sm"
+            >
+              <Download className="h-4 w-4 shrink-0" />
+              <span>
+                {toolSlug === 'pdf-scanner'
+                  ? `Export Scanned PDF (${scans.length})`
+                  : toolSlug === 'html-to-pdf'
+                    ? 'Convert HTML to PDF'
+                    : 'Export Comparison Report'}
+              </span>
+            </button>
+          </div>
         </div>
       )}
     </div>
   );
-}
+};

@@ -13,7 +13,8 @@ test.describe('Is Agentic Discovery, window.openpdf SDK, WebMCP & URL Deep-Links
     expect(rootHtml).toContain(
       '<link rel="alternate" type="text/markdown" href="https://openpdf.bennyhwang.me/index.md"',
     );
-    expect(rootHtml).toContain('<div data-seo-prerender style="display:none">');
+    expect(rootHtml).toContain('<div data-seo-prerender style="position:absolute;width:1px;height:1px;');
+    expect(rootHtml).not.toContain('style="display:none"');
     expect(rootHtml).toContain('<h1>OpenPDF — 17 Free Client-Side Online PDF Tools</h1>');
     expect(rootHtml).not.toContain('<footer');
 
@@ -23,7 +24,8 @@ test.describe('Is Agentic Discovery, window.openpdf SDK, WebMCP & URL Deep-Links
     expect(mergeHtml).toContain(
       '<link rel="canonical" href="https://openpdf.bennyhwang.me/merge-pdf/" />',
     );
-    expect(mergeHtml).toContain('<div data-seo-prerender style="display:none">');
+    expect(mergeHtml).toContain('<div data-seo-prerender style="position:absolute;width:1px;height:1px;');
+    expect(mergeHtml).not.toContain('style="display:none"');
     expect(mergeHtml).toContain('<h1>Merge PDF — Free Private Browser PDF Tool</h1>');
     expect(mergeHtml).not.toContain('<footer');
 
