@@ -117,7 +117,7 @@ OpenPDF explicitly declares its software product lens in every HTML `<head>` per
 
 ### 3.1 Default GitHub Pages Subpath & `.nojekyll` Dot-Directory Preservation
 
-OpenPDF deploys on default GitHub Pages at `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/` (`VITE_BASE_PATH=/JPG-To-PDF-Converter/`, with zero `CNAME` or DNS setup required). Crucially, `dist/.nojekyll` **must** always be present in `web/dist`: without `.nojekyll`, GitHub Pages invokes Jekyll post-processing and strips hidden dot-directories such as `/.well-known/`. Both the build pipeline and `.github/workflows/deploy-pages.yml` enforce `test ! -e dist/CNAME`, `.nojekyll`, and `.well-known/**` before `actions/upload-pages-artifact@v3` archives `web/dist` (`tar ... .`).
+OpenPDF deploys on default GitHub Pages at `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/` (`VITE_BASE_PATH=/JPG-To-PDF-Converter/`, with zero `CNAME` or DNS setup required). Crucially, `dist/.nojekyll` **must** always be present in `web/dist`: without `.nojekyll`, GitHub Pages invokes Jekyll post-processing and strips hidden dot-directories such as `/.well-known/`. Both the build pipeline and `.github/workflows/deploy-pages.yml` enforce `test ! -e dist/CNAME`, `.nojekyll`, and `.well-known/**` before publishing `web/dist` to `gh-pages` (and archiving via `actions/upload-pages-artifact@v3` when `build_type == "workflow"`).
 
 ### 3.2 `llms.txt`, `llms-full.txt`, `llms.md`, `agents.md` & `pricing.md`
 

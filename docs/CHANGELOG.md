@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [3.6.1] - 2026-11-29
+
+### Overview
+**Dual-Mode GitHub Pages Auto-Deploy Fix (`.github/workflows/deploy-pages.yml`)** — eliminating `actions/configure-pages@v5` `HttpError: Resource not accessible by integration` when repository `has_pages` is `false` (`GITHUB_TOKEN` lacks `administration: write`) so every merge to `master` or `main` reliably publishes **OpenPDF** (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/`) and finishes **GREEN (`SUCCESS`)**.
+
+### Fixed
+- **Resilient Dual-Mode `gh-pages` + Workflow Deployment (`.github/workflows/deploy-pages.yml`):**
+  - Updated workflow permissions to `contents: write`, `pages: write`, and `id-token: write` on `push` (`branches: [master, main]`) and `workflow_dispatch`.
+  - **Step A (`gh-pages` Orphan Branch Publish):** Always builds `web/dist` with `VITE_BASE_PATH=/JPG-To-PDF-Converter/`, verifies `test -f web/dist/index.html && test -f web/dist/.nojekyll && test ! -e web/dist/CNAME`, and force-pushes a clean orphan commit to `refs/heads/gh-pages` via `GITHUB_TOKEN` (`rm -rf web/dist/.git` cleanup afterward).
+  - **Step B (Conditional `build_type == "workflow"` OIDC Deploy):** Queries `gh api "repos/${GITHUB_REPOSITORY}/pages" --jq '.build_type'` (with `"none"` fallback when `has_pages` is `false`) and gates `actions/configure-pages@v5`, `actions/upload-pages-artifact@v3`, and `actions/deploy-pages@v4` strictly on `build_type == 'workflow'`.
+- **CI Validator & Documentation Updates (`scripts/validate_ci_and_docs.py`, `README.md`, `docs/ARCHITECTURE.md`, `docs/TESTING.md`, `docs/AGENTIC_DESIGN.md`):**
+  - Updated `WorkflowValidationTests` in `scripts/validate_ci_and_docs.py` to enforce `contents: write`, unconditional `gh-pages` orphan publishing, and `build_type == 'workflow'` guards on `configure-pages@v5` / `upload-pages-artifact@v3` / `deploy-pages@v4`.
+
+---
+
 ## [3.6.0] - 2026-11-29
 
 ### Overview
