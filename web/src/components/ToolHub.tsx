@@ -1,5 +1,7 @@
 import React from 'react';
 import {
+  CheckCircle2,
+  Download,
   FileImage,
   FileOutput,
   Layers,
@@ -7,8 +9,10 @@ import {
   Scissors,
   Sparkles,
   Upload,
+  WifiOff,
   Zap,
 } from 'lucide-react';
+import type { OpenPdfToolMeta } from '../lib/openpdfCatalog';
 import type { StudioMode } from '../types/studio';
 
 interface ToolCardSpec {
@@ -72,10 +76,15 @@ export const TOOL_CARDS: readonly ToolCardSpec[] = [
 
 interface ToolHubProps {
   activeMode: StudioMode;
+  activeToolMeta?: OpenPdfToolMeta | null;
   isImporting: boolean;
+  isStandalone?: boolean;
+  isOnline?: boolean;
+  offlineReady?: boolean;
   onSelectMode: (mode: StudioMode) => void;
   onOpenFilePicker: (mode?: StudioMode) => void;
   onLoadSampleFiles: () => void;
+  onInstallApp?: () => void;
 }
 
 const SUPPORTED_PILLS = [
@@ -94,25 +103,49 @@ const SUPPORTED_PILLS = [
 
 export const ToolHub: React.FC<ToolHubProps> = ({
   activeMode,
+  activeToolMeta = null,
   isImporting,
+  isStandalone = false,
+  isOnline = true,
+  offlineReady = false,
   onSelectMode,
   onOpenFilePicker,
   onLoadSampleFiles,
+  onInstallApp,
 }) => {
   const activeSpec = TOOL_CARDS.find((c) => c.mode === activeMode) ?? TOOL_CARDS[0];
   const ActiveIcon = activeSpec.icon;
+  const heroTitle = activeToolMeta ? activeToolMeta.name : activeSpec.title;
+  const heroDescription = activeToolMeta ? activeToolMeta.description : activeSpec.description;
 
   return (
     <section aria-label="PDF and Image Tool Hub" className="mx-auto w-full max-w-6xl space-y-4 sm:space-y-7">
       {/* Hero Dropzone Card */}
       <div
         data-testid="empty-dropzone"
-        className="relative overflow-hidden rounded-3xl border-2 border-dashed border-slate-300/90 bg-white p-4 text-center shadow-sm transition-colors hover:border-blue-400 dark:border-slate-700/90 dark:bg-slate-900 sm:p-9"
+        className="relative overflow-hidden rounded-3xl border-2 border-dashed border-slate-300/90 bg-white p-4 text-center shadow-sm transition-colors hover:border-indigo-400 dark:border-slate-700/90 dark:bg-slate-900 sm:p-9"
       >
         <div className="mx-auto flex max-w-2xl flex-col items-center">
-          <div className="mb-2.5 inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-3 py-1 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300 sm:mb-3 sm:text-xs">
-            <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>100% On-Device Privacy · Zero Uploads</span>
+          <div className="mb-2.5 flex flex-wrap items-center justify-center gap-1.5 sm:mb-3">
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-3 py-1 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300 sm:text-xs">
+              <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>100% On-Device Privacy · Zero Uploads</span>
+            </div>
+            {offlineReady && isOnline && (
+              <div
+                data-testid="hub-offline-ready-badge"
+                className="inline-flex items-center gap-1 rounded-full bg-indigo-500/10 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 dark:bg-indigo-400/15 dark:text-indigo-300 sm:text-xs"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>Offline Ready</span>
+              </div>
+            )}
+            {!isOnline && (
+              <div className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-800 dark:text-amber-300 sm:text-xs">
+                <WifiOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>Working Offline</span>
+              </div>
+            )}
           </div>
 
           <div
@@ -121,11 +154,14 @@ export const ToolHub: React.FC<ToolHubProps> = ({
             <ActiveIcon className="h-6 w-6 sm:h-7 sm:w-7" aria-hidden="true" />
           </div>
 
-          <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
-            {activeSpec.title}
+          <h1
+            data-testid="hero-tool-heading"
+            className="text-xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl"
+          >
+            {heroTitle}
           </h1>
           <p className="mt-1 max-w-xl text-xs leading-relaxed text-slate-600 dark:text-slate-300 sm:mt-1.5 sm:text-base">
-            {activeSpec.description}
+            {heroDescription}
           </p>
 
           {/* Primary & Sample CTAs */}
@@ -135,7 +171,7 @@ export const ToolHub: React.FC<ToolHubProps> = ({
               data-testid="choose-files-cta"
               disabled={isImporting}
               onClick={() => onOpenFilePicker()}
-              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-blue-600 px-6 py-3 text-base font-semibold text-white shadow-sm shadow-blue-600/20 transition hover:bg-blue-700 active:scale-[0.99] disabled:opacity-60 sm:text-sm"
+              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-6 py-3 text-base font-semibold text-white shadow-sm shadow-indigo-600/20 transition hover:bg-indigo-700 active:scale-[0.99] disabled:opacity-60 sm:text-sm"
             >
               <Upload className="h-5 w-5 shrink-0" aria-hidden="true" />
               <span>{isImporting ? 'Importing Files…' : 'Choose Files or Photos'}</span>
@@ -149,8 +185,20 @@ export const ToolHub: React.FC<ToolHubProps> = ({
               className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-5 py-3 text-base font-semibold text-slate-700 transition hover:bg-slate-100 active:scale-[0.99] disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:bg-slate-800 sm:text-sm"
             >
               <Sparkles className="h-4 w-4 shrink-0 text-amber-500" aria-hidden="true" />
-              <span>Try with Sample Files</span>
+              <span>Load Sample PDF</span>
             </button>
+
+            {!isStandalone && onInstallApp && (
+              <button
+                type="button"
+                data-testid="hub-install-app-cta"
+                onClick={onInstallApp}
+                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl border border-indigo-200 bg-indigo-50/70 px-4 py-3 text-base font-semibold text-indigo-700 transition hover:bg-indigo-100 active:scale-[0.99] dark:border-indigo-800/70 dark:bg-indigo-950/40 dark:text-indigo-300 dark:hover:bg-indigo-900/50 sm:text-sm"
+              >
+                <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Install Offline App</span>
+              </button>
+            )}
           </div>
 
           <p className="mt-3 hidden text-xs text-slate-500 dark:text-slate-400 sm:block">

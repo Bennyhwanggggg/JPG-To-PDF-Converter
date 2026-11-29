@@ -9,7 +9,7 @@
     "typecheck": "tsc -b --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "build": "tsc -b --noEmit && vite build",
+    "build": "tsc -b --noEmit && vite build && node scripts/generate-seo-pages.mjs",
     "preview": "vite preview --host 127.0.0.1 --port 4173",
     "pretest:e2e": "node scripts/ensure-playwright-browsers.mjs",
     "test:e2e": "playwright test"

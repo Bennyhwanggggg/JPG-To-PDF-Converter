@@ -1,26 +1,121 @@
 {
-  "name": "OpenPDF — Free Client-Side PDF Studio",
+  "id": "/",
+  "name": "OpenPDF — Free Offline Client-Side PDF Studio",
   "short_name": "OpenPDF",
-  "description": "17 free client-side PDF tools — Merge, Split, Organise, JPG to PDF, PDF to JPG, Compress, Unlock, Scanner, Edit, Sign, Page Numbers, Watermark, Crop, Rotate, HTML to PDF, Redact, and Compare — 100% private in your browser with zero uploads.",
-  "start_url": "/JPG-To-PDF-Converter/",
-  "scope": "/JPG-To-PDF-Converter/",
+  "description": "17 free offline client-side PDF tools — Merge, Split, Organise, JPG to PDF, PDF to JPG, Compress, Unlock, Scanner, Edit, Sign, Page Numbers, Watermark, Crop, Rotate, HTML to PDF, Redact, and Compare — 100% private on your device with zero uploads.",
+  "start_url": "/",
+  "scope": "/",
   "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
+  "background_color": "#0f172a",
+  "theme_color": "#4f46e5",
   "orientation": "any",
-  "background_color": "#ffffff",
-  "theme_color": "#dc2626",
-  "categories": ["productivity", "utilities", "business"],
+  "categories": ["productivity", "utilities"],
   "icons": [
     {
-      "src": "favicon.svg",
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/favicon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"
     },
     {
-      "src": "favicon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
       "purpose": "maskable"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "/pwa-screenshot-wide.png",
+      "sizes": "1280x720",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "OpenPDF Desktop Offline PDF Studio"
+    },
+    {
+      "src": "/pwa-screenshot-mobile.png",
+      "sizes": "390x844",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "OpenPDF Mobile Offline PDF Tools"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Merge PDF",
+      "short_name": "Merge",
+      "description": "Combine multiple PDFs and images offline",
+      "url": "/merge-pdf/",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Edit PDF",
+      "short_name": "Edit",
+      "description": "Add text, highlights, shapes, and annotations offline",
+      "url": "/edit-pdf/",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Sign PDF",
+      "short_name": "Sign",
+      "description": "Draw, type, or stamp signatures privately offline",
+      "url": "/sign-pdf/",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Compress PDF",
+      "short_name": "Compress",
+      "description": "Shrink PDF file size locally on your device",
+      "url": "/compress-pdf/",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ],
+  "file_handlers": [
+    {
+      "action": "/",
+      "accept": {
+        "application/pdf": [".pdf"],
+        "image/jpeg": [".jpg", ".jpeg"],
+        "image/png": [".png"],
+        "image/webp": [".webp"]
+      }
     }
   ]
 }

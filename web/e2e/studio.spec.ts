@@ -27,7 +27,7 @@ test.describe('PDF & Image Studio — Cross-Browser Desktop & Mobile Safari E2E'
     const getExternalRequests = attachZeroExternalEgressGuard(page);
     await page.goto('./');
 
-    await expect(page.getByTestId('brand-title')).toHaveText('PDF Studio');
+    await expect(page.getByTestId('brand-title')).toHaveText(/OpenPDF|PDF Studio/);
     await page.getByTestId('load-sample-cta').click();
     await expect(page.getByTestId('workspace-page-count')).toContainText('4 Pages');
 

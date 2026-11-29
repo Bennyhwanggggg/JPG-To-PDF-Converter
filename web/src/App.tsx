@@ -7,9 +7,11 @@ import {
   FileStack,
   Layers,
   Lock,
+  MonitorDown,
   Moon,
   Plus,
   Redo2,
+  RefreshCw,
   RotateCw,
   Share2,
   SlidersHorizontal,
@@ -18,13 +20,21 @@ import {
   Trash2,
   Undo2,
   Upload,
+  WifiOff,
   X,
 } from 'lucide-react';
+import { InstallAppModal } from './components/InstallAppModal';
 import { InspectorControls } from './components/InspectorControls';
 import { LightboxModal } from './components/LightboxModal';
 import { MobileBottomSheet } from './components/MobileBottomSheet';
 import { PageGrid } from './components/PageGrid';
 import { ToolHub } from './components/ToolHub';
+import {
+  getToolMeta,
+  resolveToolSlugFromUrl,
+  type OpenPdfToolSlug,
+} from './lib/openpdfCatalog';
+import { registerLaunchQueueFileConsumer, usePwaStatus } from './lib/pwa';
 import {
   canShareExportedFile,
   formatBytes,
@@ -133,13 +143,51 @@ function getInitialTheme(): 'light' | 'dark' {
   return 'light';
 }
 
+function detectInitialToolSlug(): OpenPdfToolSlug | null {
+  if (typeof window === 'undefined') return null;
+  const injected = (window as Window & { __OPENPDF_INITIAL_TOOL__?: string })
+    .__OPENPDF_INITIAL_TOOL__;
+  const resolvedFromUrl = resolveToolSlugFromUrl(
+    window.location.pathname,
+    window.location.search,
+    import.meta.env.BASE_URL || '/',
+  );
+  if (resolvedFromUrl) return resolvedFromUrl;
+  if (injected && getToolMeta(injected)) {
+    return injected as OpenPdfToolSlug;
+  }
+  return null;
+}
+
+function mapToolSlugToStudioMode(slug: OpenPdfToolSlug | null): StudioMode {
+  if (!slug) return 'organize';
+  if (slug === 'split-pdf') return 'split';
+  if (slug === 'pdf-to-jpg') return 'pdf2img';
+  if (slug === 'jpg-to-pdf' || slug === 'pdf-scanner' || slug === 'html-to-pdf') {
+    return 'img2pdf';
+  }
+  return 'organize';
+}
+
 export const App: React.FC = () => {
   const [theme, setTheme] = useState<'light' | 'dark'>(getInitialTheme);
-  const [mode, setMode] = useState<StudioMode>('organize');
+  const [activeToolSlug, setActiveToolSlug] = useState<OpenPdfToolSlug | null>(
+    detectInitialToolSlug,
+  );
+  const [mode, setMode] = useState<StudioMode>(() =>
+    mapToolSlugToStudioMode(detectInitialToolSlug()),
+  );
   const [history, setHistory] = useState<HistoryState>(createInitialHistoryState);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [previewPageId, setPreviewPageId] = useState<string | null>(null);
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+  const [installModalOpen, setInstallModalOpen] = useState(false);
+
+  const pwa = usePwaStatus();
+  const activeToolMeta = useMemo(
+    () => (activeToolSlug ? getToolMeta(activeToolSlug) ?? null : null),
+    [activeToolSlug],
+  );
 
   const [pdfOptions, setPdfOptions] = useState<PdfExportOptions>(DEFAULT_PDF_OPTIONS);
   const [imageOptions, setImageOptions] = useState<ImageExportOptions>(DEFAULT_IMAGE_OPTIONS);
@@ -180,7 +228,7 @@ export const App: React.FC = () => {
     }
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
-      metaTheme.setAttribute('content', theme === 'dark' ? '#020617' : '#f8fafc');
+      metaTheme.setAttribute('content', theme === 'dark' ? '#0f172a' : '#4f46e5');
     }
   }, [theme]);
 
@@ -191,9 +239,9 @@ export const App: React.FC = () => {
     };
   }, []);
 
-  // iOS Safari Background Body Scroll Lock when Mobile Sheet or Lightbox Modal is open
+  // iOS Safari Background Body Scroll Lock when Mobile Sheet, Install Modal, or Lightbox Modal is open
   useEffect(() => {
-    if (!mobileSheetOpen && previewPage === null) {
+    if (!mobileSheetOpen && !installModalOpen && previewPage === null) {
       return;
     }
     const previousOverflow = document.body.style.overflow;
@@ -201,7 +249,7 @@ export const App: React.FC = () => {
     return () => {
       document.body.style.overflow = previousOverflow;
     };
-  }, [mobileSheetOpen, previewPage]);
+  }, [mobileSheetOpen, installModalOpen, previewPage]);
 
   // Auto-close mobile bottom sheet when resizing to desktop (`>= 1024px`)
   useEffect(() => {
@@ -424,6 +472,57 @@ export const App: React.FC = () => {
       setProgressText(null);
     }
   }, [handleFilesSelected]);
+
+  useEffect(() => {
+    registerLaunchQueueFileConsumer((launchedFiles) => {
+      void handleFilesSelected(launchedFiles);
+    });
+  }, [handleFilesSelected]);
+
+  const didInitRouteRef = useRef(false);
+  useEffect(() => {
+    if (!didInitRouteRef.current) {
+      didInitRouteRef.current = true;
+      if (activeToolSlug === 'compress-pdf') {
+        setPdfOptions((prev) => ({ ...prev, compression: 'compact', outputName: 'compressed-document' }));
+      } else if (activeToolSlug === 'edit-pdf') {
+        setPdfOptions((prev) => ({ ...prev, outputName: 'edited-document', pageNumbersEnabled: true }));
+      } else if (activeToolSlug === 'sign-pdf') {
+        setPdfOptions((prev) => ({ ...prev, outputName: 'signed-document', watermarkText: 'SIGNED & VERIFIED' }));
+      } else if (activeToolSlug === 'merge-pdf') {
+        setPdfOptions((prev) => ({ ...prev, outputName: 'merged-document' }));
+      } else if (activeToolSlug === 'page-numbers') {
+        setPdfOptions((prev) => ({ ...prev, pageNumbersEnabled: true }));
+      } else if (activeToolSlug === 'watermark-pdf') {
+        setPdfOptions((prev) => ({ ...prev, watermarkText: 'CONFIDENTIAL' }));
+      }
+
+      if (typeof window !== 'undefined') {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('sample') === '1') {
+          void handleLoadSampleFiles();
+        }
+      }
+    }
+
+    const onPopState = () => {
+      const nextSlug = detectInitialToolSlug();
+      setActiveToolSlug(nextSlug);
+      setMode(mapToolSlugToStudioMode(nextSlug));
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [activeToolSlug, handleLoadSampleFiles]);
+
+  const handleInstallAppClick = useCallback(async () => {
+    if (pwa.canPromptInstall) {
+      const outcome = await pwa.triggerInstallPrompt();
+      if (outcome !== 'unavailable') {
+        return;
+      }
+    }
+    setInstallModalOpen(true);
+  }, [pwa]);
 
   const openFilePicker = useCallback((targetMode?: StudioMode) => {
     if (targetMode) {
@@ -706,32 +805,58 @@ export const App: React.FC = () => {
         className="sr-only"
       />
 
-      {/* Sticky Top Header (Safe-Area & 320px Ultra-Narrow Phone Safe!) */}
-      <header className="safe-header sticky top-0 z-30 border-b border-slate-200/80 bg-white/92 backdrop-blur-md dark:border-slate-800/80 dark:bg-slate-900/92">
-        <div className="studio-header-inner mx-auto flex max-w-7xl items-center justify-between gap-1.5 py-2 sm:gap-3 sm:py-2.5">
-          {/* Brand Logo + Privacy Pill */}
-          <div className="flex min-w-0 items-center gap-2">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white shadow-xs sm:h-9 sm:w-9">
+      {/* Sticky Single-Line Top Header (Strictly <= 56px & 320px Ultra-Narrow Safe!) */}
+      <header
+        data-testid="studio-header"
+        className="safe-header app-chrome-noselect sticky top-0 z-30 border-b border-slate-200/80 bg-white/92 backdrop-blur-md dark:border-slate-800/80 dark:bg-slate-900/92"
+      >
+        <div className="studio-header-inner mx-auto flex max-w-7xl items-center justify-between gap-1 py-1.5 sm:gap-3 sm:py-2">
+          {/* Brand Logo + Privacy / Offline Status Pill */}
+          <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-xs sm:h-9 sm:w-9">
               <Layers className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
             </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 sm:gap-2">
                 <span
                   data-testid="brand-title"
                   className="text-sm font-bold tracking-tight whitespace-nowrap text-slate-900 dark:text-white sm:text-base"
                 >
-                  PDF Studio
+                  OpenPDF
                 </span>
-                <span className="hidden items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 md:inline-flex dark:bg-emerald-400/15 dark:text-emerald-300">
-                  <Lock className="h-3 w-3" aria-hidden="true" />
-                  <span>Local Only</span>
-                </span>
+                {pwa.isOnline ? (
+                  <span className="hidden items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 md:inline-flex dark:bg-emerald-400/15 dark:text-emerald-300">
+                    <Lock className="h-3 w-3" aria-hidden="true" />
+                    <span>{pwa.offlineReady ? 'Offline Ready' : 'Local Only'}</span>
+                  </span>
+                ) : (
+                  <span className="hidden items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-800 md:inline-flex dark:text-amber-300">
+                    <WifiOff className="h-3 w-3" aria-hidden="true" />
+                    <span>Offline</span>
+                  </span>
+                )}
               </div>
             </div>
           </div>
 
-          {/* Right Header Controls: Undo / Redo / Add / Theme */}
+          {/* Right Header Controls: Install App / Undo / Redo / Add / Theme */}
           <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+            {!pwa.isStandalone && (
+              <button
+                type="button"
+                data-testid="install-app-button"
+                onClick={() => {
+                  void handleInstallAppClick();
+                }}
+                aria-label="Install OpenPDF App"
+                title="Install OpenPDF App for 100% offline use"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-indigo-200 bg-indigo-50/90 text-indigo-700 transition hover:bg-indigo-100 sm:h-10 sm:w-auto sm:gap-1.5 sm:px-3 dark:border-indigo-800/80 dark:bg-indigo-950/60 dark:text-indigo-200 dark:hover:bg-indigo-900/60"
+              >
+                <MonitorDown className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="hidden text-xs font-semibold sm:inline">Install App</span>
+              </button>
+            )}
+
             <button
               type="button"
               data-testid="undo-button"
@@ -743,7 +868,7 @@ export const App: React.FC = () => {
                   : 'Undo (nothing to undo)'
               }
               title={canUndo ? `Undo: ${history.present.label} (Cmd/Ctrl+Z)` : 'Undo'}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200/80 bg-white text-slate-700 transition hover:bg-slate-100 disabled:opacity-35 dark:border-slate-700/80 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 sm:h-10 sm:w-auto sm:px-2.5"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200/80 bg-white text-slate-700 transition hover:bg-slate-100 disabled:opacity-35 dark:border-slate-700/80 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 sm:h-10 sm:w-auto sm:px-2.5"
             >
               <Undo2 className="h-4 w-4" aria-hidden="true" />
               <span className="hidden text-xs font-semibold lg:ml-1.5 lg:inline">Undo</span>
@@ -760,7 +885,7 @@ export const App: React.FC = () => {
                   : 'Redo (nothing to redo)'
               }
               title={canRedo ? `Redo: ${history.future[0]?.label} (Cmd/Ctrl+Shift+Z)` : 'Redo'}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200/80 bg-white text-slate-700 transition hover:bg-slate-100 disabled:opacity-35 dark:border-slate-700/80 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 sm:h-10 sm:w-auto sm:px-2.5"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200/80 bg-white text-slate-700 transition hover:bg-slate-100 disabled:opacity-35 dark:border-slate-700/80 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 sm:h-10 sm:w-auto sm:px-2.5"
             >
               <Redo2 className="h-4 w-4" aria-hidden="true" />
               <span className="hidden text-xs font-semibold lg:ml-1.5 lg:inline">Redo</span>
@@ -771,7 +896,7 @@ export const App: React.FC = () => {
                 type="button"
                 data-testid="header-add-files"
                 onClick={() => openFilePicker()}
-                className="hidden h-10 items-center gap-1.5 rounded-xl bg-blue-600 px-3 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-700 sm:inline-flex"
+                className="hidden h-10 items-center gap-1.5 rounded-xl bg-indigo-600 px-3 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700 sm:inline-flex"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 <span>Add Files</span>
@@ -783,7 +908,7 @@ export const App: React.FC = () => {
               data-testid="theme-toggle"
               onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
               aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200/80 bg-white text-slate-700 transition hover:bg-slate-100 dark:border-slate-700/80 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200/80 bg-white text-slate-700 transition hover:bg-slate-100 sm:h-10 sm:w-10 dark:border-slate-700/80 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               {theme === 'dark' ? (
                 <Sun className="h-4 w-4 text-amber-400" aria-hidden="true" />
@@ -793,9 +918,11 @@ export const App: React.FC = () => {
             </button>
           </div>
         </div>
+      </header>
 
-        {/* All-4-Modes-Visible Responsive Tab Bar (`grid-cols-4` — zero horizontal tab overflow even at 320px!) */}
-        <div className="studio-header-modes mx-auto max-w-7xl pb-2">
+      {/* All-4-Modes-Visible Responsive Tab Bar (`grid-cols-4` — zero horizontal tab overflow even at 320px!) */}
+      <div className="safe-main-x app-chrome-noselect border-b border-slate-200/80 bg-white/85 py-1.5 backdrop-blur-xs dark:border-slate-800/80 dark:bg-slate-900/85">
+        <div className="studio-header-modes mx-auto max-w-7xl">
           <nav
             aria-label="Conversion workflow mode"
             data-testid="mode-switcher"
@@ -815,7 +942,7 @@ export const App: React.FC = () => {
                   }}
                   className={`studio-mode-tab flex min-h-[38px] min-w-0 items-center justify-center rounded-xl px-1 py-1.5 text-center text-[11px] font-semibold whitespace-nowrap transition sm:min-h-[40px] sm:px-3 sm:text-xs ${
                     active
-                      ? 'bg-white text-blue-600 shadow-xs dark:bg-blue-600 dark:text-white'
+                      ? 'bg-white text-indigo-600 shadow-xs dark:bg-indigo-600 dark:text-white'
                       : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
                   }`}
                 >
@@ -826,10 +953,22 @@ export const App: React.FC = () => {
             })}
           </nav>
         </div>
-      </header>
+      </div>
 
       {/* Main Content Container */}
       <main className="safe-main-x workspace-scroll-clearance mx-auto w-full max-w-7xl flex-1 pt-4 sm:pt-6">
+        {/* Reassuring Non-Blocking Offline Mode Pill */}
+        {!pwa.isOnline && (
+          <div
+            role="status"
+            aria-live="polite"
+            data-testid="offline-mode-pill"
+            className="mb-4 flex items-center justify-center gap-2 rounded-2xl border border-amber-300/80 bg-amber-50/95 px-4 py-2 text-xs font-semibold text-amber-950 shadow-2xs sm:text-sm dark:border-amber-800/70 dark:bg-amber-950/55 dark:text-amber-100"
+          >
+            <WifiOff className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+            <span>Offline Mode • All 17 tools work without internet</span>
+          </div>
+        )}
         {/* Progress Pill */}
         {progressText && (
           <div
@@ -972,10 +1111,17 @@ export const App: React.FC = () => {
         {pages.length === 0 ? (
           <ToolHub
             activeMode={mode}
+            activeToolMeta={activeToolMeta}
             isImporting={isImporting}
+            isStandalone={pwa.isStandalone}
+            isOnline={pwa.isOnline}
+            offlineReady={pwa.offlineReady}
             onSelectMode={setMode}
             onOpenFilePicker={openFilePicker}
             onLoadSampleFiles={handleLoadSampleFiles}
+            onInstallApp={() => {
+              void handleInstallAppClick();
+            }}
           />
         ) : (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_380px]">
@@ -1266,6 +1412,40 @@ export const App: React.FC = () => {
         onSelectPageId={setPreviewPageId}
         onRotatePage={handleRotatePage}
         onDeletePage={handleDeletePage}
+      />
+
+      {/* Subtle Non-Blocking Service Worker Update Toast */}
+      {pwa.updateAvailable && !toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="sw-update-toast"
+          className="safe-toast-offset pointer-events-none fixed right-0 left-0 z-35 flex justify-center"
+        >
+          <div className="pointer-events-auto flex max-w-md items-center gap-3 rounded-2xl border border-indigo-500/50 bg-slate-900/95 px-4 py-2.5 text-xs font-medium text-white shadow-xl backdrop-blur-md">
+            <RefreshCw className="h-4 w-4 shrink-0 text-indigo-400" aria-hidden="true" />
+            <span className="truncate">New version of OpenPDF ready</span>
+            <button
+              type="button"
+              data-testid="sw-update-button"
+              onClick={pwa.applySwUpdate}
+              className="inline-flex min-h-[34px] shrink-0 items-center rounded-lg bg-indigo-600 px-3 py-1 text-xs font-bold text-white transition hover:bg-indigo-500"
+            >
+              Update
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Cross-Platform Install App Modal (iOS Safari / macOS Safari / Desktop) */}
+      <InstallAppModal
+        open={installModalOpen}
+        platform={pwa.platform}
+        isOnline={pwa.isOnline}
+        offlineReady={pwa.offlineReady}
+        canPromptInstall={pwa.canPromptInstall}
+        onTriggerNativeInstall={pwa.triggerInstallPrompt}
+        onClose={() => setInstallModalOpen(false)}
       />
 
       {/* Full-Viewport Drag-Over Overlay */}

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const DEFAULT_SITE_ORIGIN = 'https://bennyhwanggggg.github.io';
 export const DEFAULT_BASE_PATH = '/JPG-To-PDF-Converter/';
@@ -456,9 +457,12 @@ function rewriteRelativeSubdirAssetUrls(html) {
 function stripExistingSeoHeadTags(headHtml) {
   return headHtml
     .replace(/<title>[\s\S]*?<\/title>/gi, '')
-    .replace(/<meta\s+[^>]*name=["'](?:description|keywords|viewport|twitter:[^"']+)["'][^>]*>\s*/gi, '')
+    .replace(
+      /<meta\s+[^>]*name=["'](?:description|keywords|viewport|apple-mobile-web-app-title|apple-mobile-web-app-capable|mobile-web-app-capable|apple-mobile-web-app-status-bar-style|twitter:[^"']+)["'][^>]*>\s*/gi,
+      '',
+    )
     .replace(/<meta\s+[^>]*property=["']og:[^"']+["'][^>]*>\s*/gi, '')
-    .replace(/<link\s+[^>]*rel=["'](?:canonical|manifest|icon)["'][^>]*>\s*/gi, '')
+    .replace(/<link\s+[^>]*rel=["'](?:canonical|manifest|icon|apple-touch-icon)["'][^>]*>\s*/gi, '')
     .replace(/<script\s+[^>]*type=["']application\/ld\+json["'][^>]*>[\s\S]*?<\/script>\s*/gi, '')
     .replace(/<script\s+[^>]*id=["']openpdf-initial-tool["'][^>]*>[\s\S]*?<\/script>\s*/gi, '');
 }
@@ -598,6 +602,7 @@ function injectSeoIntoHtmlTemplate(rawTemplateHtml, { tool, siteOrigin, basePath
   const canonicalUrl = tool ? `${siteOrigin}${basePath}${tool.slug}/` : homeUrl;
   const ogImageUrl = `${siteOrigin}${basePath}og-openpdf.svg`;
   const faviconHref = `${basePath}favicon.svg`;
+  const appleTouchIconHref = `${basePath}apple-touch-icon.png`;
   const manifestHref = `${basePath}manifest.webmanifest`;
 
   const jsonLd = buildJsonLdGraph({ tool, canonicalUrl, homeUrl });
@@ -608,11 +613,16 @@ function injectSeoIntoHtmlTemplate(rawTemplateHtml, { tool, siteOrigin, basePath
 
   const headBlock = [
     `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />`,
+    `<meta name="apple-mobile-web-app-title" content="OpenPDF" />`,
+    `<meta name="apple-mobile-web-app-capable" content="yes" />`,
+    `<meta name="mobile-web-app-capable" content="yes" />`,
+    `<meta name="apple-mobile-web-app-status-bar-style" content="default" />`,
     `<title>${escapeHtml(title)}</title>`,
     `<meta name="description" content="${escapeHtml(description)}" />`,
     `<meta name="keywords" content="${escapeHtml(keywords)}" />`,
     `<link rel="canonical" href="${escapeHtml(canonicalUrl)}" />`,
     `<link rel="icon" type="image/svg+xml" href="${escapeHtml(faviconHref)}" />`,
+    `<link rel="apple-touch-icon" sizes="180x180" href="${escapeHtml(appleTouchIconHref)}" />`,
     `<link rel="manifest" href="${escapeHtml(manifestHref)}" />`,
     `<meta property="og:type" content="website" />`,
     `<meta property="og:site_name" content="OpenPDF" />`,
@@ -772,14 +782,149 @@ export function generateSeoPages(
   fs.writeFileSync(sitemapPath, buildSitemapXml(siteOrigin, basePath), 'utf8');
   fs.writeFileSync(robotsPath, buildRobotsTxt(siteOrigin, basePath), 'utf8');
 
+  // 5. Rewrite dist/manifest.webmanifest (if present) with base-aware paths
+  const manifestDistPath = path.join(resolvedDistDir, 'manifest.webmanifest');
+  if (fs.existsSync(manifestDistPath)) {
+    const rawManifest = JSON.parse(fs.readFileSync(manifestDistPath, 'utf8'));
+    const toBaseHref = (p) => `${basePath}${String(p || '').replace(/^\/+/, '')}`;
+    rawManifest.id = basePath;
+    rawManifest.start_url = basePath;
+    rawManifest.scope = basePath;
+    if (Array.isArray(rawManifest.icons)) {
+      rawManifest.icons = rawManifest.icons.map((ic) => ({ ...ic, src: toBaseHref(ic.src) }));
+    }
+    if (Array.isArray(rawManifest.screenshots)) {
+      rawManifest.screenshots = rawManifest.screenshots.map((sc) => ({
+        ...sc,
+        src: toBaseHref(sc.src),
+      }));
+    }
+    if (Array.isArray(rawManifest.shortcuts)) {
+      rawManifest.shortcuts = rawManifest.shortcuts.map((sh) => ({
+        ...sh,
+        url: toBaseHref(sh.url),
+        icons: Array.isArray(sh.icons)
+          ? sh.icons.map((ic) => ({ ...ic, src: toBaseHref(ic.src) }))
+          : sh.icons,
+      }));
+    }
+    if (Array.isArray(rawManifest.file_handlers)) {
+      rawManifest.file_handlers = rawManifest.file_handlers.map((fh) => ({
+        ...fh,
+        action: toBaseHref(fh.action),
+      }));
+    }
+    fs.writeFileSync(manifestDistPath, `${JSON.stringify(rawManifest, null, 2)}\n`, 'utf8');
+  }
+
+  // 6. Build deterministic content-hashed Offline Service Worker (`dist/sw.js`)
+  const swResult = generateOfflineServiceWorker(resolvedDistDir, basePath);
+
   return {
     distDir: resolvedDistDir,
     rootIndexPath,
     notFoundPath,
     sitemapPath,
     robotsPath,
+    swPath: swResult.swPath,
+    cacheName: swResult.cacheName,
+    precacheUrls: swResult.precacheUrls,
     toolCount: generatedToolPages.length,
     generatedToolPages,
+  };
+}
+
+function collectFilesRecursivePosix(rootDir, currentDir = rootDir) {
+  if (!fs.existsSync(currentDir)) return [];
+  const entries = fs.readdirSync(currentDir, { withFileTypes: true });
+  const results = [];
+  for (const entry of entries) {
+    const full = path.join(currentDir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...collectFilesRecursivePosix(rootDir, full));
+    } else if (entry.isFile()) {
+      results.push(path.relative(rootDir, full).split(path.sep).join('/'));
+    }
+  }
+  return results.sort();
+}
+
+export function generateOfflineServiceWorker(distDir, basePathArg = '/') {
+  const resolvedDistDir = path.resolve(distDir);
+  const basePath = normalizeBasePath(basePathArg);
+
+  const precacheSet = new Set();
+  const hashInputs = [];
+
+  const addEntry = (routeUrl, diskRelPath) => {
+    const fullDiskPath = path.join(resolvedDistDir, diskRelPath);
+    if (!fs.existsSync(fullDiskPath)) return;
+    precacheSet.add(routeUrl);
+    hashInputs.push({ routeUrl, fullDiskPath });
+  };
+
+  addEntry(basePath, 'index.html');
+  addEntry(`${basePath}404.html`, '404.html');
+  for (const tool of SEO_TOOL_CATALOG) {
+    addEntry(`${basePath}${tool.slug}/`, `${tool.slug}/index.html`);
+  }
+
+  const assetsDir = path.join(resolvedDistDir, 'assets');
+  for (const assetRel of collectFilesRecursivePosix(assetsDir)) {
+    addEntry(`${basePath}assets/${assetRel}`, `assets/${assetRel}`);
+  }
+
+  for (const file of [
+    'manifest.webmanifest',
+    'favicon.svg',
+    'apple-touch-icon.png',
+    'icon-192.png',
+    'icon-512.png',
+    'icon-maskable-512.png',
+    'og-openpdf.svg',
+    'llms.txt',
+  ]) {
+    addEntry(`${basePath}${file}`, file);
+  }
+
+  const precacheUrls = Array.from(precacheSet);
+
+  const hasher = crypto.createHash('sha256');
+  hasher.update(`base:${basePath}\n`);
+  for (const item of hashInputs) {
+    hasher.update(`url:${item.routeUrl}\n`);
+    hasher.update(fs.readFileSync(item.fullDiskPath));
+    hasher.update('\n');
+  }
+  const shortHash = hasher.digest('hex').slice(0, 10);
+  const cacheName = `openpdf-v3.3-${shortHash}`;
+
+  const templateSwPath = path.resolve(
+    path.dirname(fileURLToPath(import.meta.url)),
+    '../public/sw.js',
+  );
+  const rawSwTemplate = fs.readFileSync(templateSwPath, 'utf8');
+  const injectedSw = rawSwTemplate
+    .replace(
+      /const CACHE_NAME = ['"][^'"]+['"];/,
+      `const CACHE_NAME = ${JSON.stringify(cacheName)};`,
+    )
+    .replace(
+      /const BASE_PATH = ['"][^'"]+['"];/,
+      `const BASE_PATH = ${JSON.stringify(basePath)};`,
+    )
+    .replace(
+      /const PRECACHE_URLS = \[[\s\S]*?\];/,
+      `const PRECACHE_URLS = ${JSON.stringify(precacheUrls, null, 2)};`,
+    );
+
+  const swPath = path.join(resolvedDistDir, 'sw.js');
+  fs.writeFileSync(swPath, injectedSw, 'utf8');
+
+  return {
+    swPath,
+    cacheName,
+    precacheUrls,
   };
 }
 
@@ -791,10 +936,11 @@ const isCliEntrypoint =
 
 if (isCliEntrypoint) {
   const cliDistDir = process.argv[2] || 'dist';
-  const cliOrigin = process.argv[3] || process.env.OPENPDF_SITE_ORIGIN || DEFAULT_SITE_ORIGIN;
-  const cliBasePath = process.argv[4] || process.env.VITE_BASE_PATH || DEFAULT_BASE_PATH;
+  const cliOrigin =
+    process.argv[3] || process.env.OPENPDF_SITE_ORIGIN || 'https://openpdf.bennyhwang.me';
+  const cliBasePath = process.argv[4] || process.env.VITE_BASE_PATH || '/';
   const result = generateSeoPages(cliDistDir, cliOrigin, cliBasePath);
   console.log(
-    `[OpenPDF SEO] Enriched root index.html + 404.html, generated ${result.toolCount} static tool routes, sitemap.xml, and robots.txt in ${result.distDir}`,
+    `[OpenPDF SEO + PWA] Enriched index.html + 404.html, ${result.toolCount} static tool routes, sitemap.xml, robots.txt, and ${result.cacheName} (${result.precacheUrls.length} precached URLs) in ${result.distDir}`,
   );
 }
