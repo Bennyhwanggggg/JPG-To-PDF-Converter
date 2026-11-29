@@ -1,25 +1,30 @@
 import '@testing-library/jest-dom/vitest';
 
-// Polyfill native <dialog> methods in jsdom if missing
-if (typeof HTMLDialogElement !== 'undefined') {
-  if (!HTMLDialogElement.prototype.showModal) {
-    HTMLDialogElement.prototype.showModal = function showModal() {
-      this.setAttribute('open', '');
+if (typeof URL !== 'undefined') {
+  let blobCounter = 0;
+  if (typeof URL.createObjectURL !== 'function') {
+    URL.createObjectURL = () => {
+      blobCounter += 1;
+      return `blob:vitest-mock-${blobCounter}`;
     };
   }
-  if (!HTMLDialogElement.prototype.close) {
-    HTMLDialogElement.prototype.close = function close() {
-      this.removeAttribute('open');
-      this.dispatchEvent(new Event('close'));
-    };
+  if (typeof URL.revokeObjectURL !== 'function') {
+    URL.revokeObjectURL = () => {};
   }
 }
 
-if (typeof URL !== 'undefined') {
-  if (!URL.createObjectURL) {
-    URL.createObjectURL = () => 'blob:mock-studio-url';
-  }
-  if (!URL.revokeObjectURL) {
-    URL.revokeObjectURL = () => {};
-  }
+if (typeof window !== 'undefined' && typeof window.matchMedia !== 'function') {
+  Object.defineProperty(window, 'matchMedia', {
+    writable: true,
+    value: (query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    }),
+  });
 }

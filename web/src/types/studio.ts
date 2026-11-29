@@ -1,134 +1,143 @@
-export type ToolMode = 'organize' | 'images-to-pdf' | 'pdf-to-images' | 'split';
-
-export type OrganizeViewMode = 'pages' | 'documents';
-
-export type PageSizePreset = 'fit' | 'a4' | 'letter' | 'legal';
-
-export type PageOrientation = 'auto' | 'portrait' | 'landscape';
-
-export type MarginPreset = 'none' | 'small' | 'medium' | 'large';
-
-export type ImageFitMode = 'contain' | 'cover' | 'stretch';
-
-export type ImageExportFormat = 'png' | 'jpeg' | 'webp' | 'bmp';
-
-export type DpiPreset = 72 | 150 | 300;
-
-export type PageNumberPosition = 'none' | 'bottom-center' | 'bottom-right' | 'top-right';
-
-export type PageNumberFormat = 'n' | 'page-n' | 'n-of-total';
-
-export type SplitMode = 'extract-selected' | 'custom-ranges' | 'every-n' | 'burst';
+export type StudioMode = 'organize' | 'img2pdf' | 'pdf2img' | 'split';
 
 export type RotationAngle = 0 | 90 | 180 | 270;
 
-export type SupportedImageFormat =
+export type SupportedFormat =
   | 'jpeg'
   | 'png'
   | 'webp'
   | 'gif'
   | 'bmp'
+  | 'tiff'
   | 'svg'
   | 'avif'
-  | 'tiff'
-  | 'ico';
+  | 'ico'
+  | 'heic'
+  | 'pdf';
 
-export interface StudioDocument {
+export type PageSizePreset = 'a4' | 'letter' | 'legal' | 'fit';
+export type OrientationPreset = 'auto' | 'portrait' | 'landscape';
+export type MarginPreset = 'none' | 'small' | 'medium' | 'large' | 'custom';
+export type ImageCompressionPreset = 'lossless' | 'balanced' | 'compact';
+
+export type PageNumberTemplate =
+  | 'Page {n} of {total}'
+  | '{n} / {total}'
+  | 'Page {n}'
+  | '{n}';
+
+export type PageNumberPosition =
+  | 'bottom-center'
+  | 'bottom-right'
+  | 'bottom-left'
+  | 'top-right'
+  | 'top-center';
+
+export type WatermarkStyle = 'diagonal' | 'center';
+
+export type ImageOutputFormat = 'png' | 'jpeg' | 'webp';
+export type ExportDpi = 72 | 150 | 300;
+
+export type SplitStrategy = 'custom-ranges' | 'extract-selected' | 'every-n' | 'burst';
+
+export interface SourceDocument {
   id: string;
   name: string;
-  kind: 'pdf' | 'image';
-  formatLabel: string;
-  mimeType: string;
+  format: SupportedFormat;
   sizeBytes: number;
-  rawBytes: Uint8Array;
   pageCount: number;
-  addedAt: number;
+  /** Raw original file bytes kept once per source document and shared by reference across snapshots. */
+  bytes: Uint8Array;
 }
 
-export interface StudioPageItem {
+export interface WorkspacePage {
   id: string;
   docId: string;
-  docName: string;
-  kind: 'pdf-page' | 'image' | 'blank';
-  formatLabel: string;
-  /** 0-based page index inside the source PDF or multi-frame TIFF */
+  sourceName: string;
+  sourceFormat: SupportedFormat;
+  /** 0-based page or frame index inside the source document (e.g. PDF page or multi-page TIFF frame). */
   sourcePageIndex: number;
-  /** Intrinsic pixel or PDF-point width (unrotated) */
   width: number;
-  /** Intrinsic pixel or PDF-point height (unrotated) */
   height: number;
-  /** User-applied extra clockwise rotation */
   rotation: RotationAngle;
-  /** Data URL or Object URL for fast grid display */
+  /** Bounded-resolution preview URL (`blob:` or `data:`) shared across undo/redo snapshots. */
   thumbnailUrl: string;
-  /** Optional higher-res Data URL for lightbox preview if image */
-  previewUrl?: string;
-  /** Decoded RGBA or normalized PNG/JPEG bytes for non-native formats like TIFF/ICO */
-  normalizedImageBytes?: Uint8Array;
-  normalizedImageMime?: 'image/png' | 'image/jpeg';
-  rgba?: Uint8Array;
-  hasAlpha?: boolean;
+  /** Optional pre-normalized lossless PNG bytes for multi-frame TIFF / ICO / fallback BMP frames. */
+  normalizedPngBytes?: Uint8Array;
+  /** Optional EXIF orientation already accounted for in dimensions/thumbnail. */
   exifOrientation?: number;
-  selected: boolean;
 }
 
-export interface PdfExportSettings {
+export interface PdfExportOptions {
+  outputName: string;
   pageSize: PageSizePreset;
-  orientation: PageOrientation;
-  margin: MarginPreset;
-  imageFit: ImageFitMode;
+  orientation: OrientationPreset;
+  marginPreset: MarginPreset;
+  customMarginMm: number;
   backgroundColor: string;
+  compression: ImageCompressionPreset;
   jpegQuality: number;
-  compressImages: boolean;
+  pageRangeFilter: string;
+  pageNumbersEnabled: boolean;
+  pageNumberTemplate: PageNumberTemplate;
   pageNumberPosition: PageNumberPosition;
-  pageNumberFormat: PageNumberFormat;
+  pageNumberFontSize: number;
   watermarkText: string;
+  watermarkStyle: WatermarkStyle;
   watermarkOpacity: number;
-  outputFilename: string;
-  title: string;
-  author: string;
+  watermarkFontSize: number;
+  watermarkColor: string;
+  metadataTitle: string;
+  metadataAuthor: string;
 }
 
-export interface PdfToImagesSettings {
-  format: ImageExportFormat;
-  dpi: DpiPreset;
-  quality: number;
-  rangeInput: string;
-  zipFilename: string;
+export interface ImageExportOptions {
+  outputName: string;
+  format: ImageOutputFormat;
+  dpi: ExportDpi;
+  jpegQuality: number;
+  backgroundColor: string;
+  pageRangeFilter: string;
 }
 
-export interface SplitSettings {
-  mode: SplitMode;
-  rangeInput: string;
-  everyN: number;
-  outputPrefix: string;
+export interface SplitExportOptions {
+  outputName: string;
+  strategy: SplitStrategy;
+  rangeExpression: string;
+  mergeRangesIntoSinglePdf: boolean;
+  everyNPages: number;
 }
 
-export interface RenderedImageOutput {
-  id: string;
+export interface IndividualExportItem {
   filename: string;
-  format: ImageExportFormat;
   mimeType: string;
-  width: number;
-  height: number;
-  dpi: DpiPreset;
-  sizeBytes: number;
-  bytes: Uint8Array;
-  previewUrl: string;
+  blob: Blob;
   pageNumber: number;
-  sourceDocName: string;
 }
 
-export interface SplitOutputFile {
+export interface ExportArtifact {
   filename: string;
-  pageCount: number;
-  label: string;
-  bytes: Uint8Array;
+  mimeType: string;
+  blob: Blob;
+  sizeBytes: number;
+  itemCount: number;
+  summary: string;
+  createdAtMs: number;
+  individualItems?: IndividualExportItem[];
 }
 
-export interface ToastMessage {
+export interface ImportIssue {
   id: string;
-  type: 'success' | 'error' | 'info';
+  filename: string;
+  code: 'heic-unsupported' | 'encrypted-pdf' | 'corrupt-file' | 'unsupported-format';
   title: string;
-  detail?: string;
+  message: string;
+  cliHint?: string;
+}
+
+export interface ActionToast {
+  id: string;
+  message: string;
+  kind: 'info' | 'success' | 'warning';
+  canUndo?: boolean;
 }

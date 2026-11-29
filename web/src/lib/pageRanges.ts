@@ -1,214 +1,178 @@
-export interface SelectionRangeResult {
-  indices: number[];
-  error: string | null;
+const naturalCollator = new Intl.Collator(undefined, {
+  numeric: true,
+  sensitivity: 'base',
+});
+
+export function naturalCompare(a: string, b: string): number {
+  return naturalCollator.compare(a, b);
 }
 
-export interface SplitRangeGroup {
-  label: string;
-  indices: number[];
+export function sortFilesNaturally<T extends { name: string }>(files: readonly T[]): T[] {
+  return [...files].sort((a, b) => naturalCompare(a.name, b.name));
 }
 
-export interface SplitRangeGroupsResult {
-  groups: SplitRangeGroup[];
-  error: string | null;
+export interface ParsedPageRanges {
+  /** Ordered 0-based page indices matching the user's range expression. */
+  indices: number[];
+  /** Individual 0-based segments (for split-by-range mode). */
+  segments: { label: string; indices: number[] }[];
+}
+
+export interface PageRangeValidationResult {
+  valid: boolean;
+  error?: string;
+  parsed?: ParsedPageRanges;
 }
 
 /**
- * Parses a human-friendly 1-based page range string such as "1-3, 5, 8-10"
- * into deduplicated, sorted 0-based page indices.
+ * Parses human-friendly 1-based inclusive range expressions like:
+ *   "1-3, 5, 8-10"
+ * Empty/whitespace expression resolves to all pages [0 .. totalPages - 1].
  */
-export function parseSelectionRange(input: string, totalPages: number): SelectionRangeResult {
-  const trimmed = input.trim();
+export function parsePageRangeExpression(
+  expression: string,
+  totalPages: number,
+  options?: { deduplicate?: boolean; allowEmptyAsAll?: boolean }
+): PageRangeValidationResult {
+  const deduplicate = options?.deduplicate ?? false;
+  const allowEmptyAsAll = options?.allowEmptyAsAll ?? true;
+  const trimmed = expression.trim();
+
   if (totalPages <= 0) {
-    return { indices: [], error: trimmed ? 'No pages available to select.' : null };
+    return { valid: false, error: 'Workspace has no pages yet.' };
   }
+
   if (!trimmed) {
-    return { indices: [], error: null };
+    if (!allowEmptyAsAll) {
+      return { valid: false, error: 'Enter at least one page or range (e.g. 1-3, 5).' };
+    }
+    const all = Array.from({ length: totalPages }, (_, idx) => idx);
+    return {
+      valid: true,
+      parsed: {
+        indices: all,
+        segments: [{ label: `1-${totalPages}`, indices: all }],
+      },
+    };
   }
 
-  const parts = trimmed.split(',').map((p) => p.trim()).filter(Boolean);
-  if (parts.length === 0) {
-    return { indices: [], error: null };
-  }
-
+  const rawTokens = trimmed.split(',');
+  const allIndices: number[] = [];
   const seen = new Set<number>();
+  const segments: { label: string; indices: number[] }[] = [];
 
-  for (const part of parts) {
-    const rangeMatch = /^(\d+)\s*-\s*(\d+)$/.exec(part);
-    const singleMatch = /^(\d+)$/.exec(part);
+  for (const rawToken of rawTokens) {
+    const token = rawToken.trim();
+    if (!token) {
+      return {
+        valid: false,
+        error: 'Empty range segment detected. Use comma-separated values like "1-3, 5".',
+      };
+    }
 
+    const singleMatch = /^(\d+)$/.exec(token);
     if (singleMatch) {
-      const pageNum = Number.parseInt(singleMatch[1], 10);
-      if (pageNum < 1 || pageNum > totalPages) {
+      const pageNum = Number(singleMatch[1]);
+      if (pageNum < 1) {
         return {
-          indices: [],
-          error: `Page ${pageNum} is out of bounds (valid range: 1-${totalPages}).`,
+          valid: false,
+          error: `Page numbers start at 1 (got "${token}").`,
         };
       }
-      seen.add(pageNum - 1);
-    } else if (rangeMatch) {
-      const start = Number.parseInt(rangeMatch[1], 10);
-      const end = Number.parseInt(rangeMatch[2], 10);
-      if (start < 1 || end < 1 || start > totalPages || end > totalPages) {
+      if (pageNum > totalPages) {
         return {
-          indices: [],
-          error: `Range "${part}" is out of bounds (valid range: 1-${totalPages}).`,
+          valid: false,
+          error: `Page ${pageNum} exceeds workspace page count (${totalPages}).`,
+        };
+      }
+      const zeroIdx = pageNum - 1;
+      segments.push({ label: `${pageNum}`, indices: [zeroIdx] });
+      if (!deduplicate || !seen.has(zeroIdx)) {
+        seen.add(zeroIdx);
+        allIndices.push(zeroIdx);
+      }
+      continue;
+    }
+
+    const rangeMatch = /^(\d+)\s*-\s*(\d+)$/.exec(token);
+    if (rangeMatch) {
+      const start = Number(rangeMatch[1]);
+      const end = Number(rangeMatch[2]);
+      if (start < 1 || end < 1) {
+        return {
+          valid: false,
+          error: `Page numbers start at 1 (got "${token}").`,
         };
       }
       if (start > end) {
         return {
-          indices: [],
-          error: `Range "${part}" must have start <= end.`,
+          valid: false,
+          error: `Invalid descending range "${token}" — start page must be <= end page.`,
         };
       }
-      for (let p = start; p <= end; p++) {
-        seen.add(p - 1);
+      if (end > totalPages) {
+        return {
+          valid: false,
+          error: `Range "${token}" exceeds workspace page count (${totalPages}).`,
+        };
       }
-    } else {
-      return {
-        indices: [],
-        error: `Invalid range token "${part}". Example: 1-3, 5`,
-      };
+      const segIndices: number[] = [];
+      for (let p = start; p <= end; p++) {
+        const zeroIdx = p - 1;
+        segIndices.push(zeroIdx);
+        if (!deduplicate || !seen.has(zeroIdx)) {
+          seen.add(zeroIdx);
+          allIndices.push(zeroIdx);
+        }
+      }
+      segments.push({
+        label: start === end ? `${start}` : `${start}-${end}`,
+        indices: segIndices,
+      });
+      continue;
     }
+
+    return {
+      valid: false,
+      error: `Malformed range token "${token}". Expected numbers or ranges like "1-3, 5".`,
+    };
   }
 
   return {
-    indices: Array.from(seen).sort((a, b) => a - b),
-    error: null,
+    valid: true,
+    parsed: {
+      indices: allIndices,
+      segments,
+    },
   };
 }
 
-/**
- * Parses comma-separated custom split ranges (e.g. "1-2, 3-5, 6") into separate output PDF groups.
- */
-export function parseSplitRangeGroups(input: string, totalPages: number): SplitRangeGroupsResult {
-  const trimmed = input.trim();
-  if (totalPages <= 0) {
-    return { groups: [], error: 'Load at least one page before splitting.' };
-  }
-  if (!trimmed) {
-    return { groups: [], error: 'Enter at least one page range (e.g. 1-2, 3-5).' };
-  }
-
-  const parts = trimmed.split(',').map((p) => p.trim()).filter(Boolean);
-  if (parts.length === 0) {
-    return { groups: [], error: 'Enter at least one page range (e.g. 1-2, 3-5).' };
-  }
-
-  const groups: SplitRangeGroup[] = [];
-
-  for (const part of parts) {
-    const rangeMatch = /^(\d+)\s*-\s*(\d+)$/.exec(part);
-    const singleMatch = /^(\d+)$/.exec(part);
-
-    if (singleMatch) {
-      const pageNum = Number.parseInt(singleMatch[1], 10);
-      if (pageNum < 1 || pageNum > totalPages) {
-        return {
-          groups: [],
-          error: `Page ${pageNum} is out of bounds (1-${totalPages}).`,
-        };
-      }
-      groups.push({
-        label: `p${pageNum}`,
-        indices: [pageNum - 1],
-      });
-    } else if (rangeMatch) {
-      const start = Number.parseInt(rangeMatch[1], 10);
-      const end = Number.parseInt(rangeMatch[2], 10);
-      if (start < 1 || end < 1 || start > totalPages || end > totalPages) {
-        return {
-          groups: [],
-          error: `Range "${part}" is out of bounds (1-${totalPages}).`,
-        };
-      }
-      if (start > end) {
-        return {
-          groups: [],
-          error: `Range "${part}" must have start <= end.`,
-        };
-      }
-      const indices: number[] = [];
-      for (let p = start; p <= end; p++) {
-        indices.push(p - 1);
-      }
-      groups.push({
-        label: start === end ? `p${start}` : `p${start}-${end}`,
-        indices,
-      });
-    } else {
-      return {
-        groups: [],
-        error: `Invalid range token "${part}". Use syntax like 1-2, 3-5.`,
-      };
-    }
-  }
-
-  return { groups, error: null };
-}
-
-/**
- * Splits totalPages into fixed chunks of size `everyN`.
- */
-export function buildEveryNGroups(totalPages: number, everyN: number): SplitRangeGroup[] {
-  if (totalPages <= 0) return [];
-  const step = Math.max(1, Math.floor(everyN));
-  const groups: SplitRangeGroup[] = [];
-  for (let i = 0; i < totalPages; i += step) {
-    const end = Math.min(totalPages, i + step);
+export function chunkPageIndices(
+  totalPages: number,
+  chunkSize: number
+): { label: string; indices: number[] }[] {
+  const safeSize = Math.max(1, Math.floor(chunkSize));
+  const chunks: { label: string; indices: number[] }[] = [];
+  for (let start = 0; start < totalPages; start += safeSize) {
+    const end = Math.min(totalPages, start + safeSize);
     const indices: number[] = [];
-    for (let p = i; p < end; p++) {
-      indices.push(p);
+    for (let i = start; i < end; i++) {
+      indices.push(i);
     }
-    const startOneBased = i + 1;
-    const endOneBased = end;
-    groups.push({
-      label: startOneBased === endOneBased ? `p${startOneBased}` : `p${startOneBased}-${endOneBased}`,
+    chunks.push({
+      label: start + 1 === end ? `${start + 1}` : `${start + 1}-${end}`,
       indices,
     });
   }
-  return groups;
+  return chunks;
 }
 
-/**
- * Bursts each page into its own 1-page group.
- */
-export function buildBurstGroups(totalPages: number): SplitRangeGroup[] {
-  const padWidth = Math.max(2, String(totalPages).length);
-  const groups: SplitRangeGroup[] = [];
-  for (let i = 0; i < totalPages; i++) {
-    groups.push({
-      label: `page-${String(i + 1).padStart(padWidth, '0')}`,
-      indices: [i],
-    });
-  }
-  return groups;
-}
-
-/**
- * Formats 0-based indices into compact 1-based range string (e.g. [0,1,2,4] -> "1-3, 5").
- */
-export function formatIndicesAsRange(indices: number[]): string {
-  if (indices.length === 0) return '';
-  const sorted = Array.from(new Set(indices))
-    .filter((n) => n >= 0 && Number.isInteger(n))
-    .sort((a, b) => a - b);
-  if (sorted.length === 0) return '';
-
-  const ranges: string[] = [];
-  let rangeStart = sorted[0];
-  let prev = sorted[0];
-
-  for (let i = 1; i < sorted.length; i++) {
-    const curr = sorted[i];
-    if (curr === prev + 1) {
-      prev = curr;
-    } else {
-      ranges.push(rangeStart === prev ? `${rangeStart + 1}` : `${rangeStart + 1}-${prev + 1}`);
-      rangeStart = curr;
-      prev = curr;
-    }
-  }
-  ranges.push(rangeStart === prev ? `${rangeStart + 1}` : `${rangeStart + 1}-${prev + 1}`);
-  return ranges.join(', ');
+export function sanitizeOutputStem(raw: string, fallback = 'studio-export'): string {
+  const withoutExt = raw.trim().replace(/\.(pdf|zip|png|jpe?g|webp)$/i, '');
+  const cleaned = withoutExt
+    .replace(/[<>:"/\\|?*\u0000-\u001F]+/g, '-')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^[.-]+|[.-]+$/g, '');
+  return cleaned || fallback;
 }

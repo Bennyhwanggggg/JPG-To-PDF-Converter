@@ -1,17 +1,17 @@
 {
   "name": "jpg-to-pdf-web-studio",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.0.0",
   "type": "module",
-  "engines": {
-    "node": ">=22.0.0"
-  },
+  "description": "100% client-side Image & PDF Studio optimized for Mobile Safari and Desktop",
   "scripts": {
     "dev": "vite",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc -b --noEmit",
     "test": "vitest run",
-    "build": "vite build",
-    "preview": "vite preview",
+    "test:watch": "vitest",
+    "build": "tsc -b --noEmit && vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "pretest:e2e": "node scripts/ensure-playwright-browsers.mjs",
     "test:e2e": "playwright test"
   },
   "dependencies": {
@@ -25,18 +25,20 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.51.0",
-    "@tailwindcss/vite": "^4.3.5",
+    "@tailwindcss/vite": "^4.0.9",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.2.0",
     "@testing-library/user-event": "^14.6.1",
     "@types/node": "^22.13.5",
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",
-    "@vitejs/plugin-react": "^6.3.0",
+    "@vitejs/plugin-react": "^4.3.4",
     "jsdom": "^26.0.0",
-    "tailwindcss": "^4.3.5",
+    "pngjs": "^7.0.0",
+    "@types/pngjs": "^6.0.5",
+    "tailwindcss": "^4.0.9",
     "typescript": "^5.7.3",
-    "vite": "^8.4.0",
-    "vitest": "^5.1.2"
+    "vite": "^6.2.0",
+    "vitest": "^3.0.7"
   }
 }

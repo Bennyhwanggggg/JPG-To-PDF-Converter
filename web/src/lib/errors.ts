@@ -1,86 +1,74 @@
-export class StudioFileError extends Error {
-  readonly code: 'encrypted-pdf' | 'corrupt-pdf' | 'corrupt-image' | 'unsupported-heic' | 'unsupported-format';
-  readonly filename: string;
+export type StudioErrorCode =
+  | 'heic-unsupported'
+  | 'encrypted-pdf'
+  | 'corrupt-file'
+  | 'unsupported-format'
+  | 'invalid-range';
+
+export class StudioError extends Error {
+  readonly code: StudioErrorCode;
+  readonly filename?: string;
+  readonly cliHint?: string;
 
   constructor(
-    code: StudioFileError['code'],
-    filename: string,
+    code: StudioErrorCode,
     message: string,
+    options?: { filename?: string; cliHint?: string }
   ) {
     super(message);
-    this.name = 'StudioFileError';
+    this.name = 'StudioError';
     this.code = code;
-    this.filename = filename;
+    this.filename = options?.filename;
+    this.cliHint = options?.cliHint;
   }
 }
 
-export function isEncryptedPdfError(err: unknown): boolean {
-  if (!err) return false;
-  if (err instanceof StudioFileError && err.code === 'encrypted-pdf') return true;
-  const name = err instanceof Error ? err.name : '';
-  const msg = err instanceof Error ? err.message : String(err);
-  return (
-    name === 'PasswordException' ||
-    name === 'EncryptedPDFError' ||
-    /password|encrypted|decrypt/i.test(msg)
-  );
-}
-
-export function translatePdfError(err: unknown, filename: string): StudioFileError {
-  if (err instanceof StudioFileError) return err;
-  if (isEncryptedPdfError(err)) {
-    return new StudioFileError(
-      'encrypted-pdf',
-      filename,
-      `${filename} is password-protected. Please unlock or decrypt it before uploading.`,
+export class HeicUnsupportedError extends StudioError {
+  constructor(filename: string) {
+    const safeName = filename || 'photo.heic';
+    super(
+      'heic-unsupported',
+      `Your browser does not include a native HEIC/HEIF decoder for "${safeName}" (Safari on iOS/macOS supports HEIC natively; Chromium and Firefox typically do not). Export the photo as JPEG/PNG first, or convert locally via the Python CLI with pillow-heif.`,
+      {
+        filename: safeName,
+        cliHint: `pip install pillow-heif && imgpdf img2pdf "${safeName}" -o output.pdf`,
+      }
     );
+    this.name = 'HeicUnsupportedError';
   }
-  return new StudioFileError(
-    'corrupt-pdf',
-    filename,
-    `${filename} appears corrupt or is not a valid PDF file.`,
-  );
 }
 
-export function translateImageError(err: unknown, filename: string): StudioFileError {
-  if (err instanceof StudioFileError) return err;
-  return new StudioFileError(
-    'corrupt-image',
-    filename,
-    `${filename} appears corrupt or is not a valid image file.`,
-  );
+export class EncryptedPdfError extends StudioError {
+  constructor(filename: string) {
+    super(
+      'encrypted-pdf',
+      `"${filename}" is password-protected or encrypted. Remove password protection first before importing it into the browser studio.`,
+      { filename }
+    );
+    this.name = 'EncryptedPdfError';
+  }
 }
 
-export function createHeicUnsupportedError(filename: string): StudioFileError {
-  return new StudioFileError(
-    'unsupported-heic',
-    filename,
-    `${filename} uses HEIC/HEIF encoding, which this browser cannot decode natively. Convert to JPG/PNG or use the Python CLI (pip install pillow-heif && python main.py img2pdf "${filename}" -o output.pdf).`,
-  );
+export class CorruptDocumentError extends StudioError {
+  constructor(filename: string, detail?: string) {
+    super(
+      'corrupt-file',
+      detail
+        ? `"${filename}" could not be decoded (${detail}). Verify that the file is not empty, truncated, or damaged.`
+        : `"${filename}" appears to be empty, truncated, or corrupted and could not be decoded.`,
+      { filename }
+    );
+    this.name = 'CorruptDocumentError';
+  }
 }
 
-export function translateStudioFileError(
-  err: unknown,
-  filename: string,
-  hint: 'pdf' | 'image' | 'unknown' = 'unknown',
-): StudioFileError {
-  if (err instanceof StudioFileError) return err;
-  if (isEncryptedPdfError(err)) {
-    return translatePdfError(err, filename);
+export class UnsupportedFormatError extends StudioError {
+  constructor(filename: string) {
+    super(
+      'unsupported-format',
+      `"${filename}" is not a supported format. Drop PDF, JPG, PNG, WebP, GIF, BMP, TIFF, SVG, AVIF, ICO, or HEIC files.`,
+      { filename }
+    );
+    this.name = 'UnsupportedFormatError';
   }
-  const lower = filename.toLowerCase();
-  if (lower.endsWith('.heic') || lower.endsWith('.heif')) {
-    return createHeicUnsupportedError(filename);
-  }
-  if (hint === 'pdf' || lower.endsWith('.pdf')) {
-    return translatePdfError(err, filename);
-  }
-  if (hint === 'image') {
-    return translateImageError(err, filename);
-  }
-  return new StudioFileError(
-    'unsupported-format',
-    filename,
-    `${filename} is not a supported PDF or image format. Supported: PDF, JPG, PNG, WebP, GIF, BMP, SVG, AVIF, TIFF, ICO.`,
-  );
 }

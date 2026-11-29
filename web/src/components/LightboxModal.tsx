@@ -1,228 +1,290 @@
-import { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
-  Loader2,
   RotateCcw,
   RotateCw,
+  Trash2,
   X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { renderHighResPdfPreview } from '../lib/pdfEngine';
-import type { StudioDocument, StudioPageItem } from '../types/studio';
+import { renderPageHighResPreview } from '../lib/pdfEngine';
+import type { SourceDocument, WorkspacePage } from '../types/studio';
 
 interface LightboxModalProps {
-  pageIndex: number | null;
-  pages: StudioPageItem[];
-  documentsById: Map<string, StudioDocument>;
-  onClose: () => void;
-  onNavigate: (nextIndex: number) => void;
-  onRotatePage: (pageId: string, delta: 90 | -90) => void;
+  pages: readonly WorkspacePage[];
+  documents: readonly SourceDocument[];
+  activePageId: string | null;
+  onSelectPageId: (id: string | null) => void;
+  onRotatePage: (id: string, delta: 90 | -90) => void;
+  onDeletePage: (id: string) => void;
 }
 
-export function LightboxModal({
-  pageIndex,
+export const LightboxModal: React.FC<LightboxModalProps> = ({
   pages,
-  documentsById,
-  onClose,
-  onNavigate,
+  documents,
+  activePageId,
+  onSelectPageId,
   onRotatePage,
-}: LightboxModalProps) {
-  const dialogRef = useRef<HTMLDialogElement | null>(null);
-  const [zoom, setZoom] = useState(1);
+  onDeletePage,
+}) => {
+  const [zoomed, setZoomed] = useState(false);
   const [highResUrl, setHighResUrl] = useState<string | null>(null);
-  const [loadingHiRes, setLoadingHiRes] = useState(false);
+  const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
+  const activePointersRef = useRef<Set<number>>(new Set());
 
-  const activePage = pageIndex !== null ? pages[pageIndex] ?? null : null;
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-
-    if (activePage) {
-      if (!dialog.open && typeof dialog.showModal === 'function') {
-        dialog.showModal();
-      }
-    } else if (dialog.open && typeof dialog.close === 'function') {
-      dialog.close();
-    }
-  }, [activePage]);
+  const activeIndex = activePageId ? pages.findIndex((p) => p.id === activePageId) : -1;
+  const page = activeIndex >= 0 ? pages[activeIndex] : null;
 
   useEffect(() => {
-    setZoom(1);
-    if (!activePage) {
+    setZoomed(false);
+  }, [activePageId]);
+
+  useEffect(() => {
+    if (!page) {
       setHighResUrl(null);
       return;
     }
 
     let cancelled = false;
-    if (activePage.kind === 'pdf-page') {
-      const doc = documentsById.get(activePage.docId);
-      if (doc) {
-        setLoadingHiRes(true);
-        setHighResUrl(null);
-        renderHighResPdfPreview(
-          doc.rawBytes,
-          activePage.sourcePageIndex,
-          activePage.rotation,
-          doc.name,
-        )
-          .then((url) => {
-            if (!cancelled) setHighResUrl(url);
-          })
-          .catch(() => {
-            if (!cancelled) setHighResUrl(null);
-          })
-          .finally(() => {
-            if (!cancelled) setLoadingHiRes(false);
-          });
-      }
-    } else {
-      setHighResUrl(activePage.previewUrl || activePage.thumbnailUrl);
-      setLoadingHiRes(false);
-    }
+    let createdBlobUrl: string | null = null;
+    const docMap = new Map(documents.map((d) => [d.id, d]));
+
+    renderPageHighResPreview(page, docMap)
+      .then((url) => {
+        if (cancelled) {
+          if (url.startsWith('blob:') && url !== page.thumbnailUrl) {
+            URL.revokeObjectURL(url);
+          }
+          return;
+        }
+        if (url.startsWith('blob:') && url !== page.thumbnailUrl) {
+          createdBlobUrl = url;
+        }
+        setHighResUrl(url);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setHighResUrl(page.thumbnailUrl);
+        }
+      });
 
     return () => {
       cancelled = true;
+      if (createdBlobUrl) {
+        try {
+          URL.revokeObjectURL(createdBlobUrl);
+        } catch {
+          // ignore
+        }
+      }
     };
-  }, [activePage, documentsById]);
+  }, [page, documents]);
 
-  if (!activePage || pageIndex === null) {
-    return <dialog ref={dialogRef} onClose={onClose} className="hidden" />;
-  }
+  useEffect(() => {
+    if (!page) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onSelectPageId(null);
+      } else if (e.key === 'ArrowLeft' && activeIndex > 0) {
+        onSelectPageId(pages[activeIndex - 1].id);
+      } else if (e.key === 'ArrowRight' && activeIndex < pages.length - 1) {
+        onSelectPageId(pages[activeIndex + 1].id);
+      } else if (e.key === 'r' || e.key === 'R') {
+        onRotatePage(page.id, 90);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [page, activeIndex, pages, onSelectPageId, onRotatePage]);
 
-  const displaySrc = highResUrl || activePage.previewUrl || activePage.thumbnailUrl;
-  const applyCssRotate = activePage.kind !== 'pdf-page' || !highResUrl;
+  if (!page) return null;
+
+  const quarterTurn = page.rotation === 90 || page.rotation === 270;
+  const displayWidth = quarterTurn ? page.height : page.width;
+  const displayHeight = quarterTurn ? page.width : page.height;
+  const displaySrc = highResUrl || page.thumbnailUrl;
+
+  const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    activePointersRef.current.add(e.pointerId);
+    if (zoomed || activePointersRef.current.size > 1) {
+      swipeStartRef.current = null;
+      return;
+    }
+    swipeStartRef.current = { x: e.clientX, y: e.clientY };
+  };
+
+  const handleStagePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const wasMultiTouch = activePointersRef.current.size > 1;
+    activePointersRef.current.delete(e.pointerId);
+    if (zoomed || wasMultiTouch || !swipeStartRef.current) {
+      swipeStartRef.current = null;
+      return;
+    }
+    const dx = e.clientX - swipeStartRef.current.x;
+    const dy = e.clientY - swipeStartRef.current.y;
+    swipeStartRef.current = null;
+    if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+      if (dx < 0 && activeIndex < pages.length - 1) {
+        onSelectPageId(pages[activeIndex + 1].id);
+      } else if (dx > 0 && activeIndex > 0) {
+        onSelectPageId(pages[activeIndex - 1].id);
+      }
+    }
+  };
 
   return (
-    <dialog
-      ref={dialogRef}
+    <div
       data-testid="lightbox-modal"
-      aria-labelledby="lightbox-title"
-      onClose={onClose}
-      onClick={(e) => {
-        if (e.target === dialogRef.current) {
-          onClose();
-        }
-      }}
-      className="m-auto h-[90vh] w-[94vw] max-w-5xl overflow-hidden rounded-3xl border border-slate-700/70 bg-slate-950 text-slate-100 shadow-2xl open:flex open:flex-col"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Preview page ${activeIndex + 1} of ${pages.length}`}
+      className="fixed inset-0 z-50 flex h-dvh max-h-dvh flex-col overflow-hidden bg-slate-950/95 text-white backdrop-blur-md"
     >
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-5 py-3.5">
-        <div className="min-w-0">
-          <h1 id="lightbox-title" className="truncate text-sm font-semibold text-white">
-            Page {pageIndex + 1} of {pages.length} — {activePage.docName}
-          </h1>
-          <p className="text-xs text-slate-400">
-            {Math.round(activePage.width)} × {Math.round(activePage.height)}{' '}
-            {activePage.kind === 'pdf-page' ? 'pt' : 'px'}
-            {activePage.rotation !== 0 ? ` • Rotated ${activePage.rotation}°` : ''}
+      {/* Safe-Area Top Bar */}
+      <div
+        data-testid="lightbox-header"
+        className="studio-lightbox-header flex shrink-0 items-center justify-between gap-2 border-b border-white/10 bg-slate-950/80"
+      >
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <span className="shrink-0 rounded-lg bg-blue-600 px-2 py-0.5 text-xs font-bold text-white">
+              Page {activeIndex + 1} / {pages.length}
+            </span>
+            <span className="truncate text-sm font-medium text-slate-100">
+              {page.sourceName}
+            </span>
+          </div>
+          <p className="mt-0.5 truncate text-[11px] text-slate-400">
+            {displayWidth} × {displayHeight} · {page.sourceFormat.toUpperCase()}
+            {page.rotation !== 0 ? ` · Rotated ${page.rotation}°` : ''}
           </p>
         </div>
 
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.25).toFixed(2))))}
-            aria-label="Zoom out"
-            className="rounded-lg border border-slate-700 p-2 text-slate-200 hover:bg-slate-800"
-          >
-            <ZoomOut className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setZoom(1)}
-            className="rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800"
-          >
-            {Math.round(zoom * 100)}%
-          </button>
-          <button
-            type="button"
-            onClick={() => setZoom((z) => Math.min(2.5, Number((z + 0.25).toFixed(2))))}
-            aria-label="Zoom in"
-            className="rounded-lg border border-slate-700 p-2 text-slate-200 hover:bg-slate-800"
-          >
-            <ZoomIn className="h-4 w-4" />
-          </button>
-
-          <div className="mx-1 h-5 w-px bg-slate-800" />
-
-          <button
-            type="button"
-            onClick={() => onRotatePage(activePage.id, -90)}
-            aria-label="Rotate counterclockwise"
-            className="rounded-lg border border-slate-700 p-2 text-slate-200 hover:bg-slate-800"
-          >
-            <RotateCcw className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => onRotatePage(activePage.id, 90)}
-            aria-label="Rotate clockwise"
-            className="rounded-lg border border-slate-700 p-2 text-slate-200 hover:bg-slate-800"
-          >
-            <RotateCw className="h-4 w-4" />
-          </button>
-
-          <div className="mx-1 h-5 w-px bg-slate-800" />
-
-          <button
-            type="button"
-            data-testid="btn-close-lightbox"
-            autoFocus
-            onClick={onClose}
-            aria-label="Close preview"
-            className="rounded-lg bg-slate-800 p-2 text-slate-200 hover:bg-slate-700"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+        <button
+          type="button"
+          data-testid="lightbox-close"
+          onClick={() => onSelectPageId(null)}
+          aria-label="Close page preview"
+          className="studio-lightbox-btn inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl bg-white/10 text-white transition hover:bg-white/20"
+        >
+          <X className="h-5 w-5" aria-hidden="true" />
+        </button>
       </div>
 
-      {/* Main Viewport */}
-      <div className="relative flex flex-1 items-center justify-center overflow-auto bg-slate-900/70 p-6">
-        {loadingHiRes ? (
-          <div className="absolute top-4 right-4 inline-flex items-center gap-1.5 rounded-full bg-slate-800/90 px-3 py-1 text-xs text-indigo-300">
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            <span>Rendering HD preview…</span>
-          </div>
-        ) : null}
-
+      {/* Landscape- & Portrait-Safe Preview Stage (`min-h-0 flex-1 overflow-hidden`) */}
+      <div
+        data-testid="lightbox-stage"
+        onPointerDown={handleStagePointerDown}
+        onPointerUp={handleStagePointerUp}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) {
+            onSelectPageId(null);
+          }
+        }}
+        className={`flex min-h-0 flex-1 items-center justify-center px-3 py-2 sm:p-5 ${
+          zoomed ? 'overflow-auto' : 'overflow-hidden'
+        }`}
+      >
         <img
+          data-testid="lightbox-image"
           src={displaySrc}
-          alt={`Preview of ${activePage.docName}`}
-          style={{
-            transform: `scale(${zoom}) ${applyCssRotate ? `rotate(${activePage.rotation}deg)` : ''}`,
-          }}
-          className="max-h-full max-w-full rounded bg-white object-contain shadow-2xl transition-transform duration-150"
+          alt={`Page ${activeIndex + 1}: ${page.sourceName}`}
+          draggable={false}
+          className={
+            zoomed
+              ? 'max-w-none w-[165%] sm:w-[140%] rounded-lg bg-white shadow-2xl select-none'
+              : 'h-auto max-h-full w-auto max-w-full rounded-lg bg-white object-contain shadow-2xl select-none'
+          }
         />
       </div>
 
-      {/* Footer Prev / Next */}
-      <div className="flex items-center justify-between border-t border-slate-800 px-5 py-3">
+      {/* Safe-Area Bottom Control Bar (`>= 44x44px` targets) */}
+      <div
+        data-testid="lightbox-footer"
+        className="studio-lightbox-footer flex shrink-0 items-center justify-center gap-1.5 border-t border-white/10 bg-slate-950/85 sm:gap-2.5"
+      >
         <button
           type="button"
-          disabled={pageIndex <= 0}
-          onClick={() => onNavigate(pageIndex - 1)}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 px-3.5 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-35"
+          data-testid="lightbox-prev"
+          disabled={activeIndex <= 0}
+          onClick={() => activeIndex > 0 && onSelectPageId(pages[activeIndex - 1].id)}
+          aria-label="Previous page"
+          className="studio-lightbox-btn inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl bg-white/10 px-2.5 text-sm font-medium text-white transition hover:bg-white/20 disabled:opacity-35"
         >
-          <ChevronLeft className="h-4 w-4" />
-          <span>Previous Page</span>
+          <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+          <span className="hidden sm:inline sm:ml-1">Prev</span>
         </button>
 
-        <span className="text-xs text-slate-400">Press Esc to close</span>
+        <button
+          type="button"
+          data-testid="lightbox-rotate-ccw"
+          onClick={() => onRotatePage(page.id, -90)}
+          aria-label="Rotate 90 degrees counter-clockwise"
+          className="studio-lightbox-btn inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl bg-white/10 px-2.5 text-white transition hover:bg-white/20"
+        >
+          <RotateCcw className="h-4 w-4" aria-hidden="true" />
+        </button>
 
         <button
           type="button"
-          disabled={pageIndex >= pages.length - 1}
-          onClick={() => onNavigate(pageIndex + 1)}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 px-3.5 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-35"
+          data-testid="lightbox-rotate-cw"
+          onClick={() => onRotatePage(page.id, 90)}
+          aria-label="Rotate 90 degrees clockwise"
+          className="studio-lightbox-btn inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl bg-white/10 px-2.5 text-white transition hover:bg-white/20"
         >
-          <span>Next Page</span>
-          <ChevronRight className="h-4 w-4" />
+          <RotateCw className="h-4 w-4" aria-hidden="true" />
+        </button>
+
+        <button
+          type="button"
+          data-testid="lightbox-zoom-toggle"
+          onClick={() => setZoomed((z) => !z)}
+          aria-label={zoomed ? 'Fit page to screen' : 'Zoom in'}
+          className="studio-lightbox-btn inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl bg-white/10 px-2.5 text-white transition hover:bg-white/20"
+        >
+          {zoomed ? (
+            <ZoomOut className="h-4 w-4" aria-hidden="true" />
+          ) : (
+            <ZoomIn className="h-4 w-4" aria-hidden="true" />
+          )}
+        </button>
+
+        <button
+          type="button"
+          data-testid="lightbox-delete"
+          onClick={() => {
+            const targetId = page.id;
+            if (pages.length <= 1) {
+              onSelectPageId(null);
+            } else if (activeIndex < pages.length - 1) {
+              onSelectPageId(pages[activeIndex + 1].id);
+            } else {
+              onSelectPageId(pages[activeIndex - 1].id);
+            }
+            onDeletePage(targetId);
+          }}
+          aria-label="Delete this page"
+          className="studio-lightbox-btn inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl bg-rose-500/20 px-2.5 text-rose-300 transition hover:bg-rose-500/35"
+        >
+          <Trash2 className="h-4 w-4" aria-hidden="true" />
+        </button>
+
+        <button
+          type="button"
+          data-testid="lightbox-next"
+          disabled={activeIndex >= pages.length - 1}
+          onClick={() =>
+            activeIndex < pages.length - 1 && onSelectPageId(pages[activeIndex + 1].id)
+          }
+          aria-label="Next page"
+          className="studio-lightbox-btn inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl bg-white/10 px-2.5 text-sm font-medium text-white transition hover:bg-white/20 disabled:opacity-35"
+        >
+          <span className="hidden sm:inline sm:mr-1">Next</span>
+          <ChevronRight className="h-5 w-5" aria-hidden="true" />
         </button>
       </div>
-    </dialog>
+    </div>
   );
-}
+};

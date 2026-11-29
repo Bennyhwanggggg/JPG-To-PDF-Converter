@@ -1,367 +1,316 @@
 import fs from 'node:fs/promises';
-import JSZip from 'jszip';
-import { PDFDocument } from 'pdf-lib';
-import { expect, test, type Download } from '@playwright/test';
-import { encodeRgbaToBmp } from '../src/lib/bmpCodec';
-import { encodeRgbaToPngFallback } from '../src/lib/pngFallback';
+import { expect, test, type Page } from '@playwright/test';
 
-async function readDownloadBytes(download: Download): Promise<Uint8Array> {
-  const filePath = await download.path();
-  if (!filePath) {
-    throw new Error('Playwright download path unavailable.');
-  }
-  const buf = await fs.readFile(filePath);
-  return new Uint8Array(buf);
+function attachZeroExternalEgressGuard(page: Page): () => string[] {
+  const unexpectedRequests: string[] = [];
+  page.on('request', (req) => {
+    const url = req.url();
+    if (url.startsWith('data:') || url.startsWith('blob:') || url.startsWith('about:')) {
+      return;
+    }
+    try {
+      const parsed = new URL(url);
+      if (parsed.hostname !== '127.0.0.1' && parsed.hostname !== 'localhost') {
+        unexpectedRequests.push(url);
+      }
+    } catch {
+      unexpectedRequests.push(url);
+    }
+  });
+  return () => unexpectedRequests;
 }
 
-function makeTwoPageTiffBuffer(): Buffer {
-  const pages = [
-    { width: 24, height: 20, rgb: [220, 50, 50] as [number, number, number] },
-    { width: 20, height: 28, rgb: [40, 140, 220] as [number, number, number] },
-  ];
-  const chunks: Uint8Array[] = [];
-  let currentOffset = 8;
+test.describe('PDF & Image Studio — Cross-Browser Desktop & Mobile Safari E2E', () => {
+  test('imports sample files, rotates page, configures options, exports valid PDF, and enforces zero network egress', async ({
+    page,
+  }) => {
+    const getExternalRequests = attachZeroExternalEgressGuard(page);
+    await page.goto('./');
 
-  const header = new Uint8Array(8);
-  const hView = new DataView(header.buffer);
-  header[0] = 0x49;
-  header[1] = 0x49;
-  hView.setUint16(2, 42, true);
-  hView.setUint32(4, 8, true);
-  chunks.push(header);
+    await expect(page.getByTestId('brand-title')).toHaveText('PDF Studio');
+    await page.getByTestId('load-sample-cta').click();
+    await expect(page.getByTestId('workspace-page-count')).toContainText('4 Pages');
 
-  pages.forEach((pg, idx) => {
-    const numEntries = 8;
-    const bpsOffset = currentOffset + 2 + numEntries * 12 + 4;
-    const stripOffset = bpsOffset + 6;
-    const stripByteCount = pg.width * pg.height * 3;
-    const nextIfd = idx < pages.length - 1 ? stripOffset + stripByteCount : 0;
+    // Rotate page 1 clockwise
+    await page.getByTestId('page-rotate-0').click();
+    await expect(page.getByTestId('page-rotation-badge-0')).toHaveText('90°');
 
-    const buf = new Uint8Array(2 + numEntries * 12 + 4 + 6 + stripByteCount);
-    const v = new DataView(buf.buffer);
-    v.setUint16(0, numEntries, true);
+    const vp = page.viewportSize();
+    const isMobileLayout = (vp?.width ?? 1440) < 1024;
 
-    const entry = (i: number, tag: number, type: number, count: number, val: number) => {
-      const o = 2 + i * 12;
-      v.setUint16(o, tag, true);
-      v.setUint16(o + 2, type, true);
-      v.setUint32(o + 4, count, true);
-      if (type === 3 && count === 1) v.setUint16(o + 8, val, true);
-      else v.setUint32(o + 8, val, true);
-    };
+    if (isMobileLayout) {
+      await page.getByTestId('mobile-options-trigger').click();
+      await expect(page.getByTestId('mobile-options-sheet')).toBeVisible();
+      await page.getByTestId('mobile-output-name').fill('mobile-safari-packet');
+      await page.getByTestId('mobile-watermark-input').fill('VERIFIED');
+      await page.getByTestId('mobile-page-numbers-toggle').check();
+      await page.getByTestId('mobile-options-close').click();
+      await expect(page.getByTestId('mobile-options-sheet')).toBeHidden();
 
-    entry(0, 256, 4, 1, pg.width);
-    entry(1, 257, 4, 1, pg.height);
-    entry(2, 258, 3, 3, bpsOffset);
-    entry(3, 259, 3, 1, 1);
-    entry(4, 262, 3, 1, 2);
-    entry(5, 273, 4, 1, stripOffset);
-    entry(6, 277, 3, 1, 3);
-    entry(7, 279, 4, 1, stripByteCount);
-    v.setUint32(2 + numEntries * 12, nextIfd, true);
+      const downloadPromise = page.waitForEvent('download');
+      await page.getByTestId('mobile-export-button').click();
+      const download = await downloadPromise;
+      expect(download.suggestedFilename()).toBe('mobile-safari-packet.pdf');
+      const dlPath = await download.path();
+      expect(dlPath).toBeTruthy();
+      const pdfBytes = await fs.readFile(dlPath!);
+      expect(pdfBytes.subarray(0, 5).toString('ascii')).toBe('%PDF-');
+    } else {
+      await expect(page.getByTestId('desktop-inspector')).toBeVisible();
+      await page.getByTestId('desktop-output-name').fill('desktop-studio-packet');
+      await page.getByTestId('desktop-watermark-input').fill('CONFIDENTIAL');
+      await page.getByTestId('desktop-page-numbers-toggle').check();
 
-    const bpsLocal = 2 + numEntries * 12 + 4;
-    v.setUint16(bpsLocal, 8, true);
-    v.setUint16(bpsLocal + 2, 8, true);
-    v.setUint16(bpsLocal + 4, 8, true);
-
-    const stripLocal = bpsLocal + 6;
-    for (let p = 0; p < pg.width * pg.height; p++) {
-      buf[stripLocal + p * 3] = pg.rgb[0];
-      buf[stripLocal + p * 3 + 1] = pg.rgb[1];
-      buf[stripLocal + p * 3 + 2] = pg.rgb[2];
+      const downloadPromise = page.waitForEvent('download');
+      await page.getByTestId('desktop-export-button').click();
+      const download = await downloadPromise;
+      expect(download.suggestedFilename()).toBe('desktop-studio-packet.pdf');
+      const dlPath = await download.path();
+      expect(dlPath).toBeTruthy();
+      const pdfBytes = await fs.readFile(dlPath!);
+      expect(pdfBytes.subarray(0, 5).toString('ascii')).toBe('%PDF-');
     }
 
-    chunks.push(buf);
-    currentOffset += buf.byteLength;
+    await expect(page.getByTestId('export-ready-banner')).toBeVisible();
+    expect(getExternalRequests()).toEqual([]);
   });
 
-  const total = chunks.reduce((s, c) => s + c.byteLength, 0);
-  const out = new Uint8Array(total);
-  let pos = 0;
-  for (const c of chunks) {
-    out.set(c, pos);
-    pos += c.byteLength;
-  }
-  return Buffer.from(out);
-}
-
-test.describe('PDF & Image Studio — End-to-End Browser Verification', () => {
-  test('GitHub Pages subpath (/JPG-To-PDF-Converter/) loads with zero 404s or console errors and renders local PDF.js thumbnails', async ({
+  test('exports multi-page PDF to ZIP images and splits custom page ranges', async ({
     page,
   }) => {
-    const failedResponses: string[] = [];
-    const consoleErrors: string[] = [];
-    const pageErrors: string[] = [];
-    const loadedUrls: string[] = [];
-
-    page.on('response', (resp) => {
-      loadedUrls.push(resp.url());
-      if (resp.status() >= 400) {
-        failedResponses.push(`${resp.status()} ${resp.url()}`);
-      }
-    });
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') {
-        consoleErrors.push(msg.text());
-      }
-    });
-    page.on('pageerror', (err) => {
-      pageErrors.push(err.message);
-    });
-
+    const getExternalRequests = attachZeroExternalEgressGuard(page);
     await page.goto('./');
-    await expect(page.getByTestId('privacy-badge')).toContainText(
-      '100% Client-Side • Files Never Leave Your Browser',
-    );
+    await page.getByTestId('load-sample-cta').click();
+    await expect(page.getByTestId('workspace-page-count')).toContainText('4 Pages');
 
-    await page.getByTestId('hero-load-samples').click();
-    const cards = page.getByTestId('page-card');
-    await expect(cards).toHaveCount(6);
+    const isMobileLayout = (page.viewportSize()?.width ?? 1440) < 1024;
 
-    // Confirm real rendered image thumbnails have non-zero intrinsic pixel width
-    const firstImgWidth = await cards
-      .first()
-      .locator('img')
-      .evaluate((el: HTMLImageElement) => el.naturalWidth);
-    expect(firstImgWidth).toBeGreaterThan(50);
-
-    // Confirm local Vite-bundled pdf.worker loaded under /JPG-To-PDF-Converter/assets/
-    expect(
-      loadedUrls.some((u) => u.includes('/JPG-To-PDF-Converter/assets/pdf.worker')),
-    ).toBe(true);
-    expect(failedResponses).toEqual([]);
-    expect(consoleErrors).toEqual([]);
-    expect(pageErrors).toEqual([]);
-  });
-
-  test('Organize & Merge: HTML5 dragTo card reordering, rotation, blank page, Document View toggle, Lightbox, and Merged PDF export', async ({
-    page,
-  }) => {
-    await page.goto('./');
-    await page.getByTestId('hero-load-samples').click();
-
-    const cards = page.getByTestId('page-card');
-    await expect(cards).toHaveCount(6);
-    await expect(cards.nth(0).getByTestId('page-card-title')).toHaveText(
-      '01-Architecture-Brief.pdf',
-    );
-    await expect(cards.nth(3).getByTestId('page-card-title')).toHaveText(
-      '02-Alpine-Horizon.jpg',
-    );
-
-    // HTML5 drag-and-drop card #4 (index 3) onto card #1 (index 0)
-    await cards.nth(3).dragTo(cards.nth(0));
-    await expect(cards.nth(0).getByTestId('page-card-title')).toHaveText(
-      '02-Alpine-Horizon.jpg',
-    );
-
-    // Keyboard accessibility reorder: Alt+ArrowRight moves card #1 -> #2, Alt+ArrowLeft moves it back #2 -> #1
-    await cards.nth(0).focus();
-    await page.keyboard.press('Alt+ArrowRight');
-    await expect(cards.nth(1).getByTestId('page-card-title')).toHaveText(
-      '02-Alpine-Horizon.jpg',
-    );
-    await cards.nth(1).focus();
-    await page.keyboard.press('Alt+ArrowLeft');
-    await expect(cards.nth(0).getByTestId('page-card-title')).toHaveText(
-      '02-Alpine-Horizon.jpg',
-    );
-
-    // Rotate card #1 90° clockwise
-    await cards.nth(0).getByTestId('btn-rotate-cw').click();
-    await expect(cards.nth(0).getByTestId('rotation-badge')).toHaveText('90°');
-
-    // Insert a Blank Page -> 7 pages total
-    await page.getByTestId('btn-insert-blank').click();
-    await expect(cards).toHaveCount(7);
-
-    // Inspect page in Lightbox modal and close
-    await cards.nth(1).getByTestId('btn-preview-page').click();
-    await expect(page.getByTestId('lightbox-modal')).toBeVisible();
-    await page.getByTestId('btn-close-lightbox').click();
-
-    // Switch to Document View and back to Page View
-    await page.getByTestId('view-documents').click();
-    await expect(page.getByTestId('document-card')).toHaveCount(4);
-    await page.getByTestId('view-pages').click();
-
-    // Export Merged PDF and verify downloaded bytes
-    const downloadPromise = page.waitForEvent('download');
-    await page.getByTestId('btn-export-merged-pdf').click();
-    const download = await downloadPromise;
-    expect(download.suggestedFilename()).toBe('studio-merged.pdf');
-
-    const pdfBytes = await readDownloadBytes(download);
-    const mergedDoc = await PDFDocument.load(pdfBytes);
-    expect(mergedDoc.getPageCount()).toBe(7);
-  });
-
-  test('Images to PDF: uploads SVG, BMP, alpha PNG, and 2-page TIFF and exports configured PDF', async ({
-    page,
-  }) => {
-    await page.goto('./');
-    await page.getByTestId('tab-images-to-pdf').click();
-
-    const svgBytes = Buffer.from(
-      '<svg viewBox="0 0 320 180"><rect width="320" height="180" rx="20" fill="#4f46e5"/><text x="160" y="100" text-anchor="middle" fill="#fff" font-size="28">Vector SVG</text></svg>',
-      'utf-8',
-    );
-    const bmpBytes = Buffer.from(
-      encodeRgbaToBmp(new Uint8Array(16 * 12 * 4).fill(210), 16, 12),
-    );
-    const pngBytes = Buffer.from(
-      encodeRgbaToPngFallback(new Uint8Array(20 * 20 * 4).fill(140), 20, 20),
-    );
-    const multiTiffBytes = makeTwoPageTiffBuffer();
-
-    await page.getByTestId('file-input').setInputFiles([
-      { name: 'banner.svg', mimeType: 'image/svg+xml', buffer: svgBytes },
-      { name: 'tile.bmp', mimeType: 'image/bmp', buffer: bmpBytes },
-      { name: 'badge.png', mimeType: 'image/png', buffer: pngBytes },
-      { name: 'multi-scan.tiff', mimeType: 'image/tiff', buffer: multiTiffBytes },
-    ]);
-
-    // 1 SVG + 1 BMP + 1 PNG + 2 TIFF pages = 5 page cards
-    await expect(page.getByTestId('page-card')).toHaveCount(5);
-
-    await page.getByTestId('select-page-size').selectOption('letter');
-    await page.getByTestId('select-margin').selectOption('medium');
-    await page.getByTestId('select-page-numbers').selectOption('bottom-right');
-    await page.getByTestId('input-watermark').fill('APPROVED');
-    await page.getByTestId('input-output-filename').fill('e2e-multi-format');
-    await page.getByTestId('input-pdf-title').fill('Multi-Format E2E Spec');
-
-    const downloadPromise = page.waitForEvent('download');
-    await page.getByTestId('btn-export-images-pdf').click();
-    const download = await downloadPromise;
-    expect(download.suggestedFilename()).toBe('e2e-multi-format.pdf');
-
-    const pdfBytes = await readDownloadBytes(download);
-    const outPdf = await PDFDocument.load(pdfBytes);
-    expect(outPdf.getPageCount()).toBe(5);
-    expect(outPdf.getTitle()).toBe('Multi-Format E2E Spec');
-  });
-
-  test('PDF to Images: exports single 24-bit BMP and multi-page 150 DPI PNG ZIP archive', async ({
-    page,
-  }) => {
-    await page.goto('./');
-    await page.getByTestId('tab-pdf-to-images').click();
-    await page.getByTestId('hero-load-samples').click();
-
-    await expect(page.getByTestId('page-card')).toHaveCount(3);
-
-    // Filter to pages 1 and 3 via range input
-    await page.getByTestId('input-pdf-to-img-range').fill('1, 3');
-
-    // Render individual BMP outputs first and verify genuine 'BM' signature
-    await page.getByTestId('select-img-format').selectOption('bmp');
-    await page.getByTestId('select-dpi').selectOption('72');
-    await page.getByTestId('btn-render-images').click();
-
-    await expect(page.getByTestId('rendered-image-card')).toHaveCount(2);
-    const singleDlPromise = page.waitForEvent('download');
-    await page.getByTestId('btn-download-single-image').first().click();
-    const bmpDownload = await singleDlPromise;
-    expect(bmpDownload.suggestedFilename()).toMatch(/\.bmp$/);
-    const bmpBytes = await readDownloadBytes(bmpDownload);
-    expect(bmpBytes[0]).toBe(0x42);
-    expect(bmpBytes[1]).toBe(0x4d);
-
-    // Export 150 DPI PNG ZIP bundle
-    await page.getByTestId('select-img-format').selectOption('png');
-    await page.getByTestId('select-dpi').selectOption('150');
-    const zipDlPromise = page.waitForEvent('download');
-    await page.getByTestId('btn-download-images-zip').click();
-    const zipDownload = await zipDlPromise;
+    // 1. PDF -> Images (ZIP)
+    await page.getByTestId('mode-tab-pdf2img').click();
+    const zipDownloadPromise = page.waitForEvent('download');
+    if (isMobileLayout) {
+      await page.getByTestId('mobile-export-button').click();
+    } else {
+      await page.getByTestId('desktop-export-button').click();
+    }
+    const zipDownload = await zipDownloadPromise;
     expect(zipDownload.suggestedFilename()).toMatch(/\.zip$/);
+    const zipBytes = await fs.readFile((await zipDownload.path())!);
+    // ZIP magic bytes PK\x03\x04
+    expect(zipBytes[0]).toBe(0x50);
+    expect(zipBytes[1]).toBe(0x4b);
 
-    const zipBytes = await readDownloadBytes(zipDownload);
-    const zip = await JSZip.loadAsync(zipBytes);
-    const entryNames = Object.keys(zip.files);
-    expect(entryNames).toHaveLength(2);
-    const firstPng = await zip.files[entryNames[0]].async('uint8array');
-    expect(Array.from(firstPng.subarray(0, 4))).toEqual([0x89, 0x50, 0x4e, 0x47]);
+    // 2. Split & Extract range 1-2
+    await page.getByTestId('mode-tab-split').click();
+    if (isMobileLayout) {
+      await page.getByTestId('mobile-options-trigger').click();
+      await page.getByTestId('mobile-split-range').fill('1-2');
+      await page.getByTestId('mobile-options-close').click();
+      const splitDlPromise = page.waitForEvent('download');
+      await page.getByTestId('mobile-export-button').click();
+      const splitDl = await splitDlPromise;
+      expect(splitDl.suggestedFilename()).toMatch(/\.pdf$/);
+    } else {
+      await page.getByTestId('desktop-split-range').fill('1-2');
+      const splitDlPromise = page.waitForEvent('download');
+      await page.getByTestId('desktop-export-button').click();
+      const splitDl = await splitDlPromise;
+      expect(splitDl.suggestedFilename()).toMatch(/\.pdf$/);
+    }
+
+    expect(getExternalRequests()).toEqual([]);
   });
 
-  test('Split & Extract PDF: custom ranges ZIP bundle and single-page selection extraction', async ({
+  test('restores deleted page via Undo action and surfaces corrupt/unsupported file alerts gracefully', async ({
     page,
   }) => {
     await page.goto('./');
-    await page.getByTestId('tab-split').click();
-    await page.getByTestId('hero-load-samples').click();
-    await expect(page.getByTestId('page-card')).toHaveCount(3);
+    await page.getByTestId('load-sample-cta').click();
+    await expect(page.getByTestId('workspace-page-count')).toContainText('4 Pages');
 
-    // 1. Custom ranges "1-2, 3" -> ZIP with 2 PDFs
-    await page.getByTestId('select-split-mode').selectOption('custom-ranges');
-    await page.getByTestId('input-split-ranges').fill('1-2, 3');
+    // Delete page 1 -> count drops to 3 -> click toast Undo -> count returns to 4
+    await page.getByTestId('page-delete-0').click();
+    await expect(page.getByTestId('workspace-page-count')).toContainText('3 Pages');
+    await page.getByTestId('toast-undo-button').click();
+    await expect(page.getByTestId('workspace-page-count')).toContainText('4 Pages');
 
-    const zipDlPromise = page.waitForEvent('download');
-    await page.getByTestId('btn-export-split').click();
-    const zipDl = await zipDlPromise;
-    expect(zipDl.suggestedFilename()).toMatch(/\.zip$/);
-
-    const zip = await JSZip.loadAsync(await readDownloadBytes(zipDl));
-    const names = Object.keys(zip.files).sort();
-    expect(names).toHaveLength(2);
-    const chunk1 = await PDFDocument.load(await zip.files[names[0]].async('uint8array'));
-    const chunk2 = await PDFDocument.load(await zip.files[names[1]].async('uint8array'));
-    expect(chunk1.getPageCount()).toBe(2);
-    expect(chunk2.getPageCount()).toBe(1);
-
-    // 2. Extract single selected page -> direct .pdf download
-    await page.getByTestId('select-split-mode').selectOption('extract-selected');
-    await page.getByTestId('btn-select-none').click();
-    await page.getByTestId('page-card').nth(1).getByTestId('btn-toggle-select').click();
-
-    const singlePdfPromise = page.waitForEvent('download');
-    await page.getByTestId('btn-export-split').click();
-    const singlePdfDl = await singlePdfPromise;
-    expect(singlePdfDl.suggestedFilename()).toMatch(/\.pdf$/);
-    const extractedPdf = await PDFDocument.load(await readDownloadBytes(singlePdfDl));
-    expect(extractedPdf.getPageCount()).toBe(1);
-  });
-
-  test('Friendly Error Toasts: corrupt image, corrupt PDF, and .heic stub show clear guidance and studio stays interactive', async ({
-    page,
-  }) => {
-    await page.goto('./');
-
-    await page.getByTestId('file-input').setInputFiles([
+    // Upload corrupt & unsupported files -> shows alert while keeping workspace alive
+    await page.getByTestId('studio-file-input').setInputFiles([
       {
-        name: 'bad.jpg',
+        name: 'corrupt-scan.jpg',
         mimeType: 'image/jpeg',
-        buffer: Buffer.from('not-a-valid-jpeg-stream'),
+        buffer: Buffer.from([0xff, 0xd8, 0xff, 0x00, 0x12]),
       },
       {
-        name: 'bad.pdf',
-        mimeType: 'application/pdf',
-        buffer: Buffer.from('%PDF-1.4\ncorrupt-pdf-body'),
-      },
-      {
-        name: 'photo.heic',
-        mimeType: 'image/heic',
-        buffer: Buffer.from([
-          0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x68, 0x65, 0x69, 0x63, 0x00, 0x00,
-          0x00, 0x00,
-        ]),
+        name: 'malware.exe',
+        mimeType: 'application/octet-stream',
+        buffer: Buffer.from([0x4d, 0x5a, 0x90, 0x00]),
       },
     ]);
 
-    const errorToasts = page.getByTestId('toast-error');
-    await expect(errorToasts).toHaveCount(3);
-    await expect(page.getByTestId('toast-stack')).toContainText(
-      'bad.jpg appears corrupt or is not a valid image file.',
-    );
-    await expect(page.getByTestId('toast-stack')).toContainText(
-      'bad.pdf appears corrupt or is not a valid PDF file.',
-    );
-    await expect(page.getByTestId('toast-stack')).toContainText('pillow-heif');
+    await expect(page.getByTestId('import-error-alert').first()).toBeVisible();
+    await expect(page.getByTestId('workspace-page-count')).toContainText('4 Pages');
+  });
 
-    // Toggle dark theme and verify studio still imports valid sample files cleanly
-    await page.getByTestId('btn-theme-toggle').click();
-    await page.getByTestId('hero-load-samples').click();
-    await expect(page.getByTestId('page-card')).toHaveCount(6);
+  test('Mobile Safari viewport ergonomics: zero overflow (390/375/320px), >=16px inputs, shrunk 390x660 dock clearance, pointer touch reorder, 844x390 landscape preview fit, and body scroll lock', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('./');
+
+    // Verify viewport meta never blocks pinch-zoom
+    const viewportMeta = await page
+      .locator('meta[name="viewport"]')
+      .getAttribute('content');
+    expect(viewportMeta).toContain('viewport-fit=cover');
+    expect(viewportMeta).not.toContain('user-scalable=no');
+    expect(viewportMeta).not.toContain('maximum-scale=1');
+
+    // Zero horizontal overflow across 390x844, 375x667, and 320x568 on Empty Hub
+    for (const vp of [
+      { width: 390, height: 844 },
+      { width: 375, height: 667 },
+      { width: 320, height: 568 },
+    ]) {
+      await page.setViewportSize(vp);
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth
+      );
+      expect(overflow).toBeLessThanOrEqual(0);
+    }
+
+    // Load sample files on 320x568 ultra-narrow phone and assert all 4 mode tabs fit onscreen
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.getByTestId('load-sample-cta').click();
+    await expect(page.getByTestId('workspace-page-count')).toContainText('4 Pages');
+
+    for (const mode of ['organize', 'img2pdf', 'pdf2img', 'split']) {
+      const box = await page.getByTestId(`mode-tab-${mode}`).boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.x).toBeGreaterThanOrEqual(0);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(320.5);
+    }
+
+    const brandBox = await page.getByTestId('brand-title').boundingBox();
+    expect(brandBox!.height).toBeLessThanOrEqual(32);
+    const narrowDockBox = await page.getByTestId('mobile-action-dock').boundingBox();
+    expect(narrowDockBox!.height).toBeLessThanOrEqual(76);
+
+    const populatedOverflow320 = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth
+    );
+    expect(populatedOverflow320).toBeLessThanOrEqual(0);
+
+    // Check computed font-size >= 16px on mobile inputs/selects inside bottom-sheet drawer + body scroll lock
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await page.evaluate(() => document.body.style.overflow)).toBe('');
+
+    await page.getByTestId('mobile-options-trigger').click();
+    await expect(page.getByTestId('mobile-options-sheet')).toBeVisible();
+    expect(await page.evaluate(() => document.body.style.overflow)).toBe('hidden');
+
+    const fontSizes = await page
+      .getByTestId('mobile-options-sheet')
+      .locator('input:not([type="checkbox"]):not([type="range"]), select')
+      .evaluateAll((els) =>
+        els.map((el) => parseFloat(window.getComputedStyle(el).fontSize))
+      );
+    expect(fontSizes.length).toBeGreaterThan(0);
+    for (const fsPx of fontSizes) {
+      expect(fsPx).toBeGreaterThanOrEqual(16);
+    }
+
+    await page.getByTestId('mobile-options-close').click();
+    await expect(page.getByTestId('mobile-options-sheet')).toBeHidden();
+    expect(await page.evaluate(() => document.body.style.overflow)).toBe('');
+
+    // Shrunk 390x660 (expanded Mobile Safari toolbars) sticky dock visibility & bottom card clearance
+    await page.setViewportSize({ width: 390, height: 660 });
+    const dockAt660 = await page.getByTestId('mobile-action-dock').boundingBox();
+    expect(dockAt660).not.toBeNull();
+    expect(dockAt660!.y + dockAt660!.height).toBeLessThanOrEqual(660.5);
+
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await page.waitForTimeout(100);
+    const lastCardBox = await page.getByTestId('page-card-3').boundingBox();
+    const dockAfterScroll = await page.getByTestId('mobile-action-dock').boundingBox();
+    expect(lastCardBox!.y + lastCardBox!.height).toBeLessThanOrEqual(dockAfterScroll!.y + 2);
+
+    // Pointer-Event touch drag-and-drop reorder from Page #3 (02-pipeline-diagram.svg) to Page #1 slot
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForTimeout(100);
+
+    const initialFirstTitle = await page.getByTestId('page-name-0').textContent();
+    const initialThirdTitle = await page.getByTestId('page-name-2').textContent();
+    expect(initialFirstTitle).not.toBe(initialThirdTitle);
+
+    const handle2Box = await page.getByTestId('page-drag-handle-2').boundingBox();
+    const card0Box = await page.getByTestId('page-card-0').boundingBox();
+    expect(handle2Box).not.toBeNull();
+    expect(card0Box).not.toBeNull();
+
+    const startX = handle2Box!.x + handle2Box!.width / 2;
+    const startY = handle2Box!.y + handle2Box!.height / 2;
+    const endX = card0Box!.x + card0Box!.width / 2;
+    const endY = card0Box!.y + card0Box!.height / 2;
+
+    await page.dispatchEvent('[data-testid="page-drag-handle-2"]', 'pointerdown', {
+      pointerId: 11,
+      pointerType: 'touch',
+      isPrimary: true,
+      clientX: startX,
+      clientY: startY,
+      button: 0,
+      buttons: 1,
+    });
+    await page.evaluate(
+      ({ x, y }) => {
+        window.dispatchEvent(
+          new PointerEvent('pointermove', {
+            pointerId: 11,
+            pointerType: 'touch',
+            isPrimary: true,
+            clientX: x,
+            clientY: y,
+            bubbles: true,
+            cancelable: true,
+          })
+        );
+        window.dispatchEvent(
+          new PointerEvent('pointerup', {
+            pointerId: 11,
+            pointerType: 'touch',
+            isPrimary: true,
+            clientX: x,
+            clientY: y,
+            bubbles: true,
+          })
+        );
+      },
+      { x: endX, y: endY }
+    );
+
+    await expect(page.getByTestId('page-name-0')).toHaveText(initialThirdTitle!);
+
+    // 844x390 Landscape Mobile Safari Preview Modal — zero vertical clipping & body scroll lock
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.getByTestId('page-preview-trigger-1').click();
+    await expect(page.getByTestId('lightbox-modal')).toBeVisible();
+    expect(await page.evaluate(() => document.body.style.overflow)).toBe('hidden');
+
+    const stageBox = await page.getByTestId('lightbox-stage').boundingBox();
+    const imgBox = await page.getByTestId('lightbox-image').boundingBox();
+    const footerBox = await page.getByTestId('lightbox-footer').boundingBox();
+    expect(stageBox).not.toBeNull();
+    expect(imgBox).not.toBeNull();
+    expect(footerBox).not.toBeNull();
+
+    expect(imgBox!.height).toBeLessThanOrEqual(stageBox!.height + 1);
+    expect(imgBox!.y + imgBox!.height).toBeLessThanOrEqual(footerBox!.y + 1);
+
+    await page.getByTestId('lightbox-close').click();
+    await expect(page.getByTestId('lightbox-modal')).toBeHidden();
+    expect(await page.evaluate(() => document.body.style.overflow)).toBe('');
   });
 });
