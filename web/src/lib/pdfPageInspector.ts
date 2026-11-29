@@ -1,12 +1,45 @@
+import * as pdfjsLib from 'pdfjs-dist';
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
-import { getPdfJs } from './pdfWorker';
 import { encodeBytesToBase64, type PdfFontFamily } from './pdfEditAndSign';
 import { encodeRgbaToPng } from './pngCodec';
+
+let inspectorWorkerReady = false;
+function getPdfJs(): typeof pdfjsLib {
+  if (
+    !inspectorWorkerReady &&
+    typeof window !== 'undefined' &&
+    typeof Worker !== 'undefined' &&
+    !(typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent || ''))
+  ) {
+    if (!pdfjsLib.GlobalWorkerOptions.workerSrc) {
+      try {
+        pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
+          'pdfjs-dist/build/pdf.worker.min.mjs',
+          import.meta.url
+        ).toString();
+      } catch {
+        // Fallback when bundled workerSrc is already configured
+      }
+    }
+    inspectorWorkerReady = true;
+  }
+  return pdfjsLib;
+}
 
 export interface InspectableRasterSource {
   width: number;
   height: number;
   rgba: Uint8Array;
+}
+
+export interface ResolvedPdfFontStyle {
+  rawFontName: string;
+  cleanFontName: string;
+  fontFamily: PdfFontFamily;
+  bold: boolean;
+  fontWeight: 400 | 600 | 700;
+  italic: boolean;
+  ascentRatio: number;
 }
 
 export interface ExtractedPdfTextItem {
@@ -26,9 +59,16 @@ export interface ExtractedPdfTextItem {
   fontSizePt: number;
   fontFamily: PdfFontFamily;
   bold: boolean;
+  fontWeight: 400 | 600 | 700;
+  italic: boolean;
+  ascentRatio: number;
+  lineHeight: number;
+  lineCount?: number;
   textColor: string;
   backgroundMaskColor: string;
   deleted: boolean;
+  styleModified?: boolean;
+  transparentBg?: boolean;
 }
 
 export interface ExtractedPdfImageItem {
@@ -47,6 +87,7 @@ export interface ExtractedPdfImageItem {
   maskColor: string;
   deleted: boolean;
   isLiftedRegion?: boolean;
+  replaced?: boolean;
 }
 
 export interface ExtractedPageElements {
@@ -87,6 +128,21 @@ function rgbToHex(r: number, g: number, b: number): string {
   return `#${clampByte(r)}${clampByte(g)}${clampByte(b)}`;
 }
 
+function hexToRgbTuple(hex: string | undefined, fallback: [number, number, number] = [0, 0, 0]): [number, number, number] {
+  if (!hex || !hex.startsWith('#') || hex.length < 7) return fallback;
+  const r = Number.parseInt(hex.slice(1, 3), 16);
+  const g = Number.parseInt(hex.slice(3, 5), 16);
+  const b = Number.parseInt(hex.slice(5, 7), 16);
+  if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return fallback;
+  return [r, g, b];
+}
+
+function colorDistanceHex(a: string, b: string): number {
+  const [r1, g1, b1] = hexToRgbTuple(a);
+  const [r2, g2, b2] = hexToRgbTuple(b);
+  return Math.hypot(r1 - r2, g1 - g2, b1 - b2);
+}
+
 export function extractRasterFromCanvas(
   canvas: HTMLCanvasElement | null | undefined
 ): InspectableRasterSource | null {
@@ -111,7 +167,7 @@ export function extractRasterFromCanvas(
 
 /**
  * Samples surrounding perimeter pixels around a normalized `(x, y, width, height)` box
- * to estimate the clean background mask color (e.g. `#ffffff` body or `#2563eb` header banner).
+ * to estimate the clean paper/banner mask color.
  */
 export function samplePerimeterMaskColor(
   raster: InspectableRasterSource | null | undefined,
@@ -141,8 +197,8 @@ export function samplePerimeterMaskColor(
     bs.push(raster.rgba[idx + 2]);
   };
 
-  const stepX = Math.max(1, Math.floor((x1 - x0 + 1) / 24));
-  const stepY = Math.max(1, Math.floor((y1 - y0 + 1) / 16));
+  const stepX = Math.max(1, Math.floor((x1 - x0 + 1) / 32));
+  const stepY = Math.max(1, Math.floor((y1 - y0 + 1) / 20));
 
   for (let x = x0; x <= x1; x += stepX) {
     pushPixel(x, y0);
@@ -163,21 +219,26 @@ export function samplePerimeterMaskColor(
 }
 
 /**
- * Samples the highest-contrast foreground ink color inside a text box relative to its background.
+ * Extracts core-stroke ink color inside a glyph bounding box while avoiding washed-out
+ * anti-aliased fringe pixels:
+ *   1. Computes Euclidean RGB distance from `bgHex` (`dist = hypot(r - bgR, g - bgG, b - bgB)`).
+ *   2. Rejects background and anti-aliased fringe pixels (`dist < 35`).
+ *   3. Takes the median `(R, G, B)` among the top 15% highest-contrast core stroke pixels.
+ *   4. Snaps near-achromatic true black (`max(R,G,B) < 28 && max - min < 12`) to `#000000`
+ *      while preserving charcoal `#1f2937` and colored inks (`#1e3a8a`, `#0f766e`, `#dc2626`, `#475569`).
  */
-function sampleForegroundTextColor(
+export function sampleCoreStrokeInkColor(
   raster: InspectableRasterSource | null | undefined,
   nx: number,
   ny: number,
   nw: number,
   nh: number,
-  bgHex: string
+  bgHex: string,
+  fallbackHex?: string
 ): string {
-  const bgR = parseInt(bgHex.slice(1, 3), 16) || 255;
-  const bgG = parseInt(bgHex.slice(3, 5), 16) || 255;
-  const bgB = parseInt(bgHex.slice(5, 7), 16) || 255;
+  const [bgR, bgG, bgB] = hexToRgbTuple(bgHex, [255, 255, 255]);
   const bgLuma = 0.299 * bgR + 0.587 * bgG + 0.114 * bgB;
-  const defaultFg = bgLuma < 140 ? '#ffffff' : '#0f172a';
+  const defaultFg = fallbackHex ?? (bgLuma < 140 ? '#ffffff' : '#000000');
 
   if (!raster || raster.width < 2 || raster.height < 2) {
     return defaultFg;
@@ -188,19 +249,22 @@ function sampleForegroundTextColor(
   const x1 = Math.min(raster.width - 1, Math.ceil((nx + nw) * raster.width));
   const y1 = Math.min(raster.height - 1, Math.ceil((ny + nh) * raster.height));
 
-  const candidates: Array<{ dist: number; r: number; g: number; b: number }> = [];
-  const stepX = Math.max(1, Math.floor((x1 - x0 + 1) / 36));
-  const stepY = Math.max(1, Math.floor((y1 - y0 + 1) / 14));
+  const boxW = Math.max(1, x1 - x0 + 1);
+  const boxH = Math.max(1, y1 - y0 + 1);
+  const area = boxW * boxH;
+  const step = area <= 48_000 ? 1 : Math.max(1, Math.floor(Math.sqrt(area / 48_000)));
 
-  for (let y = y0; y <= y1; y += stepY) {
-    for (let x = x0; x <= x1; x += stepX) {
+  const candidates: Array<{ dist: number; r: number; g: number; b: number }> = [];
+
+  for (let y = y0; y <= y1; y += step) {
+    for (let x = x0; x <= x1; x += step) {
       const idx = (y * raster.width + x) * 4;
       if (raster.rgba[idx + 3] < 32) continue;
       const r = raster.rgba[idx];
       const g = raster.rgba[idx + 1];
       const b = raster.rgba[idx + 2];
       const dist = Math.hypot(r - bgR, g - bgG, b - bgB);
-      if (dist > 45) {
+      if (dist >= 35) {
         candidates.push({ dist, r, g, b });
       }
     }
@@ -211,20 +275,142 @@ function sampleForegroundTextColor(
   }
 
   candidates.sort((a, b) => b.dist - a.dist);
-  const topSlice = candidates.slice(0, Math.max(1, Math.ceil(candidates.length * 0.25)));
-  let sumR = 0;
-  let sumG = 0;
-  let sumB = 0;
-  for (const c of topSlice) {
-    sumR += c.r;
-    sumG += c.g;
-    sumB += c.b;
+  const topCount = Math.max(1, Math.ceil(candidates.length * 0.15));
+  const topSlice = candidates.slice(0, topCount);
+
+  const rs = topSlice.map((c) => c.r).sort((a, b) => a - b);
+  const gs = topSlice.map((c) => c.g).sort((a, b) => a - b);
+  const bs = topSlice.map((c) => c.b).sort((a, b) => a - b);
+  const mid = Math.floor(topSlice.length / 2);
+
+  const medR = rs[mid];
+  const medG = gs[mid];
+  const medB = bs[mid];
+  const maxC = Math.max(medR, medG, medB);
+  const minC = Math.min(medR, medG, medB);
+
+  if (maxC < 28 && maxC - minC < 12) {
+    return '#000000';
   }
-  return rgbToHex(
-    sumR / topSlice.length,
-    sumG / topSlice.length,
-    sumB / topSlice.length
+
+  return rgbToHex(medR, medG, medB);
+}
+
+export interface PdfFontObjectLike {
+  name?: string;
+  fallbackName?: string;
+  bold?: boolean;
+  italic?: boolean;
+  black?: boolean;
+  serif?: boolean;
+  isSerifFont?: boolean;
+  monospace?: boolean;
+  isMonospace?: boolean;
+  ascent?: number;
+}
+
+export interface PdfTextContentStyleLike {
+  fontFamily?: string;
+  ascent?: number;
+  descent?: number;
+  vertical?: boolean;
+}
+
+/**
+ * Resolves the true original PDF font family (`serif` | `sans` | `mono`), weight (`400` | `600` | `700`),
+ * italic style, and clamped ascentRatio (`0.70..1.05`) by inspecting `page.commonObjs.get(item.fontName)`
+ * alongside `textContent.styles[item.fontName]` instead of relying on opaque `"g_d0_f1"` aliases.
+ */
+export function resolvePdfFontStyle(
+  item: { fontName?: string },
+  styles?: Record<string, PdfTextContentStyleLike> | null,
+  page?: Pick<PDFPageProxy, 'commonObjs'> | null
+): ResolvedPdfFontStyle {
+  const alias = item.fontName ?? '';
+  const styleMeta = alias && styles ? styles[alias] : undefined;
+
+  let fontObj: PdfFontObjectLike | null = null;
+  try {
+    if (alias && page?.commonObjs?.has(alias)) {
+      fontObj = page.commonObjs.get(alias) as PdfFontObjectLike | null;
+    }
+  } catch {
+    fontObj = null;
+  }
+
+  const rawFontName = fontObj?.name || alias;
+  const cleanObjName = (fontObj?.name ?? '').replace(/^[A-Z]{6}\+/, '');
+  const cleanAlias = alias.replace(/^[A-Z]{6}\+/, '');
+  const cleanFontName = cleanObjName || cleanAlias;
+
+  // Strip internal pdfjs alias tokens like g_d0_f1 from keyword matching so "f1" never triggers false matches
+  const nonOpaqueAlias = /^g_d\d+_f\d+$/i.test(cleanAlias) ? '' : cleanAlias;
+  const combined = `${cleanObjName} ${nonOpaqueAlias} ${styleMeta?.fontFamily ?? ''} ${fontObj?.fallbackName ?? ''}`.trim();
+  const withoutSansSerif = combined.replace(/sans[-_\s]*serif/gi, ' ');
+
+  let fontFamily: PdfFontFamily = 'sans';
+  if (
+    fontObj?.monospace ||
+    fontObj?.isMonospace ||
+    /courier|consolas|menlo|monaco|inconsolata|fira\s*code|jetbrains|source\s*code|mono|fixed/i.test(
+      combined
+    )
+  ) {
+    fontFamily = 'mono';
+  } else if (
+    fontObj?.serif ||
+    fontObj?.isSerifFont ||
+    /times|georgia|garamond|cambria|palatino|minion|baskerville|bookman|century|charter|merriweather|lora|playfair/i.test(
+      combined
+    ) ||
+    /\bserif\b/i.test(withoutSansSerif)
+  ) {
+    fontFamily = 'serif';
+  }
+
+  const nameForStyle = `${cleanObjName} ${nonOpaqueAlias}`.trim();
+  const isSemiBold =
+    /demi|semibold|medium[-_]?bold|\b600\b/i.test(nameForStyle) &&
+    !/extrabold|ultrabold|black|heavy|\b[789]00\b/i.test(nameForStyle) &&
+    !fontObj?.black;
+
+  const bold =
+    Boolean(fontObj?.bold || fontObj?.black) ||
+    /bold|black|heavy|demi|semibold|extrabold|ultrabold|[-_]b(?:d|i)?$|\b[6789]00\b/i.test(
+      nameForStyle
+    );
+
+  const fontWeight: 400 | 600 | 700 = !bold ? 400 : isSemiBold ? 600 : 700;
+
+  const italic =
+    Boolean(fontObj?.italic) ||
+    /italic|oblique|slanted|[-_]i$|[-_]bi$|bolditalic|boldoblique/i.test(
+      nameForStyle
+    );
+
+  const rawAscent =
+    (typeof fontObj?.ascent === 'number' && Number.isFinite(fontObj.ascent) && fontObj.ascent > 0
+      ? fontObj.ascent
+      : undefined) ??
+    (typeof styleMeta?.ascent === 'number' && Number.isFinite(styleMeta.ascent) && styleMeta.ascent > 0
+      ? styleMeta.ascent
+      : undefined) ??
+    0.88;
+
+  const ascentRatio = Math.max(
+    0.7,
+    Math.min(1.05, Math.round(rawAscent * 1000) / 1000)
   );
+
+  return {
+    rawFontName,
+    cleanFontName,
+    fontFamily,
+    bold,
+    fontWeight,
+    italic,
+    ascentRatio,
+  };
 }
 
 /**
@@ -305,7 +491,6 @@ export function cropNormalizedRegionToDataUrl(
     return `data:image/png;base64,${encodeBytesToBase64(pngBytes)}`;
   }
 
-  // Pure headless fallback (e.g. Node unit tests when no raster/canvas was provided)
   const fallbackW = 16;
   const fallbackH = 16;
   const rgba = new Uint8Array(fallbackW * fallbackH * 4);
@@ -318,24 +503,6 @@ export function cropNormalizedRegionToDataUrl(
   return `data:image/png;base64,${encodeBytesToBase64(encodeRgbaToPng(fallbackW, fallbackH, rgba))}`;
 }
 
-function detectFontStyleHints(
-  fontName: string,
-  fontFamilyMeta?: string
-): { fontFamily: PdfFontFamily; bold: boolean } {
-  const combined = `${fontName} ${fontFamilyMeta || ''}`.toLowerCase();
-  const bold = /bold|black|heavy|demi|semibold|-bd|700|800|900/.test(combined);
-  if (/mono|courier|consolas|menlo|inconsolata|code/.test(combined)) {
-    return { fontFamily: 'mono', bold };
-  }
-  if (
-    /times|georgia|garamond|cambria|palatino|baskerville|minion/.test(combined) ||
-    (/serif/.test(combined) && !/sans/.test(combined))
-  ) {
-    return { fontFamily: 'serif', bold };
-  }
-  return { fontFamily: 'sans', bold };
-}
-
 interface RawTextSpan {
   str: string;
   leftPt: number;
@@ -346,13 +513,73 @@ interface RawTextSpan {
   fontSizePt: number;
   fontFamily: PdfFontFamily;
   bold: boolean;
+  fontWeight: 400 | 600 | 700;
+  italic: boolean;
+  ascentRatio: number;
+  inkColor: string;
+  bgColor: string;
   hasEOL: boolean;
-  streamOrder: number;
+}
+
+interface MergedParagraphBlock {
+  lines: RawTextSpan[];
+  leftPt: number;
+  rightPt: number;
+  topPt: number;
+  bottomPt: number;
+  firstBaselineYPt: number;
+  fontSizePt: number;
+  fontFamily: PdfFontFamily;
+  bold: boolean;
+  fontWeight: 400 | 600 | 700;
+  italic: boolean;
+  ascentRatio: number;
+  lineHeight: number;
+  inkColor: string;
+  bgColor: string;
+  prevSameRowRightPt?: number;
+  nextSameRowLeftPt?: number;
+}
+
+function parseOpRgbFillArgs(args: unknown): string | null {
+  if (!Array.isArray(args) && !ArrayBuffer.isView(args)) return null;
+  const arr = args as ArrayLike<unknown>;
+  if (arr.length >= 1 && typeof arr[0] === 'string' && /^#[0-9a-f]{6}$/i.test(arr[0])) {
+    return arr[0].toLowerCase();
+  }
+  if (arr.length >= 3) {
+    const r0 = Number(arr[0]);
+    const g0 = Number(arr[1]);
+    const b0 = Number(arr[2]);
+    if (!Number.isFinite(r0) || !Number.isFinite(g0) || !Number.isFinite(b0)) {
+      return null;
+    }
+    const isTypedByte =
+      args instanceof Uint8ClampedArray || args instanceof Uint8Array;
+    const isUnitFloat =
+      !isTypedByte &&
+      r0 >= 0 &&
+      r0 <= 1 &&
+      g0 >= 0 &&
+      g0 <= 1 &&
+      b0 >= 0 &&
+      b0 <= 1 &&
+      (!Number.isInteger(r0) || !Number.isInteger(g0) || !Number.isInteger(b0));
+    const r = isUnitFloat ? r0 * 255 : r0;
+    const g = isUnitFloat ? g0 * 255 : g0;
+    const b = isUnitFloat ? b0 * 255 : b0;
+    const maxC = Math.max(r, g, b);
+    const minC = Math.min(r, g, b);
+    if (maxC < 28 && maxC - minC < 12 && maxC === 0) {
+      return '#000000';
+    }
+    return rgbToHex(r, g, b);
+  }
+  return null;
 }
 
 /**
- * Extracts editable existing text blocks AND existing embedded PDF images from a `PDFPageProxy`
- * (or raw PDF `Uint8Array` + `pageIndex`).
+ * Extracts editable existing text blocks AND existing embedded PDF images from a `PDFPageProxy`.
  */
 export async function extractEditablePageElementsFromPage(
   page: PDFPageProxy,
@@ -372,210 +599,36 @@ export async function extractEditablePageElementsFromPage(
   const raster =
     options.raster ?? extractRasterFromCanvas(options.renderedCanvas);
 
-  // Fetch operatorList first so pdfjs populates page.commonObjs with real PostScript font descriptors!
+  // Fetch operatorList first so pdfjs populates page.commonObjs with real embedded font descriptors
+  // and so we can track exact vector fill colors alongside embedded Image XObjects!
   const opList = await page.getOperatorList();
-
-  // 1. Extract and group same-line existing PDF text blocks
-  const textContent = await page.getTextContent();
-  const styles = (textContent.styles ?? {}) as Record<
-    string,
-    { fontFamily?: string }
-  >;
-
-  const rawSpans: RawTextSpan[] = [];
-  let streamSeq = 0;
-  for (const rawItem of textContent.items) {
-    if (!('str' in rawItem)) continue;
-    const str = rawItem.str;
-    if (!str || (!str.trim() && !rawItem.hasEOL)) continue;
-    if (!str.trim()) continue;
-
-    const itemMat = rawItem.transform as Mat2D;
-    const m = multiplyMat2D(vpMat, itemMat);
-    const fontHeight =
-      Math.hypot(m[2], m[3]) ||
-      Math.hypot(m[0], m[1]) ||
-      Math.abs(rawItem.height) ||
-      12;
-    const fontSizePt = Math.max(6, Math.min(96, Math.round(fontHeight * 10) / 10));
-
-    const leftPt = m[4];
-    const baselineYPt = m[5];
-    const widthPt =
-      rawItem.width > 0
-        ? rawItem.width * viewport.scale
-        : Math.max(fontSizePt * 0.5, str.length * fontSizePt * 0.52);
-
-    const topPt = baselineYPt - fontSizePt * 0.85;
-    const bottomPt = baselineYPt + fontSizePt * 0.25;
-    const styleMeta = styles[rawItem.fontName];
-    let resolvedPsFontName = '';
-    try {
-      if (rawItem.fontName && page.commonObjs.has(rawItem.fontName)) {
-        const fontObj = page.commonObjs.get(rawItem.fontName) as {
-          name?: string;
-        } | null;
-        resolvedPsFontName = fontObj?.name ?? '';
-      }
-    } catch {
-      // ignore unavailable font obj
-    }
-    const { fontFamily, bold } = detectFontStyleHints(
-      `${rawItem.fontName || ''} ${resolvedPsFontName}`,
-      styleMeta?.fontFamily
-    );
-
-    streamSeq += 1;
-    rawSpans.push({
-      str,
-      leftPt,
-      rightPt: leftPt + widthPt,
-      baselineYPt,
-      topPt,
-      bottomPt,
-      fontSizePt,
-      fontFamily,
-      bold,
-      hasEOL: Boolean(rawItem.hasEOL),
-      streamOrder: streamSeq,
-    });
-  }
-
-  // Sort top-to-bottom by approximate baseline bucket, then left-to-right
-  rawSpans.sort((a, b) => {
-    const lineDiff = a.baselineYPt - b.baselineYPt;
-    const tol = Math.max(a.fontSizePt, b.fontSizePt) * 0.35;
-    if (Math.abs(lineDiff) > tol) return lineDiff;
-    return a.leftPt - b.leftPt;
-  });
-
-  const mergedGroups: RawTextSpan[] = [];
-  for (const span of rawSpans) {
-    const prev = mergedGroups[mergedGroups.length - 1];
-    if (prev && !prev.hasEOL) {
-      const sameBaseline =
-        Math.abs(prev.baselineYPt - span.baselineYPt) <=
-        Math.max(prev.fontSizePt, span.fontSizePt) * 0.35;
-      const sameSize =
-        Math.abs(prev.fontSizePt - span.fontSizePt) <=
-        Math.max(2.5, prev.fontSizePt * 0.22);
-      const gap = span.leftPt - prev.rightPt;
-      const maxMergeGap = Math.max(prev.fontSizePt, span.fontSizePt) * 1.65;
-
-      if (sameBaseline && sameSize && gap >= -prev.fontSizePt * 0.5 && gap <= maxMergeGap) {
-        const needsSpace =
-          gap > prev.fontSizePt * 0.16 &&
-          !prev.str.endsWith(' ') &&
-          !span.str.startsWith(' ');
-        prev.str = `${prev.str}${needsSpace ? ' ' : ''}${span.str}`;
-        prev.rightPt = Math.max(prev.rightPt, span.rightPt);
-        prev.topPt = Math.min(prev.topPt, span.topPt);
-        prev.bottomPt = Math.max(prev.bottomPt, span.bottomPt);
-        prev.bold = prev.bold || span.bold;
-        prev.hasEOL = span.hasEOL;
-        prev.streamOrder = Math.max(prev.streamOrder, span.streamOrder);
-        continue;
-      }
-    }
-    mergedGroups.push({ ...span });
-  }
-
-  // Deduplicate painter's-order overlapped spans (keep later top-most stream text when a replacement was drawn over a mask)
-  const visibleGroups = mergedGroups.filter((grp, idx) => {
-    for (let otherIdx = 0; otherIdx < mergedGroups.length; otherIdx++) {
-      if (otherIdx === idx) continue;
-      const other = mergedGroups[otherIdx];
-      if (other.streamOrder <= grp.streamOrder) continue;
-      const sameLine =
-        Math.abs(grp.baselineYPt - other.baselineYPt) <=
-        Math.max(grp.fontSizePt, other.fontSizePt) * 0.6;
-      if (!sameLine) continue;
-      const overlapW =
-        Math.min(grp.rightPt, other.rightPt) - Math.max(grp.leftPt, other.leftPt);
-      const minSpanW = Math.max(
-        1,
-        Math.min(grp.rightPt - grp.leftPt, other.rightPt - other.leftPt)
-      );
-      if (overlapW / minSpanW > 0.3) {
-        return false;
-      }
-    }
-    return true;
-  });
-
-  const textItems: ExtractedPdfTextItem[] = [];
-  visibleGroups.forEach((grp, idx) => {
-    const padX = Math.max(1.5, grp.fontSizePt * 0.08);
-    const padY = Math.max(1, grp.fontSizePt * 0.06);
-    const nx = clamp01((grp.leftPt - padX) / pageW);
-    const ny = clamp01((grp.topPt - padY) / pageH);
-    const nw = Math.max(
-      0.015,
-      Math.min(1 - nx, (grp.rightPt - grp.leftPt + padX * 2) / pageW)
-    );
-    const nh = Math.max(
-      0.012,
-      Math.min(1 - ny, (grp.bottomPt - grp.topPt + padY * 2) / pageH)
-    );
-
-    const bgColor = samplePerimeterMaskColor(raster, nx, ny, nw, nh);
-
-    // Skip ghost text operators that were completely covered by a solid opaque mask on the rendered page
-    if (raster && raster.width >= 8 && raster.height >= 8) {
-      const bgR = parseInt(bgColor.slice(1, 3), 16) || 255;
-      const bgG = parseInt(bgColor.slice(3, 5), 16) || 255;
-      const bgB = parseInt(bgColor.slice(5, 7), 16) || 255;
-      const x0 = Math.max(0, Math.floor(nx * raster.width));
-      const y0 = Math.max(0, Math.floor(ny * raster.height));
-      const x1 = Math.min(raster.width - 1, Math.ceil((nx + nw) * raster.width));
-      const y1 = Math.min(raster.height - 1, Math.ceil((ny + nh) * raster.height));
-      let maxContrast = 0;
-      for (let py = y0; py <= y1; py += 2) {
-        for (let px = x0; px <= x1; px += 2) {
-          const pIdx = (py * raster.width + px) * 4;
-          const d = Math.hypot(
-            raster.rgba[pIdx] - bgR,
-            raster.rgba[pIdx + 1] - bgG,
-            raster.rgba[pIdx + 2] - bgB
-          );
-          if (d > maxContrast) maxContrast = d;
-        }
-      }
-      if (maxContrast < 12) {
-        return;
-      }
-    }
-
-    const fgColor = sampleForegroundTextColor(raster, nx, ny, nw, nh, bgColor);
-
-    textItems.push({
-      id: `pdf-text-p${pageIndex}-${idx}`,
-      kind: 'existing-text',
-      pageIndex,
-      origX: nx,
-      origY: ny,
-      origW: nw,
-      origH: nh,
-      x: clamp01(grp.leftPt / pageW),
-      y: clamp01((grp.baselineYPt - grp.fontSizePt * 0.84) / pageH),
-      width: nw,
-      height: nh,
-      originalText: grp.str,
-      text: grp.str,
-      fontSizePt: grp.fontSizePt,
-      fontFamily: grp.fontFamily,
-      bold: grp.bold,
-      textColor: fgColor,
-      backgroundMaskColor: bgColor,
-      deleted: false,
-    });
-  });
-
-  // 2. Walk page.getOperatorList() CTM stack to locate embedded PDF images
   const OPS = pdfjs.OPS;
-  const ctmStack: Mat2D[] = [];
-  let ctm: Mat2D = [1, 0, 0, 1, 0, 0];
 
+  // Walk operatorList once to record (a) exact vector text fill colors, (b) opaque mask rectangles, and (c) Image XObject boxes
+  const gStateStack: Array<{ ctm: Mat2D; fillHex: string; fillAlpha: number }> = [];
+  let ctm: Mat2D = [1, 0, 0, 1, 0, 0];
+  let currentFillHex = '#000000';
+  let currentFillAlpha = 1;
+  let tm: Mat2D = [1, 0, 0, 1, 0, 0];
+  let tlm: Mat2D = [1, 0, 0, 1, 0, 0];
+  let textLeading = 0;
+  let pendingRectMinMax: [number, number, number, number] | null = null;
+  let opSeq = 0;
+
+  const textShowColorOps: Array<{
+    seq: number;
+    x: number;
+    y: number;
+    fillHex: string;
+    used?: boolean;
+  }> = [];
+  const opaqueMaskRects: Array<{
+    seq: number;
+    minX: number;
+    minY: number;
+    maxX: number;
+    maxY: number;
+  }> = [];
   const candidateBoxes: Array<{
     x: number;
     y: number;
@@ -611,7 +664,6 @@ export async function extractEditablePageElementsFromPage(
       return;
     }
 
-    // Deduplicate identical / virtually identical overlapping image paint ops
     const isDuplicate = candidateBoxes.some(
       (existing) =>
         Math.abs(existing.x - nx) < 0.008 &&
@@ -629,9 +681,23 @@ export async function extractEditablePageElementsFromPage(
     const args = opList.argsArray[i];
 
     if (fn === OPS.save) {
-      ctmStack.push([...ctm]);
+      gStateStack.push({
+        ctm: [...ctm],
+        fillHex: currentFillHex,
+        fillAlpha: currentFillAlpha,
+      });
     } else if (fn === OPS.restore) {
-      ctm = ctmStack.pop() ?? [1, 0, 0, 1, 0, 0];
+      const popped = gStateStack.pop();
+      ctm = popped ? popped.ctm : [1, 0, 0, 1, 0, 0];
+      currentFillHex = popped ? popped.fillHex : '#000000';
+      currentFillAlpha = popped ? popped.fillAlpha : 1;
+      pendingRectMinMax = null;
+    } else if (fn === OPS.setGState && Array.isArray(args) && Array.isArray(args[0])) {
+      for (const pair of args[0] as Array<[string, unknown]>) {
+        if (Array.isArray(pair) && pair[0] === 'ca' && typeof pair[1] === 'number') {
+          currentFillAlpha = pair[1];
+        }
+      }
     } else if (fn === OPS.transform && Array.isArray(args) && args.length >= 6) {
       ctm = multiplyMat2D(ctm, [
         Number(args[0]) || 0,
@@ -641,8 +707,127 @@ export async function extractEditablePageElementsFromPage(
         Number(args[4]) || 0,
         Number(args[5]) || 0,
       ]);
+    } else if (fn === OPS.constructPath && Array.isArray(args)) {
+      const pathOps = args[0];
+      const minMax = args[2];
+      const isFilledBoxPath =
+        Array.isArray(pathOps) &&
+        ((pathOps.length === 1 && pathOps[0] === OPS.rectangle) ||
+          (pathOps.length >= 4 &&
+            pathOps.every(
+              (op: number) =>
+                op === OPS.moveTo ||
+                op === OPS.lineTo ||
+                op === OPS.closePath ||
+                op === OPS.rectangle
+            )));
+      if (
+        isFilledBoxPath &&
+        (Array.isArray(minMax) || ArrayBuffer.isView(minMax)) &&
+        (minMax as ArrayLike<number>).length >= 4
+      ) {
+        const mm = minMax as ArrayLike<number>;
+        if (
+          Number.isFinite(Number(mm[0])) &&
+          Number.isFinite(Number(mm[1])) &&
+          Number.isFinite(Number(mm[2])) &&
+          Number.isFinite(Number(mm[3]))
+        ) {
+          pendingRectMinMax = [
+            Number(mm[0]),
+            Number(mm[1]),
+            Number(mm[2]),
+            Number(mm[3]),
+          ];
+        } else {
+          pendingRectMinMax = null;
+        }
+      } else {
+        pendingRectMinMax = null;
+      }
+    } else if (
+      (fn === OPS.fill || fn === OPS.eoFill || fn === OPS.fillStroke) &&
+      pendingRectMinMax
+    ) {
+      if (currentFillAlpha >= 0.95) {
+        const fullMat = multiplyMat2D(vpMat, ctm);
+        const [rx0, ry0, rx1, ry1] = pendingRectMinMax;
+        const corners = [
+          applyMat2D(fullMat, rx0, ry0),
+          applyMat2D(fullMat, rx1, ry0),
+          applyMat2D(fullMat, rx0, ry1),
+          applyMat2D(fullMat, rx1, ry1),
+        ];
+        const minX = Math.min(...corners.map((c) => c[0]));
+        const maxX = Math.max(...corners.map((c) => c[0]));
+        const minY = Math.min(...corners.map((c) => c[1]));
+        const maxY = Math.max(...corners.map((c) => c[1]));
+        const wPt = maxX - minX;
+        const hPt = maxY - minY;
+        // Record localized mask/erasure boxes (ignore full-page background paper fills)
+        if (wPt >= 4 && hPt >= 4 && !(wPt > pageW * 0.92 && hPt > pageH * 0.92)) {
+          opSeq += 1;
+          opaqueMaskRects.push({ seq: opSeq, minX, minY, maxX, maxY });
+        }
+      }
+      pendingRectMinMax = null;
+    } else if (fn === OPS.setFillRGBColor) {
+      const parsed = parseOpRgbFillArgs(args);
+      if (parsed) currentFillHex = parsed;
+    } else if (fn === OPS.setFillGray && Array.isArray(args) && args.length >= 1) {
+      const gVal = Math.max(0, Math.min(255, Math.round(Number(args[0]) * 255)));
+      currentFillHex = rgbToHex(gVal, gVal, gVal);
+    } else if (fn === OPS.beginText) {
+      tm = [1, 0, 0, 1, 0, 0];
+      tlm = [1, 0, 0, 1, 0, 0];
+    } else if (fn === OPS.setLeading && Array.isArray(args) && args.length >= 1) {
+      textLeading = Number(args[0]) || 0;
+    } else if (fn === OPS.setTextMatrix && Array.isArray(args) && args.length >= 6) {
+      tlm = [
+        Number(args[0]) || 0,
+        Number(args[1]) || 0,
+        Number(args[2]) || 0,
+        Number(args[3]) || 0,
+        Number(args[4]) || 0,
+        Number(args[5]) || 0,
+      ];
+      tm = [...tlm];
+    } else if (fn === OPS.moveText && Array.isArray(args) && args.length >= 2) {
+      tlm = multiplyMat2D(tlm, [1, 0, 0, 1, Number(args[0]) || 0, Number(args[1]) || 0]);
+      tm = [...tlm];
+    } else if (fn === OPS.setLeadingMoveText && Array.isArray(args) && args.length >= 2) {
+      const tx = Number(args[0]) || 0;
+      const ty = Number(args[1]) || 0;
+      textLeading = -ty;
+      tlm = multiplyMat2D(tlm, [1, 0, 0, 1, tx, ty]);
+      tm = [...tlm];
+    } else if (fn === OPS.nextLine) {
+      tlm = multiplyMat2D(tlm, [1, 0, 0, 1, 0, -textLeading]);
+      tm = [...tlm];
+    } else if (
+      fn === OPS.showText ||
+      fn === OPS.showSpacedText ||
+      fn === OPS.nextLineShowText ||
+      fn === OPS.nextLineSetSpacingShowText
+    ) {
+      if (fn === OPS.nextLineShowText || fn === OPS.nextLineSetSpacingShowText) {
+        tlm = multiplyMat2D(tlm, [1, 0, 0, 1, 0, -textLeading]);
+        tm = [...tlm];
+      }
+      const fullTextMat = multiplyMat2D(vpMat, multiplyMat2D(ctm, tm));
+      opSeq += 1;
+      textShowColorOps.push({
+        seq: opSeq,
+        x: fullTextMat[4],
+        y: fullTextMat[5],
+        fillHex: currentFillHex,
+      });
     } else if (fn === OPS.paintFormXObjectBegin) {
-      ctmStack.push([...ctm]);
+      gStateStack.push({
+        ctm: [...ctm],
+        fillHex: currentFillHex,
+        fillAlpha: currentFillAlpha,
+      });
       const formMat = args?.[0];
       if (Array.isArray(formMat) && formMat.length >= 6) {
         ctm = multiplyMat2D(ctm, [
@@ -655,7 +840,10 @@ export async function extractEditablePageElementsFromPage(
         ]);
       }
     } else if (fn === OPS.paintFormXObjectEnd) {
-      ctm = ctmStack.pop() ?? [1, 0, 0, 1, 0, 0];
+      const popped = gStateStack.pop();
+      ctm = popped ? popped.ctm : [1, 0, 0, 1, 0, 0];
+      currentFillHex = popped ? popped.fillHex : '#000000';
+      currentFillAlpha = popped ? popped.fillAlpha : 1;
     } else if (
       fn === OPS.paintImageXObject ||
       fn === OPS.paintInlineImageXObject
@@ -682,6 +870,369 @@ export async function extractEditablePageElementsFromPage(
       }
     }
   }
+
+  // Extract text items with full resolved font descriptors & ink colors
+  const textContent = await page.getTextContent();
+  const styles = (textContent.styles ?? {}) as Record<string, PdfTextContentStyleLike>;
+
+  const rawSpans: RawTextSpan[] = [];
+  for (const rawItem of textContent.items) {
+    if (!('str' in rawItem)) continue;
+    const str = rawItem.str;
+    if (!str || !str.trim()) continue;
+
+    const itemMat = rawItem.transform as Mat2D;
+    const m = multiplyMat2D(vpMat, itemMat);
+    const rawFontHeight =
+      Math.hypot(m[2], m[3]) ||
+      Math.hypot(m[0], m[1]) ||
+      Math.abs(rawItem.height) ||
+      12;
+    // Preserve exact 0.1pt precision (e.g. 10.5pt, 11.5pt)
+    const fontSizePt = Math.max(6, Math.min(96, Math.round(rawFontHeight * 10) / 10));
+
+    const resolvedFont = resolvePdfFontStyle(rawItem, styles, page);
+    const leftPt = m[4];
+    const baselineYPt = m[5];
+    const widthPt =
+      rawItem.width > 0
+        ? rawItem.width * viewport.scale
+        : Math.max(fontSizePt * 0.5, str.length * fontSizePt * 0.52);
+
+    const topPt = baselineYPt - fontSizePt * resolvedFont.ascentRatio;
+    const bottomPt = baselineYPt + fontSizePt * 0.26;
+
+    // Match earliest unused showText vector fill color operator at this baseline/position
+    let opFillHex: string | undefined;
+    let matchedSeq = -1;
+    let bestOpDist = Infinity;
+    let bestOpIdx = -1;
+    for (let opIdx = 0; opIdx < textShowColorOps.length; opIdx++) {
+      const op = textShowColorOps[opIdx];
+      if (op.used) continue;
+      const dy = Math.abs(op.y - baselineYPt);
+      const dx = Math.abs(op.x - leftPt);
+      if (dy <= Math.max(3, fontSizePt * 0.55) && dx <= Math.max(18, widthPt + fontSizePt * 1.5)) {
+        const score = dy * 4 + dx + opIdx * 0.05;
+        if (score < bestOpDist) {
+          bestOpDist = score;
+          bestOpIdx = opIdx;
+        }
+      }
+    }
+    if (bestOpIdx >= 0) {
+      opFillHex = textShowColorOps[bestOpIdx].fillHex;
+      matchedSeq = textShowColorOps[bestOpIdx].seq;
+      textShowColorOps[bestOpIdx].used = true;
+    }
+
+    // Skip ghost text runs that were subsequently covered by an opaque Pass 1 mask rectangle!
+    if (matchedSeq >= 0 && opaqueMaskRects.length > 0) {
+      const midY = baselineYPt - fontSizePt * 0.35;
+      const occludedByLaterMask = opaqueMaskRects.some((mask) => {
+        if (mask.seq <= matchedSeq) return false;
+        if (midY < mask.minY - 2 || midY > mask.maxY + 2) return false;
+        const overlapLeft = Math.max(leftPt, mask.minX);
+        const overlapRight = Math.min(leftPt + widthPt, mask.maxX);
+        const overlapW = Math.max(0, overlapRight - overlapLeft);
+        return overlapW >= Math.max(1, widthPt) * 0.7;
+      });
+      if (occludedByLaterMask) {
+        continue;
+      }
+    }
+
+    const spanNx = clamp01(leftPt / pageW);
+    const spanNy = clamp01(topPt / pageH);
+    const spanNw = Math.max(0.008, Math.min(1 - spanNx, widthPt / pageW));
+    const spanNh = Math.max(0.008, Math.min(1 - spanNy, (bottomPt - topPt) / pageH));
+
+    const bgColor = samplePerimeterMaskColor(raster, spanNx, spanNy, spanNw, spanNh);
+    const sampledInk = sampleCoreStrokeInkColor(
+      raster,
+      spanNx,
+      spanNy,
+      spanNw,
+      spanNh,
+      bgColor,
+      opFillHex ?? '#000000'
+    );
+
+    // If vector fill color is present and agrees with canvas core-stroke sample within AA tolerance,
+    // keep exact vector hex so thin 10pt italic/monospace strokes never drift by a few RGB units.
+    const inkColor =
+      !raster && opFillHex
+        ? opFillHex
+        : opFillHex && colorDistanceHex(sampledInk, opFillHex) < 38
+          ? opFillHex
+          : sampledInk;
+
+    rawSpans.push({
+      str,
+      leftPt,
+      rightPt: leftPt + widthPt,
+      baselineYPt,
+      topPt,
+      bottomPt,
+      fontSizePt,
+      fontFamily: resolvedFont.fontFamily,
+      bold: resolvedFont.bold,
+      fontWeight: resolvedFont.fontWeight,
+      italic: resolvedFont.italic,
+      ascentRatio: resolvedFont.ascentRatio,
+      inkColor,
+      bgColor,
+      hasEOL: Boolean(rawItem.hasEOL),
+    });
+  }
+
+  // Sort top-to-bottom by baseline bucket, then left-to-right
+  rawSpans.sort((a, b) => {
+    const lineDiff = a.baselineYPt - b.baselineYPt;
+    const tol = Math.max(a.fontSizePt, b.fontSizePt) * 0.35;
+    if (Math.abs(lineDiff) > tol) return lineDiff;
+    return a.leftPt - b.leftPt;
+  });
+
+  // Pass A: Same-line horizontal merging while preserving `Bold Label:` + `Regular Value` splits!
+  const lineRuns: RawTextSpan[] = [];
+  for (const span of rawSpans) {
+    const prev = lineRuns[lineRuns.length - 1];
+    if (prev && !prev.hasEOL) {
+      const maxFs = Math.max(prev.fontSizePt, span.fontSizePt);
+      const sameBaseline = Math.abs(prev.baselineYPt - span.baselineYPt) <= maxFs * 0.35;
+      const sameSize = Math.abs(prev.fontSizePt - span.fontSizePt) <= Math.max(1.8, prev.fontSizePt * 0.2);
+      const dx = span.leftPt - prev.rightPt;
+      const withinHorizontalGap = dx >= -prev.fontSizePt * 0.5 && dx <= maxFs * 1.5;
+
+      const fontOrWeightChanged =
+        prev.bold !== span.bold ||
+        prev.italic !== span.italic ||
+        prev.fontFamily !== span.fontFamily;
+      const colorChanged = colorDistanceHex(prev.inkColor, span.inkColor) > 28;
+      const styleChanged = fontOrWeightChanged || colorChanged;
+      const leftEndsWithColon = /:\s*$/.test(prev.str);
+
+      // Do NOT merge across `Bold Label:` + `Regular Value` transitions or separated style changes!
+      const splitForStyleTransition =
+        (styleChanged && leftEndsWithColon) ||
+        (fontOrWeightChanged && dx > maxFs * 0.35) ||
+        (colorChanged && dx > maxFs * 0.25);
+
+      if (sameBaseline && sameSize && withinHorizontalGap && !splitForStyleTransition) {
+        const needsSpace =
+          dx > prev.fontSizePt * 0.16 &&
+          !prev.str.endsWith(' ') &&
+          !span.str.startsWith(' ');
+        prev.str = `${prev.str}${needsSpace ? ' ' : ''}${span.str}`;
+        prev.rightPt = Math.max(prev.rightPt, span.rightPt);
+        prev.topPt = Math.min(prev.topPt, span.topPt);
+        prev.bottomPt = Math.max(prev.bottomPt, span.bottomPt);
+        prev.hasEOL = span.hasEOL;
+        continue;
+      }
+    }
+    lineRuns.push({ ...span });
+  }
+
+  // Identify same-baseline neighbors so multi-column / Label+Value rows stay independent
+  // and so originMaskBox horizontal padding never clips an adjacent `Label:` colon!
+  const rowCounts = new Array<number>(lineRuns.length).fill(1);
+  const prevSameRowRightPt = new Array<number | undefined>(lineRuns.length).fill(undefined);
+  const nextSameRowLeftPt = new Array<number | undefined>(lineRuns.length).fill(undefined);
+
+  let rowStart = 0;
+  while (rowStart < lineRuns.length) {
+    let rowEnd = rowStart;
+    while (
+      rowEnd + 1 < lineRuns.length &&
+      Math.abs(lineRuns[rowEnd + 1].baselineYPt - lineRuns[rowStart].baselineYPt) <=
+        Math.max(lineRuns[rowEnd + 1].fontSizePt, lineRuns[rowStart].fontSizePt) * 0.35
+    ) {
+      rowEnd += 1;
+    }
+    const count = rowEnd - rowStart + 1;
+    for (let k = rowStart; k <= rowEnd; k++) {
+      rowCounts[k] = count;
+      if (k > rowStart) {
+        prevSameRowRightPt[k] = lineRuns[k - 1].rightPt;
+      }
+      if (k < rowEnd) {
+        nextSameRowLeftPt[k] = lineRuns[k + 1].leftPt;
+      }
+    }
+    rowStart = rowEnd + 1;
+  }
+
+  // Pass B: Group consecutive uniform-style prose lines into multi-line Paragraph Blocks
+  // and measure exact baseline-to-baseline `lineHeight` ratio (`median(dy_i) / fontSizePt`).
+  const blocks: MergedParagraphBlock[] = [];
+  for (let i = 0; i < lineRuns.length; i++) {
+    const run = lineRuns[i];
+    const prevBlock = blocks[blocks.length - 1];
+
+    let canMergeIntoParagraph = false;
+    if (prevBlock && rowCounts[i] === 1 && prevBlock.prevSameRowRightPt === undefined && prevBlock.nextSameRowLeftPt === undefined) {
+      const lastLine = prevBlock.lines[prevBlock.lines.length - 1];
+      const sameStyle =
+        lastLine.fontFamily === run.fontFamily &&
+        lastLine.bold === run.bold &&
+        lastLine.italic === run.italic &&
+        Math.abs(lastLine.fontSizePt - run.fontSizePt) <= 1.0 &&
+        colorDistanceHex(lastLine.inkColor, run.inkColor) <= 28;
+
+      const dy = run.baselineYPt - lastLine.baselineYPt;
+      const validLeading =
+        dy >= lastLine.fontSizePt * 0.95 && dy <= lastLine.fontSizePt * 1.85;
+
+      const consistentLeading =
+        prevBlock.lines.length < 2 ||
+        Math.abs(
+          dy -
+            (prevBlock.lines[prevBlock.lines.length - 1].baselineYPt -
+              prevBlock.lines[prevBlock.lines.length - 2].baselineYPt)
+        ) <= lastLine.fontSizePt * 0.28;
+
+      const alignedLeftMargin =
+        Math.abs(run.leftPt - prevBlock.leftPt) <= lastLine.fontSizePt * 1.8;
+
+      const upperWidthNorm = (lastLine.rightPt - lastLine.leftPt) / pageW;
+      const looksLikeShortFormField =
+        upperWidthNorm < 0.58 && /^[A-Za-z][A-Za-z0-9\s/()-]{1,24}:\s+\S/.test(lastLine.str);
+      const isFlowingProseUpper = upperWidthNorm >= 0.42 && !looksLikeShortFormField;
+
+      canMergeIntoParagraph =
+        sameStyle &&
+        validLeading &&
+        consistentLeading &&
+        alignedLeftMargin &&
+        isFlowingProseUpper;
+    }
+
+    if (canMergeIntoParagraph && prevBlock) {
+      prevBlock.lines.push(run);
+      prevBlock.leftPt = Math.min(prevBlock.leftPt, run.leftPt);
+      prevBlock.rightPt = Math.max(prevBlock.rightPt, run.rightPt);
+      prevBlock.topPt = Math.min(prevBlock.topPt, run.topPt);
+      prevBlock.bottomPt = Math.max(prevBlock.bottomPt, run.bottomPt);
+
+      const dys: number[] = [];
+      for (let k = 1; k < prevBlock.lines.length; k++) {
+        dys.push(prevBlock.lines[k].baselineYPt - prevBlock.lines[k - 1].baselineYPt);
+      }
+      dys.sort((a, b) => a - b);
+      const medianDy = dys[Math.floor(dys.length / 2)];
+      const measuredRatio = medianDy / prevBlock.fontSizePt;
+      prevBlock.lineHeight = Math.max(
+        1.05,
+        Math.min(1.85, Math.round(measuredRatio * 100) / 100)
+      );
+      continue;
+    }
+
+    blocks.push({
+      lines: [run],
+      leftPt: run.leftPt,
+      rightPt: run.rightPt,
+      topPt: run.topPt,
+      bottomPt: run.bottomPt,
+      firstBaselineYPt: run.baselineYPt,
+      fontSizePt: run.fontSizePt,
+      fontFamily: run.fontFamily,
+      bold: run.bold,
+      fontWeight: run.fontWeight,
+      italic: run.italic,
+      ascentRatio: run.ascentRatio,
+      lineHeight: 1.24,
+      inkColor: run.inkColor,
+      bgColor: run.bgColor,
+      prevSameRowRightPt: prevSameRowRightPt[i],
+      nextSameRowLeftPt: nextSameRowLeftPt[i],
+    });
+  }
+
+  const textItems: ExtractedPdfTextItem[] = blocks.map((blk, idx) => {
+    const rawPadLeft = Math.max(1.6, blk.fontSizePt * 0.12);
+    const rawPadRight = Math.max(2.0, blk.fontSizePt * (blk.italic ? 0.22 : 0.15));
+    const leftNeighborGap =
+      blk.prevSameRowRightPt !== undefined
+        ? Math.max(0, blk.leftPt - blk.prevSameRowRightPt)
+        : Infinity;
+    const rightNeighborGap =
+      blk.nextSameRowLeftPt !== undefined
+        ? Math.max(0, blk.nextSameRowLeftPt - blk.rightPt)
+        : Infinity;
+
+    const padLeft = Math.min(rawPadLeft, leftNeighborGap * 0.46);
+    const padRight = Math.min(rawPadRight, rightNeighborGap * 0.46);
+    const padTop = Math.max(1.5, blk.fontSizePt * 0.12);
+    const padBottom = Math.max(1.8, blk.fontSizePt * 0.14);
+
+    const origX = clamp01((blk.leftPt - padLeft) / pageW);
+    const origY = clamp01((blk.topPt - padTop) / pageH);
+    const origW = Math.max(
+      0.012,
+      Math.min(1 - origX, (blk.rightPt - blk.leftPt + padLeft + padRight) / pageW)
+    );
+    const origH = Math.max(
+      0.012,
+      Math.min(1 - origY, (blk.bottomPt - blk.topPt + padTop + padBottom) / pageH)
+    );
+
+    const x = clamp01(blk.leftPt / pageW);
+    const y = clamp01((blk.firstBaselineYPt - blk.fontSizePt * blk.ascentRatio) / pageH);
+    // Give comfortable right margin when no right-hand neighbor sits on the same baseline
+    const rightBreathingPt =
+      rightNeighborGap < blk.fontSizePt * 3
+        ? Math.min(padRight, rightNeighborGap * 0.8)
+        : Math.max(blk.fontSizePt * 0.6, 8);
+    const width = Math.max(
+      origW,
+      Math.min(1 - x, (blk.rightPt - blk.leftPt + rightBreathingPt) / pageW)
+    );
+    const height = Math.max(
+      0.012,
+      Math.min(1 - y, (blk.bottomPt - (blk.firstBaselineYPt - blk.fontSizePt * blk.ascentRatio) + padBottom) / pageH)
+    );
+
+    const bgMaskColor = raster
+      ? samplePerimeterMaskColor(raster, origX, origY, origW, origH)
+      : blk.bgColor;
+
+    // Join soft-wrapped prose paragraph lines with spaces so editing words in the middle
+    // of a paragraph reflows naturally across lines without leaving jagged orphan lines!
+    const joinedText =
+      blk.lines.length > 1
+        ? blk.lines.map((l) => l.str.trim()).join(' ')
+        : blk.lines[0].str.trimEnd();
+
+    return {
+      id: `pdf-text-p${pageIndex}-${idx}`,
+      kind: 'existing-text',
+      pageIndex,
+      origX,
+      origY,
+      origW,
+      origH,
+      x,
+      y,
+      width,
+      height,
+      originalText: joinedText,
+      text: joinedText,
+      fontSizePt: blk.fontSizePt,
+      fontFamily: blk.fontFamily,
+      bold: blk.bold,
+      fontWeight: blk.fontWeight,
+      italic: blk.italic,
+      ascentRatio: blk.ascentRatio,
+      lineHeight: blk.lineHeight,
+      lineCount: blk.lines.length,
+      textColor: blk.inkColor,
+      backgroundMaskColor: bgMaskColor,
+      deleted: false,
+    };
+  });
 
   const imageItems: ExtractedPdfImageItem[] = candidateBoxes.map((box, idx) => {
     const maskColor = samplePerimeterMaskColor(
@@ -749,9 +1300,14 @@ export async function extractEditablePageElements(
     try {
       const safeIndex = Math.max(0, Math.min(doc.numPages - 1, pageIndex));
       const page = await doc.getPage(safeIndex + 1);
-      return await extractEditablePageElementsFromPage(page, safeIndex, options);
+      try {
+        return await extractEditablePageElementsFromPage(page, safeIndex, options);
+      } finally {
+        page.cleanup();
+      }
     } finally {
       await doc.destroy();
+      await loadingTask.destroy();
     }
   }
 

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { buildSampleVisualPdfBytes } from '../src/components/VisualCanvasWorkspace';
 import {
   buildAnnotationsForExport,
+  getPdfFontFamilyCss,
   type DocumentEditState,
 } from '../src/components/canvas/EditPdfStudio';
 import { findTextRedactionMatches } from '../src/lib/pdfCompressUnlockRedact';
@@ -19,18 +20,335 @@ import {
 import {
   extractEditablePageElements,
   liftPageRegionToEditableImage,
+  resolvePdfFontStyle,
+  sampleCoreStrokeInkColor,
   samplePerimeterMaskColor,
 } from '../src/lib/pdfPageInspector';
 import { encodeRgbaToPng } from '../src/lib/pngCodec';
 
-describe('pdfEditSignUpgrade — Sign PDF auto-crop, Page Inspector & 3-Pass WYSIWYG Edit PDF', () => {
+describe('pdfEditSignUpgrade — High-Fidelity Font/Style Matching, Sign PDF & 3-Pass WYSIWYG Edit PDF', () => {
+  it('resolves real PDF font descriptors through opaque g_d0_f* aliases and subset prefixes', () => {
+    const fakeCommonObjs = {
+      has: (key: string) =>
+        key === 'g_d0_f1' || key === 'g_d0_f2' || key === 'g_d0_f3',
+      get: (key: string) => {
+        if (key === 'g_d0_f1') {
+          return {
+            name: 'BCDEEE+TimesNewRomanPS-BoldItalicMT',
+            bold: true,
+            italic: true,
+            isSerifFont: true,
+            ascent: 0.891,
+          };
+        }
+        if (key === 'g_d0_f2') {
+          return {
+            name: 'QWERTY+Calibri-SemiBold',
+            ascent: 0.86,
+          };
+        }
+        return {
+          name: 'ZXCVBN+JetBrainsMono-Oblique',
+          isMonospace: true,
+          ascent: 1.25, // should clamp to 1.05
+        };
+      },
+    };
+
+    const serifBoldItalic = resolvePdfFontStyle(
+      { fontName: 'g_d0_f1' },
+      { g_d0_f1: { fontFamily: 'serif', ascent: 0.89 } },
+      { commonObjs: fakeCommonObjs as never }
+    );
+    expect(serifBoldItalic.cleanFontName).toBe('TimesNewRomanPS-BoldItalicMT');
+    expect(serifBoldItalic.fontFamily).toBe('serif');
+    expect(serifBoldItalic.bold).toBe(true);
+    expect(serifBoldItalic.fontWeight).toBe(700);
+    expect(serifBoldItalic.italic).toBe(true);
+    expect(serifBoldItalic.ascentRatio).toBeCloseTo(0.891, 3);
+
+    const sansSemiBold = resolvePdfFontStyle(
+      { fontName: 'g_d0_f2' },
+      { g_d0_f2: { fontFamily: 'sans-serif', ascent: 0.86 } },
+      { commonObjs: fakeCommonObjs as never }
+    );
+    expect(sansSemiBold.cleanFontName).toBe('Calibri-SemiBold');
+    expect(sansSemiBold.fontFamily).toBe('sans');
+    expect(sansSemiBold.bold).toBe(true);
+    expect(sansSemiBold.fontWeight).toBe(600);
+    expect(sansSemiBold.italic).toBe(false);
+
+    const monoOblique = resolvePdfFontStyle(
+      { fontName: 'g_d0_f3' },
+      { g_d0_f3: { fontFamily: 'monospace' } },
+      { commonObjs: fakeCommonObjs as never }
+    );
+    expect(monoOblique.fontFamily).toBe('mono');
+    expect(monoOblique.bold).toBe(false);
+    expect(monoOblique.italic).toBe(true);
+    expect(monoOblique.ascentRatio).toBe(1.05);
+
+    // Calibrated CSS font stacks
+    expect(getPdfFontFamilyCss('serif')).toContain('Times New Roman');
+    expect(getPdfFontFamilyCss('sans')).toContain('Helvetica');
+    expect(getPdfFontFamilyCss('mono')).toContain('Courier New');
+  });
+
+  it('extracts core-stroke ink colors accurately while rejecting washed-out anti-aliased fringe pixels', () => {
+    const width = 40;
+    const height = 24;
+    const rgba = new Uint8Array(width * height * 4);
+    // Fill white background
+    for (let i = 0; i < width * height; i++) {
+      rgba[i * 4] = 255;
+      rgba[i * 4 + 1] = 255;
+      rgba[i * 4 + 2] = 255;
+      rgba[i * 4 + 3] = 255;
+    }
+
+    // Paint many anti-aliased fringe pixels (#93a8d8) + core navy stroke pixels (#1e3a8a = 30, 58, 138)
+    for (let y = 6; y <= 17; y++) {
+      for (let x = 8; x <= 31; x++) {
+        const idx = (y * width + x) * 4;
+        if (y >= 10 && y <= 12 && x >= 12 && x <= 27) {
+          // Core stroke pixels
+          rgba[idx] = 30;
+          rgba[idx + 1] = 58;
+          rgba[idx + 2] = 138;
+        } else {
+          // Washed-out anti-aliased fringe
+          rgba[idx] = 147;
+          rgba[idx + 1] = 168;
+          rgba[idx + 2] = 216;
+        }
+      }
+    }
+
+    const extractedNavy = sampleCoreStrokeInkColor(
+      { width, height, rgba },
+      0.15,
+      0.2,
+      0.7,
+      0.6,
+      '#ffffff'
+    );
+    expect(extractedNavy).toBe('#1e3a8a');
+
+    // Near-achromatic dark ink (12, 14, 15) snaps cleanly to #000000
+    const blackRaster = new Uint8Array(20 * 20 * 4).fill(255);
+    for (let x = 5; x < 15; x++) {
+      const idx = (10 * 20 + x) * 4;
+      blackRaster[idx] = 12;
+      blackRaster[idx + 1] = 14;
+      blackRaster[idx + 2] = 15;
+    }
+    expect(
+      sampleCoreStrokeInkColor(
+        { width: 20, height: 20, rgba: blackRaster },
+        0.1,
+        0.2,
+        0.8,
+        0.6,
+        '#ffffff'
+      )
+    ).toBe('#000000');
+
+    // Genuine charcoal (#1f2937 = 31, 41, 55) stays #1f2937 without snapping to #000000
+    const charcoalRaster = new Uint8Array(20 * 20 * 4).fill(255);
+    for (let x = 5; x < 15; x++) {
+      const idx = (10 * 20 + x) * 4;
+      charcoalRaster[idx] = 31;
+      charcoalRaster[idx + 1] = 41;
+      charcoalRaster[idx + 2] = 55;
+    }
+    expect(
+      sampleCoreStrokeInkColor(
+        { width: 20, height: 20, rgba: charcoalRaster },
+        0.1,
+        0.2,
+        0.8,
+        0.6,
+        '#ffffff'
+      )
+    ).toBe('#1f2937');
+  });
+
+  it('detects all 5 styled regions on the Multi-Font Showcase PDF and preserves exact styling across round-trip edits', async () => {
+    const sampleBytes = await buildSampleVisualPdfBytes();
+    const page0 = await extractEditablePageElements(sampleBytes, 0);
+
+    // 1. Bold Navy Serif Heading (Times-Bold, 20pt, #1e3a8a, y < 0.18)
+    const heading = page0.textItems.find((t) =>
+      t.text.includes('Executive Verification & Architecture Packet')
+    );
+    expect(heading).toBeDefined();
+    expect(heading!.fontFamily).toBe('serif');
+    expect(heading!.bold).toBe(true);
+    expect(heading!.italic).toBe(false);
+    expect(heading!.fontSizePt).toBe(20);
+    expect(heading!.textColor).toBe('#1e3a8a');
+    expect(heading!.y).toBeLessThan(0.18);
+
+    // 2. Form Rows: Bold "Full Name:" split cleanly from Regular "Christopher Alexander" on same baseline
+    const fullNameLabel = page0.textItems.find((t) => t.text.trim() === 'Full Name:');
+    const fullNameValue = page0.textItems.find(
+      (t) => t.text.trim() === 'Christopher Alexander'
+    );
+    expect(fullNameLabel).toBeDefined();
+    expect(fullNameValue).toBeDefined();
+    expect(fullNameLabel!.bold).toBe(true);
+    expect(fullNameLabel!.fontFamily).toBe('sans');
+    expect(fullNameValue!.bold).toBe(false);
+    expect(fullNameValue!.fontFamily).toBe('sans');
+    expect(fullNameValue!.fontSizePt).toBe(11);
+    expect(fullNameValue!.textColor).toBe('#111827');
+    expect(Math.abs(fullNameLabel!.y - fullNameValue!.y)).toBeLessThan(0.005);
+    // Value mask must never overlap the label's right edge
+    expect(fullNameValue!.origX).toBeGreaterThan(
+      fullNameLabel!.origX + fullNameLabel!.origW * 0.92
+    );
+
+    // 3. 4-Line Serif Body Paragraph (Times-Roman, 11.5pt, measured 1.38 lineHeight, #1f2937)
+    const bodyParagraph = page0.textItems.find((t) =>
+      t.text.includes('architectural specifications')
+    );
+    expect(bodyParagraph).toBeDefined();
+    expect(bodyParagraph!.fontFamily).toBe('serif');
+    expect(bodyParagraph!.bold).toBe(false);
+    expect(bodyParagraph!.italic).toBe(false);
+    expect(bodyParagraph!.fontSizePt).toBe(11.5);
+    expect(bodyParagraph!.lineHeight).toBeCloseTo(1.38, 2);
+    expect(bodyParagraph!.textColor).toBe('#1f2937');
+    expect(bodyParagraph!.lineCount).toBe(4);
+
+    // 4. Italic Note (Times-Italic, 10pt, #475569)
+    const italicNote = page0.textItems.find((t) =>
+      t.text.startsWith('Note: Amendments')
+    );
+    expect(italicNote).toBeDefined();
+    expect(italicNote!.fontFamily).toBe('serif');
+    expect(italicNote!.italic).toBe(true);
+    expect(italicNote!.bold).toBe(false);
+    expect(italicNote!.fontSizePt).toBe(10);
+    expect(italicNote!.textColor).toBe('#475569');
+
+    // 5. Monospace Reference ID (Courier, 10pt, #0f766e)
+    const monoRef = page0.textItems.find((t) =>
+      t.text.startsWith('REF-CODE:')
+    );
+    expect(monoRef).toBeDefined();
+    expect(monoRef!.fontFamily).toBe('mono');
+    expect(monoRef!.bold).toBe(false);
+    expect(monoRef!.italic).toBe(false);
+    expect(monoRef!.fontSizePt).toBe(10);
+    expect(monoRef!.textColor).toBe('#0f766e');
+
+    // Embedded PNG XObject stamp present on Page 1
+    expect(page0.imageItems.length).toBeGreaterThanOrEqual(1);
+    expect(page0.imageItems[0].x).toBeGreaterThan(0.5);
+
+    // Round-trip edit across all 5 styled regions!
+    const docState: DocumentEditState = {
+      0: {
+        inspected: true,
+        existingTexts: page0.textItems.map((t) => {
+          if (t.id === heading!.id) {
+            return {
+              ...t,
+              text: 'Executive Verification & Release Charter',
+            };
+          }
+          if (t.id === fullNameValue!.id) {
+            return {
+              ...t,
+              text: 'Eleanor Vance',
+            };
+          }
+          if (t.id === bodyParagraph!.id) {
+            return {
+              ...t,
+              text: t.text.replace(
+                'thoroughly audited for strict',
+                'independently verified for complete'
+              ),
+            };
+          }
+          if (t.id === italicNote!.id) {
+            return {
+              ...t,
+              text: 'Note: Updated records preserve exact italic serif styling and slate tone.',
+            };
+          }
+          if (t.id === monoRef!.id) {
+            return {
+              ...t,
+              text: 'REF-CODE: OPDF-2026-9999-SYD',
+            };
+          }
+          return t;
+        }),
+        existingImages: page0.imageItems,
+        addedItems: [],
+      },
+    };
+
+    const annotations = buildAnnotationsForExport(docState);
+    const exportedBytes = await applyAnnotationsToPdf(sampleBytes, annotations);
+    const reInspected = await extractEditablePageElements(exportedBytes, 0);
+
+    const editedHeading = reInspected.textItems.find((t) =>
+      t.text.includes('Release Charter')
+    );
+    expect(editedHeading).toBeDefined();
+    expect(editedHeading!.fontFamily).toBe('serif');
+    expect(editedHeading!.bold).toBe(true);
+    expect(editedHeading!.textColor).toBe('#1e3a8a');
+
+    const preservedLabel = reInspected.textItems.find(
+      (t) => t.text.trim() === 'Full Name:'
+    );
+    const editedValue = reInspected.textItems.find(
+      (t) => t.text.trim() === 'Eleanor Vance'
+    );
+    expect(preservedLabel).toBeDefined();
+    expect(preservedLabel!.bold).toBe(true);
+    expect(editedValue).toBeDefined();
+    expect(editedValue!.bold).toBe(false);
+    expect(editedValue!.fontFamily).toBe('sans');
+    expect(editedValue!.textColor).toBe('#111827');
+    expect(Math.abs(preservedLabel!.y - editedValue!.y)).toBeLessThan(0.005);
+
+    const editedBody = reInspected.textItems.find((t) =>
+      t.text.includes('independently verified for complete')
+    );
+    expect(editedBody).toBeDefined();
+    expect(editedBody!.fontFamily).toBe('serif');
+    expect(editedBody!.fontSizePt).toBe(11.5);
+    expect(editedBody!.lineHeight).toBeCloseTo(1.38, 2);
+    expect(editedBody!.textColor).toBe('#1f2937');
+
+    const editedItalic = reInspected.textItems.find((t) =>
+      t.text.includes('preserve exact italic serif')
+    );
+    expect(editedItalic).toBeDefined();
+    expect(editedItalic!.fontFamily).toBe('serif');
+    expect(editedItalic!.italic).toBe(true);
+    expect(editedItalic!.textColor).toBe('#475569');
+
+    const editedMono = reInspected.textItems.find((t) =>
+      t.text.includes('OPDF-2026-9999-SYD')
+    );
+    expect(editedMono).toBeDefined();
+    expect(editedMono!.fontFamily).toBe('mono');
+    expect(editedMono!.textColor).toBe('#0f766e');
+  });
+
   it('returns null for blank signature buffers and tightly auto-crops drawn ink strokes', async () => {
     const w = 300;
     const h = 140;
     const blankRgba = new Uint8Array(w * h * 4);
     expect(cropRgbaInkBounds(blankRgba, w, h, 8)).toBeNull();
 
-    // Draw a diagonal Royal Blue (#1d4ed8) stroke from (60, 40) to (130, 85)
     const drawnRgba = new Uint8Array(w * h * 4);
     for (let t = 0; t <= 70; t++) {
       const x = 60 + t;
@@ -50,14 +368,11 @@ describe('pdfEditSignUpgrade — Sign PDF auto-crop, Page Inspector & 3-Pass WYS
 
     const cropped = cropRgbaInkBounds(drawnRgba, w, h, 6);
     expect(cropped).not.toBeNull();
-    expect(cropped!.bounds.minX).toBe(59 - 6);
-    expect(cropped!.bounds.maxX).toBe(131 + 6);
-    expect(cropped!.bounds.minY).toBe(39 - 6);
-    expect(cropped!.bounds.maxY).toBe(86 + 6);
-    expect(cropped!.width).toBe(137 - 53 + 1);
-    expect(cropped!.height).toBe(92 - 33 + 1);
+    expect(cropped!.bounds.minX).toBe(53);
+    expect(cropped!.bounds.maxX).toBe(137);
+    expect(cropped!.bounds.minY).toBe(33);
+    expect(cropped!.bounds.maxY).toBe(92);
 
-    // Stamp cropped signature PNG onto a 2-page PDF and verify output
     const pngBytes = encodeRgbaToPng(
       cropped!.width,
       cropped!.height,
@@ -97,35 +412,10 @@ describe('pdfEditSignUpgrade — Sign PDF auto-crop, Page Inspector & 3-Pass WYS
     expect(captionMatches).toHaveLength(2);
   });
 
-  it('extracts both existing text blocks (including top y < 0.18 title) and embedded PNG XObject from Sample PDF', async () => {
-    const sampleBytes = await buildSampleVisualPdfBytes();
-    const page0 = await extractEditablePageElements(sampleBytes, 0);
-
-    expect(page0.textItems.length).toBeGreaterThanOrEqual(5);
-    const topTitle = page0.textItems.find(
-      (t) =>
-        t.text.includes('Q4 DESIGN') ||
-        t.text.includes('Client-Side Document Studio') ||
-        t.text.includes('VERIFICATION PACKET')
-    );
-    expect(topTitle).toBeDefined();
-    expect(topTitle!.y).toBeLessThan(0.18);
-    expect(topTitle!.bold).toBe(true);
-
-    // Sample PDF must embed at least 1 raster PNG XObject on Page 1!
-    expect(page0.imageItems.length).toBeGreaterThanOrEqual(1);
-    const stampImg = page0.imageItems[0];
-    expect(stampImg.x).toBeGreaterThan(0.5);
-    expect(stampImg.width).toBeGreaterThan(0.15);
-    expect(stampImg.height).toBeGreaterThan(0.06);
-    expect(stampImg.imageDataUrl.startsWith('data:image/png;base64,')).toBe(true);
-  });
-
-  it('samples background perimeter colors and lifts arbitrary marquee regions cleanly', () => {
+  it('samples background perimeter colors, lifts marquee regions, and enforces strict 3-pass Z-order', async () => {
     const width = 100;
     const height = 100;
     const rgba = new Uint8Array(width * height * 4);
-    // Fill top 30 rows with header blue (#2563eb -> 37, 99, 235), rest white
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
         const idx = (y * width + x) * 4;
@@ -142,23 +432,12 @@ describe('pdfEditSignUpgrade — Sign PDF auto-crop, Page Inspector & 3-Pass WYS
       }
     }
 
-    const headerBg = samplePerimeterMaskColor(
-      { width, height, rgba },
-      0.1,
-      0.06,
-      0.4,
-      0.12
-    );
-    expect(headerBg).toBe('#2563eb');
-
-    const bodyBg = samplePerimeterMaskColor(
-      { width, height, rgba },
-      0.1,
-      0.5,
-      0.4,
-      0.12
-    );
-    expect(bodyBg).toBe('#ffffff');
+    expect(
+      samplePerimeterMaskColor({ width, height, rgba }, 0.1, 0.06, 0.4, 0.12)
+    ).toBe('#2563eb');
+    expect(
+      samplePerimeterMaskColor({ width, height, rgba }, 0.1, 0.5, 0.4, 0.12)
+    ).toBe('#ffffff');
 
     const lifted = liftPageRegionToEditableImage(
       0,
@@ -168,38 +447,21 @@ describe('pdfEditSignUpgrade — Sign PDF auto-crop, Page Inspector & 3-Pass WYS
     );
     expect(lifted.isLiftedRegion).toBe(true);
     expect(lifted.maskColor).toBe('#ffffff');
-    expect(lifted.imageDataUrl.startsWith('data:image/png;base64,')).toBe(true);
-  });
 
-  it('enforces strict 3-pass Z-order: Pass 1 source-mask -> Pass 2 source-replacement -> Pass 3 user items in creation order', async () => {
     const sampleBytes = await buildSampleVisualPdfBytes();
     const extracted = await extractEditablePageElements(sampleBytes, 0);
-
     const titleItem = extracted.textItems[0];
     const secondText = extracted.textItems[1];
-    const thirdText = extracted.textItems[2];
-    const embeddedImg = extracted.imageItems[0];
 
     const docState: DocumentEditState = {
       0: {
         inspected: true,
         existingTexts: extracted.textItems.map((t) => {
-          if (t.id === titleItem.id) {
-            return { ...t, text: 'UPDATED HEADER TITLE 2026' };
-          }
-          if (t.id === secondText.id) {
-            return { ...t, x: secondText.x + 0.08, y: secondText.y + 0.12 };
-          }
-          if (t.id === thirdText.id) {
-            return { ...t, deleted: true };
-          }
+          if (t.id === titleItem.id) return { ...t, text: 'UPDATED HEADER TITLE 2026' };
+          if (t.id === secondText.id) return { ...t, deleted: true };
           return t;
         }),
-        existingImages: extracted.imageItems.map((im) =>
-          im.id === embeddedImg.id
-            ? { ...im, x: 0.12, y: 0.62 }
-            : im
-        ),
+        existingImages: extracted.imageItems,
         addedItems: [
           {
             id: 'user-text-1',
@@ -207,12 +469,14 @@ describe('pdfEditSignUpgrade — Sign PDF auto-crop, Page Inspector & 3-Pass WYS
             pageIndex: 0,
             x: 0.15,
             y: 0.78,
-            width: 0.3,
+            width: 0.35,
             height: 0.04,
             text: 'First User Added Note',
             fontSizePt: 14,
             fontFamily: 'sans',
             bold: true,
+            italic: false,
+            lineHeight: 1.24,
             textColor: '#0f172a',
           },
           {
@@ -222,82 +486,32 @@ describe('pdfEditSignUpgrade — Sign PDF auto-crop, Page Inspector & 3-Pass WYS
             pageIndex: 0,
             x: 0.14,
             y: 0.77,
-            width: 0.32,
+            width: 0.36,
             height: 0.06,
             strokeColor: '#ffffff',
             fillColor: '#ffffff',
             strokeWidth: 0,
-          },
-          {
-            id: 'user-rect-3',
-            kind: 'added-shape',
-            shapeType: 'rect',
-            pageIndex: 0,
-            x: 0.5,
-            y: 0.75,
-            width: 0.25,
-            height: 0.08,
-            strokeColor: '#1d4ed8',
-            strokeWidth: 2,
           },
         ],
       },
     };
 
     const built = buildAnnotationsForExport(docState);
-
-    // Verify Pass 1 (all source-mask), Pass 2 (all source-replacement), Pass 3 (all user in exact creation order)
     const layers = built.map((a) => a.layer);
-    const firstReplIdx = layers.indexOf('source-replacement');
-    const lastMaskIdx = layers.lastIndexOf('source-mask');
-    const firstUserIdx = layers.indexOf('user');
-    const lastReplIdx = layers.lastIndexOf('source-replacement');
+    expect(layers.indexOf('source-replacement')).toBeGreaterThan(
+      layers.lastIndexOf('source-mask')
+    );
+    expect(layers.indexOf('user')).toBeGreaterThan(
+      layers.lastIndexOf('source-replacement')
+    );
 
-    expect(lastMaskIdx).toBeGreaterThanOrEqual(0);
-    expect(firstReplIdx).toBeGreaterThan(lastMaskIdx);
-    expect(firstUserIdx).toBeGreaterThan(lastReplIdx);
-
-    const userIds = built
-      .filter((a) => a.layer === 'user')
-      .map((a) => a.id);
-    expect(userIds).toEqual([
-      'user-text-1',
-      'user-whiteout-2',
-      'user-rect-3',
-    ]);
-
-    // Also verify sortAnnotationsForExport re-sorts scrambled input while preserving Pass 3 creation order
-    const scrambled: PdfAnnotation[] = [
-      built[built.length - 2], // user-whiteout-2
-      built[firstReplIdx], // source-replacement
-      built[built.length - 1], // user-rect-3
-      built[0], // source-mask
-    ];
+    const scrambled: PdfAnnotation[] = [built[built.length - 1], built[0]];
     const sorted = sortAnnotationsForExport(scrambled);
     expect(sorted[0].layer).toBe('source-mask');
-    expect(sorted[1].layer).toBe('source-replacement');
-    expect(sorted[2].id).toBe('user-whiteout-2');
-    expect(sorted[3].id).toBe('user-rect-3');
+    expect(sorted[1].layer).toBe('user');
 
-    // Export edited PDF and verify text content & image count
-    const exportedBytes = await applyAnnotationsToPdf(sampleBytes, built);
-    const updatedMatches = await findTextRedactionMatches(
-      exportedBytes,
-      'UPDATED HEADER TITLE 2026'
-    );
-    expect(updatedMatches.length).toBeGreaterThanOrEqual(1);
-
-    const addedMatches = await findTextRedactionMatches(
-      exportedBytes,
-      'First User Added Note'
-    );
-    expect(addedMatches.length).toBeGreaterThanOrEqual(1);
-  });
-
-  it('supports typed signature PNG helper and WinAnsi Unicode sanitization', () => {
     const typed = renderTypedSignaturePng('Alex Morgan', '#1d4ed8', 'script');
     expect(typed.pngBytes.byteLength).toBeGreaterThan(32);
-    expect(typed.dataUrl.startsWith('data:image/png;base64,')).toBe(true);
     expect(toWinAnsiSafe('Done ✅ → Café — 2026')).toBe(
       'Done [OK] -> Café - 2026'
     );

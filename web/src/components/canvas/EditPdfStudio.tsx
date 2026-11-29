@@ -2,14 +2,15 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import {
   Bold,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Circle,
   Copy,
   Eraser,
-  Eye,
   Highlighter,
   ImagePlus,
+  Italic,
   Minus,
   MousePointer,
   Move,
@@ -18,6 +19,7 @@ import {
   Redo2,
   RefreshCw,
   Scissors,
+  Shapes,
   Square,
   Trash2,
   Type,
@@ -69,6 +71,10 @@ export interface AddedTextItem {
   fontSizePt: number;
   fontFamily: PdfFontFamily;
   bold: boolean;
+  fontWeight?: 400 | 600 | 700;
+  italic: boolean;
+  lineHeight: number;
+  ascentRatio?: number;
   textColor: string;
   backgroundColor?: string;
 }
@@ -127,14 +133,28 @@ export interface SinglePageEditState {
 
 export type DocumentEditState = Record<number, SinglePageEditState>;
 
+/**
+ * High-fidelity CSS font stacks calibrated to match PDF StandardFonts character metrics:
+ * - `sans` uses `Helvetica, 'Helvetica Neue', Arial, Calibri, sans-serif` (matches StandardFonts.Helvetica widths closely)
+ * - `serif` uses `'Times New Roman', Times, Georgia, Cambria, serif` (matches StandardFonts.TimesRoman)
+ * - `mono` uses `'Courier New', Courier, monospace` (matches StandardFonts.Courier)
+ */
+export function getPdfFontFamilyCss(family: PdfFontFamily): string {
+  if (family === 'serif') {
+    return "'Times New Roman', Times, Georgia, Cambria, serif";
+  }
+  if (family === 'mono') {
+    return "'Courier New', Courier, monospace";
+  }
+  return "Helvetica, 'Helvetica Neue', Arial, Calibri, sans-serif";
+}
+
 export function isExistingTextModified(item: ExtractedPdfTextItem): boolean {
   if (item.deleted) return true;
   if (item.text !== item.originalText) return true;
   if (Math.abs(item.x - item.origX) > 0.004) return true;
   if (Math.abs(item.y - item.origY) > 0.004) return true;
-  return Boolean(
-    (item as ExtractedPdfTextItem & { styleModified?: boolean }).styleModified
-  );
+  return Boolean(item.styleModified);
 }
 
 export function isExistingImageModified(item: ExtractedPdfImageItem): boolean {
@@ -143,17 +163,14 @@ export function isExistingImageModified(item: ExtractedPdfImageItem): boolean {
   if (Math.abs(item.y - item.origY) > 0.003) return true;
   if (Math.abs(item.width - item.origW) > 0.003) return true;
   if (Math.abs(item.height - item.origH) > 0.003) return true;
-  return Boolean(
-    (item as ExtractedPdfImageItem & { replaced?: boolean }).replaced
-  );
+  return Boolean(item.replaced);
 }
 
 /**
  * Builds the flat PDF export annotation array in strict 3-pass Z-order:
  *   Pass 1 ('source-mask'): Background masks erasing moved/edited/deleted original PDF text & images
  *   Pass 2 ('source-replacement'): Replacement text & images for modified/moved existing PDF items
- *   Pass 3 ('user'): User-added annotations (text, images, pen, highlighter, shapes, whiteout)
- *                    in exact creation order so user whiteouts/shapes placed over added items stay on top!
+ *   Pass 3 ('user'): User-added annotations in exact creation order
  */
 export function buildAnnotationsForExport(
   docState: DocumentEditState
@@ -171,7 +188,6 @@ export function buildAnnotationsForExport(
     const pageState = docState[pageIndex];
     if (!pageState) continue;
 
-    // Existing PDF text blocks
     for (const txt of pageState.existingTexts) {
       if (!isExistingTextModified(txt)) continue;
 
@@ -189,6 +205,15 @@ export function buildAnnotationsForExport(
       });
 
       if (!txt.deleted && txt.text.trim().length > 0) {
+        const movedFromOrigin =
+          Math.abs(txt.x - txt.origX) > 0.006 ||
+          Math.abs(txt.y - txt.origY) > 0.006;
+        const expandedBeyondMask =
+          txt.text.split('\n').length > txt.originalText.split('\n').length ||
+          txt.text.length > txt.originalText.length + 10;
+        const needsPaperFill =
+          !txt.transparentBg && (movedFromOrigin || expandedBeyondMask);
+
         pass2Replacements.push({
           id: `repl-${txt.id}`,
           kind: 'text',
@@ -203,12 +228,19 @@ export function buildAnnotationsForExport(
           fontSize: txt.fontSizePt,
           fontFamily: txt.fontFamily,
           bold: txt.bold,
+          fontWeight: txt.fontWeight,
+          italic: txt.italic,
+          lineHeight: txt.lineHeight,
+          ascentRatio: txt.ascentRatio,
           color: txt.textColor,
+          backgroundColor: needsPaperFill
+            ? txt.backgroundMaskColor || '#ffffff'
+            : undefined,
+          padding: 0,
         });
       }
     }
 
-    // Existing PDF embedded images & lifted marquee patches
     for (const img of pageState.existingImages) {
       if (!isExistingImageModified(img)) continue;
 
@@ -241,7 +273,6 @@ export function buildAnnotationsForExport(
       }
     }
 
-    // User-added items in exact creation order
     for (const item of pageState.addedItems) {
       if (item.kind === 'added-text') {
         if (!item.text.trim()) continue;
@@ -259,6 +290,10 @@ export function buildAnnotationsForExport(
           fontSize: item.fontSizePt,
           fontFamily: item.fontFamily,
           bold: item.bold,
+          fontWeight: item.fontWeight ?? (item.bold ? 700 : 400),
+          italic: item.italic,
+          lineHeight: item.lineHeight ?? 1.24,
+          ascentRatio: item.ascentRatio ?? 0.88,
           color: item.textColor,
           backgroundColor: item.backgroundColor,
         });
@@ -356,12 +391,14 @@ export function buildAnnotationsForExport(
 }
 
 const COLOR_SWATCHES = [
-  { hex: '#0f172a', label: 'Slate Black' },
-  { hex: '#1d4ed8', label: 'Royal Blue' },
-  { hex: '#dc2626', label: 'Crimson Red' },
-  { hex: '#059669', label: 'Emerald' },
-  { hex: '#ffffff', label: 'White' },
+  { hex: '#000000', label: 'Black' },
+  { hex: '#1e3a8a', label: 'Navy' },
+  { hex: '#1d4ed8', label: 'Blue' },
+  { hex: '#dc2626', label: 'Red' },
+  { hex: '#0f766e', label: 'Teal' },
 ] as const;
+
+const SHAPE_MODES = new Set<EditToolMode>(['rect', 'ellipse', 'line', 'lift']);
 
 let editItemCounter = 0;
 function nextEditId(prefix: string): string {
@@ -371,6 +408,11 @@ function nextEditId(prefix: string): string {
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
+}
+
+function formatPtLabel(pt: number): string {
+  const rounded = Math.round(pt * 10) / 10;
+  return Number.isInteger(rounded) ? `${rounded}pt` : `${rounded.toFixed(1)}pt`;
 }
 
 function emptyPageState(): SinglePageEditState {
@@ -399,17 +441,17 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
     height: 841.89,
   });
   const [stageCssSize, setStageCssSize] = useState<{ width: number; height: number }>({
-    width: 720,
-    height: 1018,
+    width: 760,
+    height: 1075,
   });
 
   const [toolMode, setToolMode] = useState<EditToolMode>('select');
-  const [highlightEditable, setHighlightEditable] = useState<boolean>(true);
-  const [activeColor, setActiveColor] = useState<string>('#1d4ed8');
+  const [lastShapeMode, setLastShapeMode] = useState<'rect' | 'ellipse' | 'line' | 'lift'>('rect');
+  const [shapesMenuOpen, setShapesMenuOpen] = useState<boolean>(false);
+  const [activeColor, setActiveColor] = useState<string>('#000000');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editingTextId, setEditingTextId] = useState<string | null>(null);
 
-  // Live drawing preview states
   const [draftBox, setDraftBox] = useState<{
     x: number;
     y: number;
@@ -440,13 +482,24 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
   const addImageInputRef = useRef<HTMLInputElement | null>(null);
   const replaceImageInputRef = useRef<HTMLInputElement | null>(null);
   const inlineInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const shapesMenuRef = useRef<HTMLDivElement | null>(null);
 
-  // Sync flat export annotations upward whenever state changes
   useEffect(() => {
     onAnnotationsChange(buildAnnotationsForExport(docState));
   }, [docState, onAnnotationsChange]);
 
-  // Track stage CSS dimensions so font preview scales proportionally with page zoom
+  // Close Shapes popover on outside click
+  useEffect(() => {
+    if (!shapesMenuOpen || typeof document === 'undefined') return;
+    const onDown = (ev: PointerEvent) => {
+      if (shapesMenuRef.current && !shapesMenuRef.current.contains(ev.target as Node)) {
+        setShapesMenuOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', onDown);
+    return () => document.removeEventListener('pointerdown', onDown);
+  }, [shapesMenuOpen]);
+
   useEffect(() => {
     const el = pageStageRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
@@ -463,7 +516,6 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
     return () => obs.disconnect();
   }, []);
 
-  // Load PDF document when bytes change
   useEffect(() => {
     let cancelled = false;
     let openedDoc: PDFDocumentProxy | null = null;
@@ -498,13 +550,12 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
     };
   }, [pdfBytes, reset]);
 
-  // Render current PDF page and extract existing editable PDF text & embedded images
   useEffect(() => {
     let cancelled = false;
     const canvas = pageCanvasRef.current;
     if (!pdfDoc || !canvas) return;
 
-    const desiredW = Math.max(640, Math.round(pageStageRef.current?.clientWidth || 780));
+    const desiredW = Math.max(680, Math.round(pageStageRef.current?.clientWidth || 820));
 
     renderPdfPageOntoCanvas(pdfDoc, currentPage, canvas, desiredW)
       .then(async (metrics) => {
@@ -520,7 +571,6 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
           }
         }
 
-        // Only inspect existing elements once per page so user edits persist
         if (docStateRef.current[currentPage]?.inspected) {
           return;
         }
@@ -545,23 +595,28 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
           };
         });
       })
-      .catch(() => {
-        // ignore cancelled render
-      });
+      .catch(() => {});
 
     return () => {
       cancelled = true;
     };
   }, [pdfDoc, currentPage, docStateRef, setPresentLive]);
 
-  // Focus inline textarea when entering inline edit mode
+  const syncInlineTextareaHeight = useCallback((el: HTMLTextAreaElement | null) => {
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.max(18, el.scrollHeight)}px`;
+  }, []);
+
   useEffect(() => {
     if (editingTextId && inlineInputRef.current) {
-      inlineInputRef.current.focus();
-      const len = inlineInputRef.current.value.length;
-      inlineInputRef.current.setSelectionRange(len, len);
+      const el = inlineInputRef.current;
+      el.focus();
+      const len = el.value.length;
+      el.setSelectionRange(len, len);
+      syncInlineTextareaHeight(el);
     }
-  }, [editingTextId]);
+  }, [editingTextId, syncInlineTextareaHeight]);
 
   const currentPageState: SinglePageEditState =
     docState[currentPage] ?? emptyPageState();
@@ -591,6 +646,32 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
     },
     [setPresentLive, currentPage]
   );
+
+  const pruneEmptyAddedTexts = useCallback(
+    (closingId: string | null) => {
+      if (!closingId) return;
+      const added = currentPageState.addedItems.find(
+        (a) => a.id === closingId && a.kind === 'added-text'
+      ) as AddedTextItem | undefined;
+      if (added && !added.text.trim()) {
+        updateCurrentPageLive((page) => ({
+          ...page,
+          addedItems: page.addedItems.filter((a) => a.id !== closingId),
+        }));
+        if (selectedId === closingId) {
+          setSelectedId(null);
+        }
+      }
+    },
+    [currentPageState.addedItems, selectedId, updateCurrentPageLive]
+  );
+
+  const closeInlineEditor = useCallback(() => {
+    if (editingTextId) {
+      pruneEmptyAddedTexts(editingTextId);
+      setEditingTextId(null);
+    }
+  }, [editingTextId, pruneEmptyAddedTexts]);
 
   const deleteItemById = useCallback(
     (targetId: string | null) => {
@@ -626,8 +707,9 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
       }
     },
     onEscape: () => {
-      setEditingTextId(null);
+      closeInlineEditor();
       setSelectedId(null);
+      setShapesMenuOpen(false);
       setToolMode('select');
     },
   });
@@ -645,10 +727,11 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
     };
   };
 
-  // Stage pointer creation gestures (+Text, Lift Area, Pen, Highlight, Shapes, Whiteout)
   const stageDrawRef = useRef<{
     pointerId: number;
     mode: EditToolMode;
+    startClientX: number;
+    startClientY: number;
     startX: number;
     startY: number;
     points: InkPoint[];
@@ -661,42 +744,14 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
 
     if (toolMode === 'select') {
       if (!target.closest('[data-editable-item]')) {
+        closeInlineEditor();
         setSelectedId(null);
-        setEditingTextId(null);
       }
       return;
     }
 
-    if (toolMode === 'text') {
-      if (target.closest('[data-editable-item]')) return;
-      e.preventDefault();
-      const pt = stageNormCoords(e.clientX, e.clientY);
-      const newId = nextEditId('added-text');
-      const newText: AddedTextItem = {
-        id: newId,
-        kind: 'added-text',
-        pageIndex: currentPage,
-        x: clamp(pt.x, 0.02, 0.78),
-        y: clamp(pt.y - 0.012, 0.02, 0.94),
-        width: 0.28,
-        height: 0.04,
-        text: 'New text',
-        fontSizePt: 15,
-        fontFamily: 'sans',
-        bold: false,
-        textColor: activeColor === '#ffffff' ? '#0f172a' : activeColor,
-      };
-      updateCurrentPageCommit((p) => ({
-        ...p,
-        addedItems: [...p.addedItems, newText],
-      }));
-      setSelectedId(newId);
-      setEditingTextId(newId);
-      setToolMode('select');
-      return;
-    }
-
     if (
+      toolMode === 'text' ||
       toolMode === 'lift' ||
       toolMode === 'pen' ||
       toolMode === 'highlight' ||
@@ -706,6 +761,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
       toolMode === 'whiteout'
     ) {
       e.preventDefault();
+      closeInlineEditor();
       try {
         e.currentTarget.setPointerCapture(e.pointerId);
       } catch {
@@ -715,13 +771,15 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
       stageDrawRef.current = {
         pointerId: e.pointerId,
         mode: toolMode,
+        startClientX: e.clientX,
+        startClientY: e.clientY,
         startX: pt.x,
         startY: pt.y,
         points: [pt],
       };
       if (toolMode === 'pen' || toolMode === 'highlight') {
         setDraftInk([pt]);
-      } else {
+      } else if (toolMode !== 'text') {
         setDraftBox({
           x: pt.x,
           y: pt.y,
@@ -748,6 +806,14 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
         draw.points.push(pt);
         setDraftInk([...draw.points]);
       }
+      return;
+    }
+
+    const dragPx = Math.hypot(
+      e.clientX - draw.startClientX,
+      e.clientY - draw.startClientY
+    );
+    if (draw.mode === 'text' && dragPx < 8) {
       return;
     }
 
@@ -780,6 +846,58 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
     }
 
     const pt = stageNormCoords(e.clientX, e.clientY);
+    const dragPx = Math.hypot(
+      e.clientX - draw.startClientX,
+      e.clientY - draw.startClientY
+    );
+
+    if (draw.mode === 'text') {
+      setDraftBox(null);
+      const isMarquee = dragPx >= 12;
+      const defaultWidth = 0.38;
+      const rawMinX = Math.min(draw.startX, pt.x);
+      const rawMinY = Math.min(draw.startY, pt.y);
+      const width = isMarquee
+        ? clamp(Math.abs(pt.x - draw.startX), 0.18, 0.94)
+        : defaultWidth;
+      const x = isMarquee
+        ? clamp(rawMinX, 0.02, Math.max(0.02, 1 - width - 0.02))
+        : clamp(draw.startX, 0.03, 1 - defaultWidth - 0.03);
+      const y = isMarquee
+        ? clamp(rawMinY, 0.02, 0.94)
+        : clamp(draw.startY - 0.012, 0.02, 0.94);
+      const height = isMarquee
+        ? Math.max(0.035, Math.abs(pt.y - draw.startY))
+        : 0.04;
+
+      const newId = nextEditId('added-text');
+      const newText: AddedTextItem = {
+        id: newId,
+        kind: 'added-text',
+        pageIndex: currentPage,
+        x,
+        y,
+        width,
+        height,
+        text: '',
+        fontSizePt: 12,
+        fontFamily: 'sans',
+        bold: false,
+        fontWeight: 400,
+        italic: false,
+        lineHeight: 1.24,
+        ascentRatio: 0.88,
+        textColor: activeColor === '#ffffff' ? '#000000' : activeColor,
+      };
+      updateCurrentPageCommit((p) => ({
+        ...p,
+        addedItems: [...p.addedItems, newText],
+      }));
+      setSelectedId(newId);
+      setEditingTextId(newId);
+      setToolMode('select');
+      return;
+    }
 
     if (draw.mode === 'pen' || draw.mode === 'highlight') {
       const pts = draw.points.length > 0 ? [...draw.points] : [pt];
@@ -794,7 +912,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
         strokeColor: isHighlighter
           ? '#facc15'
           : activeColor === '#ffffff'
-            ? '#0f172a'
+            ? '#000000'
             : activeColor,
         thickness: isHighlighter ? 14 : 2.6,
         isHighlighter,
@@ -846,7 +964,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
         y1: draw.startY,
         x2: pt.x,
         y2: pt.y,
-        strokeColor: activeColor === '#ffffff' ? '#0f172a' : activeColor,
+        strokeColor: activeColor === '#ffffff' ? '#000000' : activeColor,
         strokeWidth: 2.5,
       };
       updateCurrentPageCommit((p) => ({
@@ -893,12 +1011,20 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
     setToolMode('select');
   };
 
-  // Drag / Resize existing or added items
+  type ItemGestureAction =
+    | 'move'
+    | 'resize-se'
+    | 'resize-nw'
+    | 'resize-ne'
+    | 'resize-sw'
+    | 'resize-w'
+    | 'resize-e';
+
   const itemGestureRef = useRef<{
     pointerId: number;
     itemId: string;
     itemCategory: 'existing-text' | 'existing-image' | 'added';
-    action: 'move' | 'resize-se' | 'resize-nw' | 'resize-ne' | 'resize-sw';
+    action: ItemGestureAction;
     startClientX: number;
     startClientY: number;
     beforeDocSnapshot: DocumentEditState;
@@ -921,7 +1047,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
     params: {
       itemId: string;
       itemCategory: 'existing-text' | 'existing-image' | 'added';
-      action: 'move' | 'resize-se' | 'resize-nw' | 'resize-ne' | 'resize-sw';
+      action: ItemGestureAction;
       origBox: {
         x: number;
         y: number;
@@ -937,7 +1063,6 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
   ) => {
     if (toolMode !== 'select') return;
     if (e.button !== 0 && e.pointerType === 'mouse') return;
-    // Allow normal cursor interaction inside active inline textarea
     if (
       editingTextId === params.itemId &&
       params.action === 'move' &&
@@ -954,10 +1079,11 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
       // ignore
     }
 
-    setSelectedId(params.itemId);
     if (editingTextId && editingTextId !== params.itemId) {
+      pruneEmptyAddedTexts(editingTextId);
       setEditingTextId(null);
     }
+    setSelectedId(params.itemId);
 
     itemGestureRef.current = {
       pointerId: e.pointerId,
@@ -986,10 +1112,12 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
       e.clientX - g.startClientX,
       e.clientY - g.startClientY
     );
-    if (!g.moved && distPx < 4) return;
+    if (!g.moved && distPx < 5) return;
     if (!g.moved) {
       g.moved = true;
-      setEditingTextId(null);
+      if (g.action === 'move') {
+        setEditingTextId(null);
+      }
     }
 
     const rect = stage.getBoundingClientRect();
@@ -1010,7 +1138,12 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
       let ny = ob.y;
       let nw = ob.width;
       let nh = ob.height;
-      if (g.action === 'resize-se') {
+      if (g.action === 'resize-e') {
+        nw = clamp(ob.width + dx, 0.08, 1 - ob.x);
+      } else if (g.action === 'resize-w') {
+        nw = clamp(ob.width - dx, 0.08, ob.x + ob.width);
+        nx = ob.x + ob.width - nw;
+      } else if (g.action === 'resize-se') {
         nw = clamp(ob.width + dx, 0.025, 1 - ob.x);
         nh = clamp(ob.height + dy, 0.02, 1 - ob.y);
       } else if (g.action === 'resize-sw') {
@@ -1037,7 +1170,16 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
         return {
           ...page,
           existingTexts: page.existingTexts.map((t) =>
-            t.id === g.itemId ? { ...t, x: nextBox.x, y: nextBox.y } : t
+            t.id === g.itemId
+              ? {
+                  ...t,
+                  x: nextBox.x,
+                  y: nextBox.y,
+                  width: nextBox.width,
+                  styleModified:
+                    t.styleModified || g.action === 'resize-e' || g.action === 'resize-w',
+                }
+              : t
           ),
         };
       }
@@ -1103,7 +1245,6 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
     }
   };
 
-  // Image file upload helper (for + Image and Replace Existing Image)
   const loadUploadedImageFile = async (
     file: File
   ): Promise<{ dataUrl: string; aspectRatio: number }> => {
@@ -1180,7 +1321,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
         ...p,
         existingImages: p.existingImages.map((im) =>
           im.id === targetId
-            ? ({ ...im, imageDataUrl: dataUrl, replaced: true } as ExtractedPdfImageItem)
+            ? { ...im, imageDataUrl: dataUrl, replaced: true }
             : im
         ),
         addedItems: p.addedItems.map((ad) =>
@@ -1194,7 +1335,6 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
     }
   };
 
-  // Resolve currently selected item and its bounding box for the unclipped contextual format bar
   const selectedDescriptor = useMemo(() => {
     if (!selectedId) return null;
 
@@ -1260,21 +1400,14 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
     };
   }, [selectedId, currentPageState]);
 
-  const activeTextCount = currentPageState.existingTexts.filter(
-    (t) => !t.deleted
-  ).length;
-  const activeImageCount = currentPageState.existingImages.filter(
-    (i) => !i.deleted
-  ).length;
-
   const pxScale = stageCssSize.width / Math.max(1, pageSizePt.width);
-
-  const fontFamilyCss = (f: PdfFontFamily) =>
-    f === 'serif'
-      ? 'Georgia, "Times New Roman", serif'
-      : f === 'mono'
-        ? 'ui-monospace, SFMono-Regular, Menlo, monospace'
-        : 'system-ui, -apple-system, sans-serif';
+  const shapesActive = SHAPE_MODES.has(toolMode);
+  const showToolColorDots =
+    toolMode === 'pen' ||
+    toolMode === 'text' ||
+    toolMode === 'rect' ||
+    toolMode === 'ellipse' ||
+    toolMode === 'line';
 
   return (
     <div className="space-y-3" data-testid="edit-pdf-studio">
@@ -1295,195 +1428,267 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
         className="hidden"
       />
 
-      {/* Floating Top WYSIWYG Toolbar */}
+      {/* Sleek Floating Segmented Studio Toolbar */}
       <div
-        className="rounded-2xl border border-slate-200 bg-white p-2.5 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+        role="toolbar"
+        aria-label="PDF editing tools"
         data-testid="edit-pdf-toolbar"
+        className="mx-auto flex w-full max-w-[860px] flex-wrap items-center justify-between gap-1.5 rounded-2xl border border-slate-200/90 bg-white/95 px-2.5 py-1.5 shadow-xs backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95"
       >
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div
+          role="group"
+          aria-label="Canvas tools"
+          className="flex flex-wrap items-center gap-1"
+        >
           {(
             [
               { id: 'select', label: 'Select', icon: MousePointer },
-              { id: 'text', label: '+ Text', icon: Type },
-              { id: 'image', label: '+ Image', icon: ImagePlus },
-              { id: 'lift', label: 'Lift Area', icon: Scissors },
-              { id: 'pen', label: 'Pen', icon: PenTool },
+              { id: 'text', label: 'Text', icon: Type },
+              { id: 'image', label: 'Image', icon: ImagePlus },
+              { id: 'pen', label: 'Draw', icon: PenTool },
               { id: 'highlight', label: 'Highlight', icon: Highlighter },
-              { id: 'rect', label: 'Rect', icon: Square },
-              { id: 'ellipse', label: 'Circle', icon: Circle },
-              { id: 'line', label: 'Line', icon: Minus },
-              { id: 'whiteout', label: 'Whiteout', icon: Eraser },
             ] as const
           ).map((btn) => {
             const Icon = btn.icon;
-            const active = toolMode === btn.id;
+            const isAction = btn.id === 'image';
+            const active = !isAction && toolMode === btn.id;
             return (
               <button
                 key={btn.id}
                 type="button"
+                aria-label={btn.label}
+                title={btn.label}
+                aria-pressed={isAction ? undefined : active}
                 data-testid={`edit-tool-${btn.id}`}
                 onClick={() => {
-                  setEditingTextId(null);
+                  closeInlineEditor();
+                  setShapesMenuOpen(false);
                   if (btn.id === 'image') {
                     addImageInputRef.current?.click();
                     return;
                   }
                   setToolMode(btn.id);
                 }}
-                className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition sm:px-3 ${
+                className={`inline-flex min-h-9 min-w-9 items-center justify-center gap-1.5 rounded-xl px-2 py-1.5 text-xs font-semibold transition sm:px-2.5 ${
                   active
-                    ? 'bg-blue-600 text-white shadow-xs'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
+                    ? 'bg-slate-900 text-white shadow-xs dark:bg-white dark:text-slate-900'
+                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white'
                 }`}
               >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span>{btn.label}</span>
+                <Icon className="h-3.5 w-3.5 shrink-0" />
+                <span className="sr-only sm:not-sr-only">{btn.label}</span>
               </button>
             );
           })}
-        </div>
 
-        {/* Secondary Bar: Highlight Editable Toggle + Color Swatches + Undo/Redo + Page Nav */}
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 dark:border-slate-800">
-          <div className="flex flex-wrap items-center gap-2">
+          {/* Shapes & Lift Popover Menu */}
+          <div ref={shapesMenuRef} className="relative">
             <button
               type="button"
-              data-testid="toggle-highlight-editable"
-              onClick={() => setHighlightEditable((v) => !v)}
-              className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition ${
-                highlightEditable
-                  ? 'border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-800 dark:bg-blue-950/50 dark:text-blue-300'
-                  : 'border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
+              aria-label="Shapes"
+              title="Shapes"
+              aria-haspopup="menu"
+              aria-expanded={shapesMenuOpen}
+              data-testid="edit-tool-shapes"
+              onClick={() => {
+                closeInlineEditor();
+                setShapesMenuOpen((v) => !v);
+                if (!shapesActive) {
+                  setToolMode(lastShapeMode);
+                }
+              }}
+              className={`inline-flex min-h-9 min-w-9 items-center justify-center gap-1 rounded-xl px-2 py-1.5 text-xs font-semibold transition sm:px-2.5 ${
+                shapesActive
+                  ? 'bg-slate-900 text-white shadow-xs dark:bg-white dark:text-slate-900'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white'
               }`}
             >
-              <Eye className="h-3.5 w-3.5 shrink-0" />
-              <span>Highlight Editable</span>
+              <Shapes className="h-3.5 w-3.5 shrink-0" />
+              <span className="sr-only sm:not-sr-only">Shapes</span>
+              <ChevronDown className="h-3 w-3 opacity-70" />
             </button>
 
-            <span
-              className="rounded-lg bg-slate-100 px-2 py-1 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300"
-              data-testid="detected-elements-badge"
-            >
-              {activeTextCount} text{activeTextCount === 1 ? '' : 's'} ·{' '}
-              {activeImageCount} image{activeImageCount === 1 ? '' : 's'}
-            </span>
-
-            {/* Tool Color Swatches */}
-            <div className="flex items-center gap-1" role="group" aria-label="Tool color">
-              {COLOR_SWATCHES.filter((c) => c.hex !== '#ffffff').map((c) => (
-                <button
-                  key={c.hex}
-                  type="button"
-                  aria-label={c.label}
-                  onClick={() => setActiveColor(c.hex)}
-                  className={`flex h-7 w-7 items-center justify-center rounded-full border transition ${
-                    activeColor === c.hex
-                      ? 'scale-110 border-blue-600 ring-2 ring-blue-500/30'
-                      : 'border-slate-300 dark:border-slate-700'
-                  }`}
-                >
-                  <span
-                    className="h-4.5 w-4.5 rounded-full"
-                    style={{ backgroundColor: c.hex }}
-                  />
-                </button>
-              ))}
-            </div>
+            {shapesMenuOpen && (
+              <div
+                role="menu"
+                aria-label="Shapes and area tools"
+                className="absolute left-0 top-full z-50 mt-1.5 min-w-[148px] rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-slate-900"
+              >
+                {(
+                  [
+                    { id: 'rect', label: 'Rectangle', icon: Square },
+                    { id: 'ellipse', label: 'Circle', icon: Circle },
+                    { id: 'line', label: 'Line', icon: Minus },
+                    { id: 'lift', label: 'Lift Area', icon: Scissors },
+                  ] as const
+                ).map((sh) => {
+                  const Icon = sh.icon;
+                  const active = toolMode === sh.id;
+                  return (
+                    <button
+                      key={sh.id}
+                      type="button"
+                      role="menuitem"
+                      data-testid={`edit-tool-${sh.id}`}
+                      onClick={() => {
+                        setLastShapeMode(sh.id);
+                        setToolMode(sh.id);
+                        setShapesMenuOpen(false);
+                      }}
+                      className={`flex min-h-8 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
+                        active
+                          ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+                          : 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      <Icon className="h-3.5 w-3.5 shrink-0" />
+                      <span>{sh.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              aria-label="Undo edit"
-              data-testid="edit-undo-btn"
-              disabled={!canUndo}
-              onClick={() => {
-                setEditingTextId(null);
-                undo();
-              }}
-              className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200"
-            >
-              <Undo2 className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              aria-label="Redo edit"
-              data-testid="edit-redo-btn"
-              disabled={!canRedo}
-              onClick={() => {
-                setEditingTextId(null);
-                redo();
-              }}
-              className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200"
-            >
-              <Redo2 className="h-4 w-4" />
-            </button>
-
-            <div className="ml-1 flex items-center gap-1">
-              <button
-                type="button"
-                aria-label="Previous page"
-                disabled={currentPage <= 0}
-                onClick={() => {
-                  setCurrentPage((p) => Math.max(0, p - 1));
-                  setSelectedId(null);
-                  setEditingTextId(null);
-                }}
-                className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200"
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </button>
-              <span
-                className="px-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200"
-                data-testid="edit-page-indicator"
-              >
-                {currentPage + 1} / {pageCount}
-              </span>
-              <button
-                type="button"
-                aria-label="Next page"
-                disabled={currentPage >= pageCount - 1}
-                onClick={() => {
-                  setCurrentPage((p) => Math.min(pageCount - 1, p + 1));
-                  setSelectedId(null);
-                  setEditingTextId(null);
-                }}
-                className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200"
-              >
-                <ChevronRight className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
+          <button
+            type="button"
+            aria-label="Erase"
+            title="Erase"
+            aria-pressed={toolMode === 'whiteout'}
+            data-testid="edit-tool-whiteout"
+            onClick={() => {
+              closeInlineEditor();
+              setShapesMenuOpen(false);
+              setToolMode('whiteout');
+            }}
+            className={`inline-flex min-h-9 min-w-9 items-center justify-center gap-1.5 rounded-xl px-2 py-1.5 text-xs font-semibold transition sm:px-2.5 ${
+              toolMode === 'whiteout'
+                ? 'bg-slate-900 text-white shadow-xs dark:bg-white dark:text-slate-900'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white'
+            }`}
+          >
+            <Eraser className="h-3.5 w-3.5 shrink-0" />
+            <span className="sr-only sm:not-sr-only">Erase</span>
+          </button>
         </div>
 
-        {/* Contextual Hint Strip */}
-        <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
-          {toolMode === 'select' &&
-            'Click any existing PDF text on the page to edit inline, drag to reposition, or click an image to move, resize, or delete.'}
-          {toolMode === 'text' &&
-            'Click or tap anywhere on the PDF page to add a new inline text box.'}
-          {toolMode === 'lift' &&
-            'Drag a marquee box over any logo, stamp, or diagram on the page to lift and move it.'}
-          {(toolMode === 'pen' || toolMode === 'highlight') &&
-            'Draw directly on the page — switch to Select anytime to move or delete strokes.'}
-          {(toolMode === 'rect' ||
-            toolMode === 'ellipse' ||
-            toolMode === 'line' ||
-            toolMode === 'whiteout') &&
-            'Drag directly on the page to place shape or whiteout mask.'}
-        </p>
+        {/* Right Cluster: Contextual Ink Swatches + Undo/Redo + Page Pill */}
+        <div className="flex items-center gap-1.5">
+          {showToolColorDots && (
+            <>
+              <div
+                className="flex items-center gap-1"
+                role="group"
+                aria-label="Ink color"
+              >
+                {COLOR_SWATCHES.map((c) => (
+                  <button
+                    key={c.hex}
+                    type="button"
+                    aria-label={c.label}
+                    title={c.label}
+                    onClick={() => setActiveColor(c.hex)}
+                    className={`flex h-6 w-6 items-center justify-center rounded-full border transition ${
+                      activeColor === c.hex
+                        ? 'scale-110 border-indigo-600 ring-2 ring-indigo-500/25'
+                        : 'border-slate-200 dark:border-slate-700'
+                    }`}
+                  >
+                    <span
+                      className="h-4 w-4 rounded-full"
+                      style={{ backgroundColor: c.hex }}
+                    />
+                  </button>
+                ))}
+              </div>
+              <span
+                role="separator"
+                aria-orientation="vertical"
+                className="h-4 border-l border-slate-200 dark:border-slate-700"
+              />
+            </>
+          )}
+
+          <button
+            type="button"
+            aria-label="Undo edit"
+            title="Undo (Ctrl+Z)"
+            data-testid="edit-undo-btn"
+            disabled={!canUndo}
+            onClick={() => {
+              setEditingTextId(null);
+              undo();
+            }}
+            className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-xl text-slate-600 transition hover:bg-slate-100 disabled:opacity-35 dark:text-slate-300 dark:hover:bg-slate-800"
+          >
+            <Undo2 className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            aria-label="Redo edit"
+            title="Redo (Ctrl+Shift+Z)"
+            data-testid="edit-redo-btn"
+            disabled={!canRedo}
+            onClick={() => {
+              setEditingTextId(null);
+              redo();
+            }}
+            className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-xl text-slate-600 transition hover:bg-slate-100 disabled:opacity-35 dark:text-slate-300 dark:hover:bg-slate-800"
+          >
+            <Redo2 className="h-4 w-4" />
+          </button>
+
+          <span
+            role="separator"
+            aria-orientation="vertical"
+            className="h-4 border-l border-slate-200 dark:border-slate-700"
+          />
+
+          <div className="flex items-center gap-0.5">
+            <button
+              type="button"
+              aria-label="Previous page"
+              disabled={currentPage <= 0}
+              onClick={() => {
+                closeInlineEditor();
+                setCurrentPage((p) => Math.max(0, p - 1));
+                setSelectedId(null);
+              }}
+              className="inline-flex min-h-9 min-w-8 items-center justify-center rounded-xl text-slate-600 transition hover:bg-slate-100 disabled:opacity-35 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <span
+              className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-semibold tabular-nums text-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              data-testid="edit-page-indicator"
+            >
+              {currentPage + 1} / {pageCount}
+            </span>
+            <button
+              type="button"
+              aria-label="Next page"
+              disabled={currentPage >= pageCount - 1}
+              onClick={() => {
+                closeInlineEditor();
+                setCurrentPage((p) => Math.min(pageCount - 1, p + 1));
+                setSelectedId(null);
+              }}
+              className="inline-flex min-h-9 min-w-8 items-center justify-center rounded-xl text-slate-600 transition hover:bg-slate-100 disabled:opacity-35 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
       </div>
 
-      {/* Direct-on-Page WYSIWYG Stage */}
+      {/* Calm Studio Canvas Backdrop + Crisp Elevated PDF Page Stage */}
       <div
         data-testid="visual-page-stage"
-        className="flex justify-center rounded-2xl border border-slate-200 bg-slate-100/80 p-2 sm:p-4 dark:border-slate-800 dark:bg-slate-950/70"
+        className="flex justify-center rounded-2xl border border-slate-200/70 bg-slate-100/75 p-3 sm:p-6 dark:border-slate-800/80 dark:bg-slate-950/70"
       >
         <div
           ref={pageStageRef}
           data-testid="edit-pdf-page-stage"
-          data-page-inspected={currentPageState.inspected ? 'true' : 'false'}
-          data-inspected-page={String(currentPage)}
           onPointerDown={handleStagePointerDown}
           onPointerMove={handleStagePointerMove}
           onPointerUp={finishStagePointerDraw}
@@ -1491,21 +1696,20 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
           style={{
             touchAction: toolMode === 'select' ? 'manipulation' : 'none',
           }}
-          className={`relative w-full max-w-[820px] select-none rounded-lg bg-white shadow-md ring-1 ring-slate-900/10 ${
+          className={`relative w-full max-w-[820px] select-none rounded-md bg-white shadow-xl ring-1 ring-slate-900/5 ${
             toolMode === 'select' ? 'cursor-default' : 'cursor-crosshair'
           }`}
         >
-          {/* Base Rendered PDF Page */}
           <canvas
             ref={pageCanvasRef}
             data-testid="edit-pdf-page-canvas"
-            className="block h-auto w-full rounded-lg"
+            className="block h-auto w-full rounded-md"
           />
 
-          {/* Pass 1 Live Preview: Source-Erasure Masks over original locations of modified/moved/deleted items */}
-          <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-lg">
+          {/* Pass 1 Live Preview: Source-Erasure Masks over original locations of active/modified items */}
+          <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-md">
             {currentPageState.existingTexts
-              .filter(isExistingTextModified)
+              .filter((txt) => editingTextId === txt.id || isExistingTextModified(txt))
               .map((txt) => (
                 <div
                   key={`mask-${txt.id}`}
@@ -1574,14 +1778,12 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                     touchAction: toolMode === 'select' ? 'none' : 'auto',
                     pointerEvents: toolMode === 'select' ? 'auto' : 'none',
                   }}
-                  className={`scroll-mt-20 absolute z-15 ${
+                  className={`absolute z-15 rounded-[2px] transition-colors ${
                     toolMode === 'select' ? 'cursor-grab active:cursor-grabbing' : ''
                   } ${
                     isSelected
-                      ? 'rounded border-2 border-blue-600 ring-2 ring-blue-500/25'
-                      : highlightEditable
-                        ? 'rounded border border-dashed border-emerald-500/75 hover:border-emerald-600 hover:bg-emerald-500/5'
-                        : 'hover:border hover:border-dashed hover:border-blue-500/60'
+                      ? 'outline outline-2 outline-indigo-600 ring-3 ring-indigo-500/15'
+                      : 'hover:outline hover:outline-1 hover:outline-indigo-500/50 hover:bg-indigo-500/[0.02]'
                   }`}
                 >
                   {(modified || isSelected) && (
@@ -1597,22 +1799,10 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                     <>
                       {(
                         [
-                          {
-                            act: 'resize-nw',
-                            cls: '-left-3 -top-3 cursor-nwse-resize',
-                          },
-                          {
-                            act: 'resize-ne',
-                            cls: '-right-3 -top-3 cursor-nesw-resize',
-                          },
-                          {
-                            act: 'resize-sw',
-                            cls: '-bottom-3 -left-3 cursor-nesw-resize',
-                          },
-                          {
-                            act: 'resize-se',
-                            cls: '-bottom-3 -right-3 cursor-nwse-resize',
-                          },
+                          { act: 'resize-nw', cls: '-left-3 -top-3 cursor-nwse-resize' },
+                          { act: 'resize-ne', cls: '-right-3 -top-3 cursor-nesw-resize' },
+                          { act: 'resize-sw', cls: '-bottom-3 -left-3 cursor-nesw-resize' },
+                          { act: 'resize-se', cls: '-bottom-3 -right-3 cursor-nwse-resize' },
                         ] as const
                       ).map((h) => (
                         <button
@@ -1639,7 +1829,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                           style={{ touchAction: 'none' }}
                           className={`absolute z-30 flex h-6 w-6 items-center justify-center ${h.cls}`}
                         >
-                          <span className="h-3.5 w-3.5 rounded-full border-2 border-white bg-blue-600 shadow" />
+                          <span className="h-3 w-3 rounded-full border-2 border-white bg-indigo-600 shadow" />
                         </button>
                       ))}
                     </>
@@ -1648,14 +1838,26 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
               );
             })}
 
-          {/* Pass 2 Live Layer: Existing PDF Text Blocks */}
+          {/* Pass 2 Live Layer: Existing PDF Text Blocks (Zero-shift outline + sub-point baseline matching!) */}
           {currentPageState.existingTexts
             .filter((txt) => !txt.deleted)
             .map((txt) => {
               const isSelected = selectedId === txt.id;
               const isEditing = editingTextId === txt.id;
               const modified = isExistingTextModified(txt);
-              const scaledPx = Math.max(10, txt.fontSizePt * pxScale);
+              const scaledPx = Math.max(8, txt.fontSizePt * pxScale);
+              const lineHeightVal = txt.lineHeight || 1.24;
+              const ascentVal = txt.ascentRatio || 0.88;
+              // Align CSS Line 1 baseline with the exact extracted PDF baseline
+              const baselineOffsetPx =
+                (ascentVal - (0.80 + (lineHeightVal - 1) / 2)) * scaledPx;
+              const showOpaquePaper =
+                !txt.transparentBg &&
+                (isEditing ||
+                  Math.abs(txt.x - txt.origX) > 0.006 ||
+                  Math.abs(txt.y - txt.origY) > 0.006 ||
+                  txt.text.split('\n').length > txt.originalText.split('\n').length ||
+                  txt.text.length > txt.originalText.length + 10);
 
               return (
                 <div
@@ -1663,6 +1865,9 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                   data-editable-item="true"
                   data-testid="existing-pdf-text"
                   data-pdf-y={txt.y.toFixed(3)}
+                  data-font-family={txt.fontFamily}
+                  data-font-bold={String(txt.bold)}
+                  data-font-italic={String(txt.italic)}
                   onPointerDown={(e) =>
                     beginItemGesture(e, {
                       itemId: txt.id,
@@ -1684,29 +1889,36 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                   style={{
                     left: `${txt.x * 100}%`,
                     top: `${txt.y * 100}%`,
-                    minWidth: `${txt.width * 100}%`,
+                    width: `${txt.width * 100}%`,
                     minHeight: `${txt.height * 100}%`,
+                    backgroundColor: showOpaquePaper
+                      ? txt.backgroundMaskColor || '#ffffff'
+                      : 'transparent',
                     touchAction:
                       toolMode === 'select' && !isEditing ? 'none' : 'auto',
                     pointerEvents: toolMode === 'select' ? 'auto' : 'none',
                   }}
-                  className={`scroll-mt-20 absolute z-20 ${
+                  className={`absolute z-20 rounded-[2px] transition-colors ${
                     isSelected
-                      ? 'rounded border-2 border-blue-600 ring-2 ring-blue-500/20'
-                      : highlightEditable
-                        ? 'rounded border border-dashed border-blue-500/45 hover:border-blue-600 hover:bg-blue-500/5'
-                        : 'hover:rounded hover:border hover:border-dashed hover:border-blue-500/60'
+                      ? 'outline outline-2 outline-indigo-600/90 ring-3 ring-indigo-500/15'
+                      : toolMode === 'select'
+                        ? 'cursor-text hover:outline hover:outline-1 hover:outline-indigo-500/45 hover:bg-indigo-500/[0.025]'
+                        : ''
                   }`}
                 >
                   {isEditing ? (
                     <textarea
                       ref={inlineInputRef}
-                      rows={Math.max(1, txt.text.split('\n').length)}
+                      rows={Math.max(
+                        txt.lineCount ?? 1,
+                        txt.text.split('\n').length
+                      )}
                       value={txt.text}
                       aria-label="Edit PDF text inline"
                       data-testid="inline-pdf-text-input"
                       onChange={(e) => {
                         const val = e.target.value;
+                        syncInlineTextareaHeight(e.currentTarget);
                         updateCurrentPageCommit((p) => ({
                           ...p,
                           existingTexts: p.existingTexts.map((item) =>
@@ -1719,65 +1931,122 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                         if (e.key === 'Escape') {
                           e.stopPropagation();
                           setEditingTextId(null);
+                          setSelectedId(null);
                         }
                       }}
                       style={{
                         fontSize: `${scaledPx}px`,
-                        lineHeight: 1.2,
-                        fontFamily: fontFamilyCss(txt.fontFamily),
-                        fontWeight: txt.bold ? 700 : 400,
+                        lineHeight: lineHeightVal,
+                        fontFamily: getPdfFontFamilyCss(txt.fontFamily),
+                        fontWeight: txt.fontWeight ?? (txt.bold ? 700 : 400),
+                        fontStyle: txt.italic ? 'italic' : 'normal',
                         color: txt.textColor,
-                        backgroundColor: txt.backgroundMaskColor || '#ffffff',
-                        minWidth: 'min(260px, 78vw)',
-                        width: `${Math.max(180, Math.round(txt.text.length * Math.max(9, scaledPx * 0.62)))}px`,
-                        maxWidth: `calc(${Math.max(15, (1 - txt.x) * 100)}vw - 24px)`,
+                        backgroundColor: txt.transparentBg
+                          ? 'transparent'
+                          : txt.backgroundMaskColor || '#ffffff',
+                        marginTop: `${baselineOffsetPx}px`,
                       }}
-                      className="block resize-none rounded px-1.5 py-0.5 shadow-xs focus:outline-none"
+                      className="block w-full resize-none overflow-hidden border-0 p-0 focus:outline-none"
                     />
                   ) : modified ? (
                     <div
+                      data-testid="modified-pdf-text-display"
                       style={{
                         fontSize: `${scaledPx}px`,
-                        lineHeight: 1.18,
-                        fontFamily: fontFamilyCss(txt.fontFamily),
-                        fontWeight: txt.bold ? 700 : 400,
+                        lineHeight: lineHeightVal,
+                        fontFamily: getPdfFontFamilyCss(txt.fontFamily),
+                        fontWeight: txt.fontWeight ?? (txt.bold ? 700 : 400),
+                        fontStyle: txt.italic ? 'italic' : 'normal',
                         color: txt.textColor,
+                        marginTop: `${baselineOffsetPx}px`,
                       }}
-                      className="whitespace-pre px-0.5 select-none"
+                      className="whitespace-pre-wrap wrap-break-word p-0 select-none"
                     >
                       {txt.text}
                     </div>
-                  ) : (
-                    <span className="sr-only">{txt.text}</span>
-                  )}
+                  ) : null}
 
-                  {/* Dedicated Drag Handle when selected so user can drag even while inline editing */}
                   {isSelected && toolMode === 'select' && (
-                    <button
-                      type="button"
-                      aria-label="Drag text block to move"
-                      data-testid="move-selected-item-handle"
-                      onPointerDown={(e) =>
-                        beginItemGesture(e, {
-                          itemId: txt.id,
-                          itemCategory: 'existing-text',
-                          action: 'move',
-                          origBox: {
-                            x: txt.x,
-                            y: txt.y,
-                            width: txt.width,
-                            height: txt.height,
-                          },
-                        })
-                      }
-                      onPointerMove={handleItemPointerMove}
-                      onPointerUp={(e) => finishItemGesture(e)}
-                      onPointerCancel={(e) => finishItemGesture(e)}
-                      style={{ touchAction: 'none' }}
-                      className="absolute -left-3 -top-3 z-30 flex h-6 w-6 cursor-grab items-center justify-center rounded-full bg-blue-600 text-white shadow active:cursor-grabbing"
-                    >
-                      <Move className="h-3 w-3" />
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        aria-label="Drag text block to move"
+                        data-testid="move-selected-item-handle"
+                        onPointerDown={(e) =>
+                          beginItemGesture(e, {
+                            itemId: txt.id,
+                            itemCategory: 'existing-text',
+                            action: 'move',
+                            origBox: {
+                              x: txt.x,
+                              y: txt.y,
+                              width: txt.width,
+                              height: txt.height,
+                            },
+                          })
+                        }
+                        onPointerMove={handleItemPointerMove}
+                        onPointerUp={(e) => finishItemGesture(e)}
+                        onPointerCancel={(e) => finishItemGesture(e)}
+                        style={{ touchAction: 'none' }}
+                        className="absolute -left-2.5 -top-2.5 z-30 flex h-5 w-5 cursor-grab items-center justify-center rounded-full bg-indigo-600 text-white shadow active:cursor-grabbing"
+                      >
+                        <Move className="h-2.5 w-2.5" />
+                      </button>
+
+                      {/* Horizontal Width Reflow Handles */}
+                      <button
+                        type="button"
+                        aria-label="Resize text width left"
+                        data-testid="text-resize-w"
+                        onPointerDown={(e) =>
+                          beginItemGesture(e, {
+                            itemId: txt.id,
+                            itemCategory: 'existing-text',
+                            action: 'resize-w',
+                            origBox: {
+                              x: txt.x,
+                              y: txt.y,
+                              width: txt.width,
+                              height: txt.height,
+                            },
+                          })
+                        }
+                        onPointerMove={handleItemPointerMove}
+                        onPointerUp={(e) => finishItemGesture(e)}
+                        onPointerCancel={(e) => finishItemGesture(e)}
+                        style={{ touchAction: 'none' }}
+                        className="absolute -left-2 top-1/2 z-30 flex h-6 w-4 -translate-y-1/2 cursor-ew-resize items-center justify-center"
+                      >
+                        <span className="h-3.5 w-1.5 rounded-full border border-white bg-indigo-600 shadow-xs" />
+                      </button>
+
+                      <button
+                        type="button"
+                        aria-label="Resize text width right"
+                        data-testid="text-resize-e"
+                        onPointerDown={(e) =>
+                          beginItemGesture(e, {
+                            itemId: txt.id,
+                            itemCategory: 'existing-text',
+                            action: 'resize-e',
+                            origBox: {
+                              x: txt.x,
+                              y: txt.y,
+                              width: txt.width,
+                              height: txt.height,
+                            },
+                          })
+                        }
+                        onPointerMove={handleItemPointerMove}
+                        onPointerUp={(e) => finishItemGesture(e)}
+                        onPointerCancel={(e) => finishItemGesture(e)}
+                        style={{ touchAction: 'none' }}
+                        className="absolute -right-2 top-1/2 z-30 flex h-6 w-4 -translate-y-1/2 cursor-ew-resize items-center justify-center"
+                      >
+                        <span className="h-3.5 w-1.5 rounded-full border border-white bg-indigo-600 shadow-xs" />
+                      </button>
+                    </>
                   )}
                 </div>
               );
@@ -1789,7 +2058,9 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
 
             if (item.kind === 'added-text') {
               const isEditing = editingTextId === item.id;
-              const scaledPx = Math.max(11, item.fontSizePt * pxScale);
+              const scaledPx = Math.max(9, item.fontSizePt * pxScale);
+              const lineHeightVal = item.lineHeight || 1.24;
+
               return (
                 <div
                   key={item.id}
@@ -1816,26 +2087,30 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                   style={{
                     left: `${item.x * 100}%`,
                     top: `${item.y * 100}%`,
+                    width: `${item.width * 100}%`,
+                    minHeight: `${item.height * 100}%`,
                     backgroundColor: item.backgroundColor || 'transparent',
                     touchAction:
                       toolMode === 'select' && !isEditing ? 'none' : 'auto',
                     pointerEvents: toolMode === 'select' ? 'auto' : 'none',
                   }}
-                  className={`absolute z-25 rounded px-1 py-0.5 ${
+                  className={`absolute z-25 rounded-[2px] ${
                     isSelected
-                      ? 'border-2 border-blue-600 ring-2 ring-blue-500/20'
-                      : 'border border-dashed border-blue-500/60 hover:border-blue-600'
+                      ? 'outline outline-2 outline-indigo-600/90 ring-3 ring-indigo-500/15'
+                      : 'hover:outline hover:outline-1 hover:outline-indigo-500/50'
                   }`}
                 >
                   {isEditing ? (
                     <textarea
                       ref={inlineInputRef}
-                      rows={Math.max(1, item.text.split('\n').length)}
+                      rows={Math.max(1, (item.text || ' ').split('\n').length)}
                       value={item.text}
+                      placeholder="Type text..."
                       aria-label="Edit added text inline"
                       data-testid="inline-added-text-input"
                       onChange={(e) => {
                         const val = e.target.value;
+                        syncInlineTextareaHeight(e.currentTarget);
                         updateCurrentPageCommit((p) => ({
                           ...p,
                           addedItems: p.addedItems.map((ad) =>
@@ -1849,60 +2124,90 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                         if (isImeComposingKeyEvent(e)) return;
                         if (e.key === 'Escape') {
                           e.stopPropagation();
-                          setEditingTextId(null);
+                          closeInlineEditor();
+                          setSelectedId(null);
                         }
                       }}
                       style={{
                         fontSize: `${scaledPx}px`,
-                        lineHeight: 1.2,
-                        fontFamily: fontFamilyCss(item.fontFamily),
-                        fontWeight: item.bold ? 700 : 400,
+                        lineHeight: lineHeightVal,
+                        fontFamily: getPdfFontFamilyCss(item.fontFamily),
+                        fontWeight: item.fontWeight ?? (item.bold ? 700 : 400),
+                        fontStyle: item.italic ? 'italic' : 'normal',
                         color: item.textColor,
-                        minWidth: '130px',
                       }}
-                      className="block resize-none bg-white/90 px-1 py-0.5 focus:outline-none"
+                      className="block w-full resize-none overflow-hidden border-0 bg-white/85 p-0 placeholder:text-slate-400 focus:outline-none"
                     />
                   ) : (
                     <div
                       style={{
                         fontSize: `${scaledPx}px`,
-                        lineHeight: 1.2,
-                        fontFamily: fontFamilyCss(item.fontFamily),
-                        fontWeight: item.bold ? 700 : 400,
+                        lineHeight: lineHeightVal,
+                        fontFamily: getPdfFontFamilyCss(item.fontFamily),
+                        fontWeight: item.fontWeight ?? (item.bold ? 700 : 400),
+                        fontStyle: item.italic ? 'italic' : 'normal',
                         color: item.textColor,
                       }}
-                      className="whitespace-pre select-none"
+                      className="whitespace-pre-wrap wrap-break-word p-0 select-none"
                     >
                       {item.text}
                     </div>
                   )}
 
                   {isSelected && toolMode === 'select' && (
-                    <button
-                      type="button"
-                      aria-label="Drag added text to move"
-                      data-testid="move-selected-item-handle"
-                      onPointerDown={(e) =>
-                        beginItemGesture(e, {
-                          itemId: item.id,
-                          itemCategory: 'added',
-                          action: 'move',
-                          origBox: {
-                            x: item.x,
-                            y: item.y,
-                            width: item.width,
-                            height: item.height,
-                          },
-                        })
-                      }
-                      onPointerMove={handleItemPointerMove}
-                      onPointerUp={(e) => finishItemGesture(e)}
-                      onPointerCancel={(e) => finishItemGesture(e)}
-                      style={{ touchAction: 'none' }}
-                      className="absolute -left-3 -top-3 z-30 flex h-6 w-6 cursor-grab items-center justify-center rounded-full bg-blue-600 text-white shadow"
-                    >
-                      <Move className="h-3 w-3" />
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        aria-label="Drag added text to move"
+                        data-testid="move-selected-item-handle"
+                        onPointerDown={(e) =>
+                          beginItemGesture(e, {
+                            itemId: item.id,
+                            itemCategory: 'added',
+                            action: 'move',
+                            origBox: {
+                              x: item.x,
+                              y: item.y,
+                              width: item.width,
+                              height: item.height,
+                            },
+                          })
+                        }
+                        onPointerMove={handleItemPointerMove}
+                        onPointerUp={(e) => finishItemGesture(e)}
+                        onPointerCancel={(e) => finishItemGesture(e)}
+                        style={{ touchAction: 'none' }}
+                        className="absolute -left-2.5 -top-2.5 z-30 flex h-5 w-5 cursor-grab items-center justify-center rounded-full bg-indigo-600 text-white shadow active:cursor-grabbing"
+                      >
+                        <Move className="h-2.5 w-2.5" />
+                      </button>
+
+                      <button
+                        type="button"
+                        aria-label="Resize added text width right"
+                        data-testid="added-text-resize-e"
+                        onPointerDown={(e) =>
+                          beginItemGesture(e, {
+                            itemId: item.id,
+                            itemCategory: 'added',
+                            action: 'resize-e',
+                            origBox: {
+                              x: item.x,
+                              y: item.y,
+                              width: item.width,
+                              height: item.height,
+                            },
+                          })
+                        }
+                        onPointerMove={handleItemPointerMove}
+                        onPointerUp={(e) => finishItemGesture(e)}
+                        onPointerCancel={(e) => finishItemGesture(e)}
+                        style={{ touchAction: 'none' }}
+                        className="absolute -right-2 top-1/2 z-30 flex h-6 w-4 -translate-y-1/2 cursor-ew-resize items-center justify-center"
+                      >
+                        <span className="h-3.5 w-1.5 rounded-full border border-white bg-indigo-600 shadow-xs" />
+                      </button>
+                    </>
                   )}
                 </div>
               );
@@ -1938,10 +2243,10 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                     touchAction: toolMode === 'select' ? 'none' : 'auto',
                     pointerEvents: toolMode === 'select' ? 'auto' : 'none',
                   }}
-                  className={`absolute z-25 cursor-grab active:cursor-grabbing ${
+                  className={`absolute z-25 cursor-grab rounded-[2px] active:cursor-grabbing ${
                     isSelected
-                      ? 'rounded border-2 border-blue-600 ring-2 ring-blue-500/20'
-                      : 'rounded border border-dashed border-blue-500/50'
+                      ? 'outline outline-2 outline-indigo-600 ring-3 ring-indigo-500/15'
+                      : 'hover:outline hover:outline-1 hover:outline-indigo-500/50'
                   }`}
                 >
                   <img
@@ -1974,7 +2279,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                       style={{ touchAction: 'none' }}
                       className="absolute -bottom-3 -right-3 z-30 flex h-6 w-6 cursor-nwse-resize items-center justify-center"
                     >
-                      <span className="h-3.5 w-3.5 rounded-full border-2 border-white bg-blue-600 shadow" />
+                      <span className="h-3 w-3 rounded-full border-2 border-white bg-indigo-600 shadow" />
                     </button>
                   )}
                 </div>
@@ -2077,25 +2382,26 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                     borderColor:
                       item.shapeType === 'whiteout'
                         ? isSelected
-                          ? '#2563eb'
-                          : '#cbd5e1'
+                          ? '#4f46e5'
+                          : 'transparent'
                         : item.strokeColor,
                     borderWidth:
                       item.shapeType === 'whiteout'
                         ? isSelected
-                          ? '2px'
-                          : '1px'
+                          ? '1.5px'
+                          : '0px'
                         : `${Math.max(2, item.strokeWidth)}px`,
-                    borderStyle:
-                      item.shapeType === 'whiteout' && !isSelected
-                        ? 'dashed'
-                        : 'solid',
+                    borderStyle: 'solid',
                     borderRadius: item.shapeType === 'ellipse' ? '9999px' : '2px',
                     touchAction: toolMode === 'select' ? 'none' : 'auto',
                     pointerEvents: toolMode === 'select' ? 'auto' : 'none',
                   }}
                   className={`absolute z-25 cursor-grab active:cursor-grabbing ${
-                    isSelected ? 'ring-2 ring-blue-500/30' : ''
+                    isSelected
+                      ? 'ring-2 ring-indigo-500/25'
+                      : item.shapeType === 'whiteout'
+                        ? 'hover:outline hover:outline-1 hover:outline-dashed hover:outline-slate-300'
+                        : ''
                   }`}
                 >
                   {isSelected && toolMode === 'select' && (
@@ -2121,7 +2427,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                       style={{ touchAction: 'none' }}
                       className="absolute -bottom-3 -right-3 z-30 flex h-6 w-6 cursor-nwse-resize items-center justify-center"
                     >
-                      <span className="h-3.5 w-3.5 rounded-full border-2 border-white bg-blue-600 shadow" />
+                      <span className="h-3 w-3 rounded-full border-2 border-white bg-indigo-600 shadow" />
                     </button>
                   )}
                 </div>
@@ -2193,7 +2499,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
             return null;
           })}
 
-          {/* Live Draft Stroke / Marquee Preview while dragging */}
+          {/* Live Draft Stroke / Marquee Preview */}
           {draftInk && draftInk.length > 0 && (
             <svg
               viewBox="0 0 100 100"
@@ -2214,6 +2520,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
 
           {draftBox && (
             <div
+              data-testid="draft-marquee-box"
               style={{
                 left: `${draftBox.x * 100}%`,
                 top: `${draftBox.y * 100}%`,
@@ -2222,25 +2529,27 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
               }}
               className={`pointer-events-none absolute z-30 ${
                 toolMode === 'lift'
-                  ? 'border-2 border-dashed border-purple-600 bg-purple-500/15'
+                  ? 'border-2 border-dashed border-purple-600 bg-purple-500/12'
                   : toolMode === 'whiteout'
-                    ? 'border border-slate-400 bg-white'
-                    : toolMode === 'ellipse'
-                      ? 'rounded-full border-2 border-blue-600 bg-blue-500/10'
-                      : 'border-2 border-blue-600 bg-blue-500/10'
+                    ? 'border border-slate-300 bg-white'
+                    : toolMode === 'text'
+                      ? 'rounded-[2px] border-2 border-dashed border-indigo-600 bg-indigo-500/8'
+                      : toolMode === 'ellipse'
+                        ? 'rounded-full border-2 border-indigo-600 bg-indigo-500/8'
+                        : 'border-2 border-indigo-600 bg-indigo-500/8'
               }`}
             />
           )}
 
-          {/* Unclipped Contextual Formatting & Action Bar (flips below when y < 0.22 & clamps horizontally!) */}
+          {/* Unclipped Contextual Formatting Popover (flips below when near top edge & clamps horizontally!) */}
           {selectedDescriptor && toolMode === 'select' && (
             <div
               data-contextual-bar="true"
               data-testid="contextual-format-bar"
               style={{
-                ...(selectedDescriptor.y < 0.22
+                ...(selectedDescriptor.y * stageCssSize.height < 52
                   ? {
-                      top: `calc(${selectedDescriptor.y * 100}% + max(${selectedDescriptor.height * 100}%, 40px) + 8px)`,
+                      top: `calc(${Math.min(0.88, selectedDescriptor.y + selectedDescriptor.height) * 100}% + 8px)`,
                     }
                   : {
                       bottom: `calc(${(1 - selectedDescriptor.y) * 100}% + 8px)`,
@@ -2250,9 +2559,8 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                   : { left: '6px' }),
                 maxWidth: 'calc(100% - 12px)',
               }}
-              className="absolute z-40 flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-white/95 p-1.5 shadow-lg backdrop-blur dark:border-slate-700 dark:bg-slate-900/95"
+              className="absolute z-40 flex flex-wrap items-center gap-1 rounded-xl border border-slate-200/90 bg-white/95 p-1.5 shadow-lg backdrop-blur-md dark:border-slate-700 dark:bg-slate-900/95"
             >
-              {/* Text Style Controls (Existing PDF Text or User-Added Text) */}
               {(selectedDescriptor.category === 'existing-text' ||
                 selectedDescriptor.category === 'added-text') && (
                 <>
@@ -2261,11 +2569,14 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                       selectedDescriptor.category === 'existing-text'
                         ? selectedDescriptor.textItem
                         : (selectedDescriptor.addedItem as AddedTextItem);
+
                     const applyTextPatch = (
                       patch: Partial<{
                         fontFamily: PdfFontFamily;
                         fontSizePt: number;
                         bold: boolean;
+                        fontWeight: 400 | 600 | 700;
+                        italic: boolean;
                         textColor: string;
                         backgroundColor?: string;
                       }>
@@ -2274,11 +2585,11 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                         ...p,
                         existingTexts: p.existingTexts.map((t) =>
                           t.id === txtObj.id
-                            ? ({
+                            ? {
                                 ...t,
                                 ...patch,
                                 styleModified: true,
-                              } as ExtractedPdfTextItem)
+                              }
                             : t
                         ),
                         addedItems: p.addedItems.map((ad) =>
@@ -2291,91 +2602,121 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
 
                     return (
                       <>
-                        {/* Font Family Pills */}
-                        {(['sans', 'serif', 'mono'] as const).map((fam) => (
-                          <button
-                            key={fam}
-                            type="button"
-                            onClick={() => applyTextPatch({ fontFamily: fam })}
-                            className={`min-h-8 rounded-lg px-2 text-[11px] font-semibold capitalize transition ${
-                              txtObj.fontFamily === fam
-                                ? 'bg-blue-600 text-white'
-                                : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200'
-                            }`}
-                          >
-                            {fam}
-                          </button>
-                        ))}
+                        {/* Segmented Font Family Selector */}
+                        <div className="flex items-center rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800">
+                          {(['sans', 'serif', 'mono'] as const).map((fam) => (
+                            <button
+                              key={fam}
+                              type="button"
+                              aria-pressed={txtObj.fontFamily === fam}
+                              data-testid={`contextual-font-${fam}`}
+                              onClick={() => applyTextPatch({ fontFamily: fam })}
+                              className={`min-h-7 rounded-md px-2 text-[11px] font-semibold capitalize transition ${
+                                txtObj.fontFamily === fam
+                                  ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-white'
+                                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+                              }`}
+                            >
+                              {fam}
+                            </button>
+                          ))}
+                        </div>
 
-                        {/* Font Size Stepper */}
+                        {/* 0.1pt-Preserving Font Size Stepper */}
                         <div className="flex items-center rounded-lg bg-slate-100 px-1 dark:bg-slate-800">
                           <button
                             type="button"
                             aria-label="Decrease font size"
                             onClick={() =>
                               applyTextPatch({
-                                fontSizePt: Math.max(8, Math.round(txtObj.fontSizePt - 2)),
+                                fontSizePt: Math.max(
+                                  6,
+                                  Math.round((txtObj.fontSizePt - 1) * 10) / 10
+                                ),
                               })
                             }
-                            className="flex h-8 w-7 items-center justify-center text-slate-700 hover:text-blue-600 dark:text-slate-200"
+                            className="flex h-7 w-6 items-center justify-center text-slate-600 hover:text-slate-900 dark:text-slate-300"
                           >
-                            <Minus className="h-3.5 w-3.5" />
+                            <Minus className="h-3 w-3" />
                           </button>
-                          <span className="min-w-8 text-center text-[11px] font-semibold text-slate-700 dark:text-slate-200">
-                            {Math.round(txtObj.fontSizePt)}pt
+                          <span
+                            data-testid="contextual-font-size"
+                            className="min-w-10 text-center text-[11px] font-semibold tabular-nums text-slate-700 dark:text-slate-200"
+                          >
+                            {formatPtLabel(txtObj.fontSizePt)}
                           </span>
                           <button
                             type="button"
                             aria-label="Increase font size"
                             onClick={() =>
                               applyTextPatch({
-                                fontSizePt: Math.min(72, Math.round(txtObj.fontSizePt + 2)),
+                                fontSizePt: Math.min(
+                                  72,
+                                  Math.round((txtObj.fontSizePt + 1) * 10) / 10
+                                ),
                               })
                             }
-                            className="flex h-8 w-7 items-center justify-center text-slate-700 hover:text-blue-600 dark:text-slate-200"
+                            className="flex h-7 w-6 items-center justify-center text-slate-600 hover:text-slate-900 dark:text-slate-300"
                           >
-                            <Plus className="h-3.5 w-3.5" />
+                            <Plus className="h-3 w-3" />
                           </button>
                         </div>
 
-                        {/* Bold Toggle */}
+                        {/* Bold & Italic Toggles */}
                         <button
                           type="button"
                           aria-label="Toggle bold"
-                          onClick={() => applyTextPatch({ bold: !txtObj.bold })}
-                          className={`flex h-8 w-8 items-center justify-center rounded-lg transition ${
+                          aria-pressed={txtObj.bold}
+                          data-testid="contextual-bold-btn"
+                          onClick={() =>
+                            applyTextPatch({
+                              bold: !txtObj.bold,
+                              fontWeight: !txtObj.bold ? 700 : 400,
+                            })
+                          }
+                          className={`flex h-7 w-7 items-center justify-center rounded-lg transition ${
                             txtObj.bold
-                              ? 'bg-blue-600 text-white'
+                              ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
                               : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200'
                           }`}
                         >
                           <Bold className="h-3.5 w-3.5" />
                         </button>
 
-                        {/* Color Swatches */}
-                        {COLOR_SWATCHES.map((sw) => (
-                          <button
-                            key={sw.hex}
-                            type="button"
-                            aria-label={`Text color ${sw.label}`}
-                            onClick={() => applyTextPatch({ textColor: sw.hex })}
-                            className={`flex h-7 w-7 items-center justify-center rounded-full border ${
-                              txtObj.textColor.toLowerCase() === sw.hex
-                                ? 'border-blue-600 ring-2 ring-blue-500/30'
-                                : 'border-slate-300 dark:border-slate-600'
-                            }`}
-                          >
-                            <span
-                              className="h-4.5 w-4.5 rounded-full border border-slate-200"
-                              style={{ backgroundColor: sw.hex }}
-                            />
-                          </button>
-                        ))}
+                        <button
+                          type="button"
+                          aria-label="Toggle italic"
+                          aria-pressed={txtObj.italic}
+                          data-testid="contextual-italic-btn"
+                          onClick={() => applyTextPatch({ italic: !txtObj.italic })}
+                          className={`flex h-7 w-7 items-center justify-center rounded-lg transition ${
+                            txtObj.italic
+                              ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
+                              : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200'
+                          }`}
+                        >
+                          <Italic className="h-3.5 w-3.5" />
+                        </button>
+
+                        {/* Exact Color Picker + Quick Swatches */}
+                        <input
+                          type="color"
+                          aria-label="Exact text ink color"
+                          data-testid="contextual-color-input"
+                          value={
+                            /^#[0-9a-f]{6}$/i.test(txtObj.textColor)
+                              ? txtObj.textColor
+                              : '#000000'
+                          }
+                          onChange={(e) => applyTextPatch({ textColor: e.target.value })}
+                          className="h-7 w-7 cursor-pointer rounded-lg border border-slate-200 bg-transparent p-0.5 dark:border-slate-700"
+                        />
 
                         {selectedDescriptor.category === 'added-text' && (
                           <button
                             type="button"
-                            title="Duplicate text box"
+                            aria-label="Duplicate text box"
+                            title="Duplicate"
                             onClick={() => {
                               const src = selectedDescriptor.addedItem as AddedTextItem;
                               const copyId = nextEditId('added-text');
@@ -2393,7 +2734,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                               }));
                               setSelectedId(copyId);
                             }}
-                            className="inline-flex h-8 items-center gap-1 rounded-lg bg-slate-100 px-2 text-[11px] font-semibold text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200"
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200"
                           >
                             <Copy className="h-3.5 w-3.5" />
                           </button>
@@ -2404,30 +2745,27 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                 </>
               )}
 
-              {/* Image Replace Action */}
               {(selectedDescriptor.category === 'existing-image' ||
                 selectedDescriptor.category === 'added-image') && (
                 <button
                   type="button"
                   data-testid="replace-pdf-image-btn"
                   onClick={() => replaceImageInputRef.current?.click()}
-                  className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-slate-100 px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200"
+                  className="inline-flex min-h-7 items-center gap-1 rounded-lg bg-slate-100 px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
-                  <span>Replace Image</span>
+                  <span>Replace</span>
                 </button>
               )}
 
-              {/* Universal Delete Action */}
               <button
                 type="button"
                 aria-label="Delete selected element"
                 data-testid="contextual-delete-btn"
                 onClick={() => deleteItemById(selectedDescriptor.id)}
-                className="inline-flex min-h-8 min-w-8 items-center justify-center gap-1 rounded-lg bg-red-50 px-2 text-xs font-semibold text-red-600 hover:bg-red-100 dark:bg-red-950/50 dark:text-red-400"
+                className="inline-flex min-h-7 min-w-7 items-center justify-center rounded-lg bg-rose-50 px-2 text-xs font-semibold text-rose-600 hover:bg-rose-100 dark:bg-rose-950/50 dark:text-rose-400"
               >
                 <Trash2 className="h-3.5 w-3.5" />
-                <span>Delete</span>
               </button>
             </div>
           )}

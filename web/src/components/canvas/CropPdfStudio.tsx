@@ -53,7 +53,6 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
     height: 841.89,
   });
   const [targetScope, setTargetScope] = useState<CropTargetScope>('all');
-  const [canvasReady, setCanvasReady] = useState<boolean>(false);
 
   const {
     present: margins,
@@ -119,12 +118,10 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
     if (!pdfDoc || !canvas) return;
     const desiredW = Math.max(640, Math.round(stageRef.current?.clientWidth || 760));
 
-    setCanvasReady(false);
     renderPdfPageOntoCanvas(pdfDoc, currentPage, canvas, desiredW)
       .then((m) => {
         if (!cancelled) {
           setPageSizePt({ width: m.pageWidthPt, height: m.pageHeightPt });
-          setCanvasReady(true);
         }
       })
       .catch(() => {});
@@ -158,10 +155,7 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
     moved: boolean;
   } | null>(null);
 
-  const beginCropDrag = (
-    e: React.PointerEvent,
-    mode: DragMode
-  ) => {
+  const beginCropDrag = (e: React.PointerEvent, mode: DragMode) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     e.stopPropagation();
     e.preventDefault();
@@ -201,7 +195,7 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
     g.moved = true;
 
     const o = g.origMargins;
-    const minRemaining = 10; // Keep at least 10% width/height
+    const minRemaining = 10;
 
     if (g.mode === 'draw-new') {
       const p0x = clamp(((g.startX - rect.left) / Math.max(1, rect.width)) * 100, 0, 100);
@@ -297,42 +291,44 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
   const croppedMmH = Math.round((croppedPtH * 25.4) / 72);
 
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
-      {/* Interactive Visual Crop Stage */}
-      <div className="space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white px-3 py-2 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
+      <div className="space-y-3">
+        <div
+          role="toolbar"
+          aria-label="Crop canvas controls"
+          className="mx-auto flex w-full max-w-[780px] flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200/90 bg-white/95 px-3 py-1.5 shadow-xs backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95"
+        >
           <div className="flex items-center gap-1">
             <button
               type="button"
               aria-label="Previous page"
               disabled={currentPage <= 0}
               onClick={() => setCurrentPage((p) => Math.max(0, p - 1))}
-              className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200"
+              className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 disabled:opacity-35 dark:text-slate-300 dark:hover:bg-slate-800"
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
-            <span className="px-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
-              Page {currentPage + 1} / {pageCount}
+            <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold tabular-nums text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+              {currentPage + 1} / {pageCount}
             </span>
             <button
               type="button"
               aria-label="Next page"
               disabled={currentPage >= pageCount - 1}
               onClick={() => setCurrentPage((p) => Math.min(pageCount - 1, p + 1))}
-              className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200"
+              className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 disabled:opacity-35 dark:text-slate-300 dark:hover:bg-slate-800"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
           </div>
 
-          {/* Live Dimensions Badge */}
           <div
-            className="inline-flex items-center gap-1.5 rounded-xl bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-800 dark:bg-blue-950/60 dark:text-blue-200"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-100 px-2.5 py-1 text-xs font-semibold tabular-nums text-slate-700 dark:bg-slate-800 dark:text-slate-200"
             data-testid="crop-live-dimensions"
           >
-            <Crop className="h-3.5 w-3.5 shrink-0" />
+            <Crop className="h-3.5 w-3.5 shrink-0 text-indigo-600 dark:text-indigo-400" />
             <span>
-              {croppedPtW} × {croppedPtH} pt ({croppedMmW} × {croppedMmH} mm)
+              {croppedPtW} × {croppedPtH} pt · {croppedMmW} × {croppedMmH} mm
             </span>
           </div>
 
@@ -340,42 +336,39 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
             <button
               type="button"
               aria-label="Undo crop change"
+              title="Undo"
               disabled={!canUndo}
               onClick={undo}
-              className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200"
+              className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 disabled:opacity-35 dark:text-slate-300 dark:hover:bg-slate-800"
             >
               <Undo2 className="h-4 w-4" />
             </button>
             <button
               type="button"
               aria-label="Redo crop change"
+              title="Redo"
               disabled={!canRedo}
               onClick={redo}
-              className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200"
+              className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 disabled:opacity-35 dark:text-slate-300 dark:hover:bg-slate-800"
             >
               <Redo2 className="h-4 w-4" />
             </button>
           </div>
         </div>
 
-        <div className="flex justify-center rounded-2xl border border-slate-200 bg-slate-100/80 p-2 sm:p-4 dark:border-slate-800 dark:bg-slate-950/70">
+        <div className="flex justify-center rounded-2xl border border-slate-200/70 bg-slate-100/75 p-3 sm:p-6 dark:border-slate-800/80 dark:bg-slate-950/70">
           <div
             ref={stageRef}
             data-testid="visual-page-stage"
-            data-canvas-ready={canvasReady ? 'true' : 'false'}
             onPointerDown={(e) => beginCropDrag(e, 'draw-new')}
             onPointerMove={handleCropPointerMove}
             onPointerUp={finishCropDrag}
             onPointerCancel={finishCropDrag}
             style={{ touchAction: 'none' }}
-            className="relative w-full max-w-[760px] cursor-crosshair select-none overflow-hidden rounded-lg bg-white shadow-md ring-1 ring-slate-900/10"
+            className="relative w-full max-w-[760px] cursor-crosshair select-none overflow-hidden rounded-md bg-white shadow-xl ring-1 ring-slate-900/5"
           >
-            <canvas
-              ref={canvasRef}
-              className="block h-auto w-full rounded-lg"
-            />
+            <canvas ref={canvasRef} className="block h-auto w-full rounded-md" />
 
-            {/* Dimmed Outside Crop Masks */}
             <div
               style={{ height: `${margins.top}%` }}
               className="pointer-events-none absolute inset-x-0 top-0 bg-slate-950/45"
@@ -401,7 +394,6 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
               className="pointer-events-none absolute right-0 bg-slate-950/45"
             />
 
-            {/* Interactive Crop Box Overlay */}
             <div
               data-testid="crop-box-overlay"
               onPointerDown={(e) => beginCropDrag(e, 'move')}
@@ -415,16 +407,14 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
                 height: `${cropHeightPct}%`,
                 touchAction: 'none',
               }}
-              className="absolute z-20 cursor-move border-2 border-blue-600 shadow-sm"
+              className="absolute z-20 cursor-move border-2 border-indigo-600 shadow-sm"
             >
-              {/* Rule-of-thirds subtle grid */}
               <div className="pointer-events-none absolute inset-0 grid grid-cols-3 grid-rows-3">
                 {Array.from({ length: 9 }).map((_, idx) => (
-                  <div key={idx} className="border border-white/35" />
+                  <div key={idx} className="border border-white/30" />
                 ))}
               </div>
 
-              {/* 4 Corner + 4 Edge Resize Handles */}
               {(
                 [
                   { mode: 'nw', cls: '-left-3 -top-3 cursor-nwse-resize' },
@@ -449,7 +439,7 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
                   style={{ touchAction: 'none' }}
                   className={`absolute z-30 flex h-6 w-6 items-center justify-center ${h.cls}`}
                 >
-                  <span className="h-3.5 w-3.5 rounded-sm border-2 border-white bg-blue-600 shadow" />
+                  <span className="h-3 w-3 rounded-sm border-2 border-white bg-indigo-600 shadow" />
                 </button>
               ))}
             </div>
@@ -457,32 +447,30 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
         </div>
       </div>
 
-      {/* Inspector Controls */}
       <div
         ref={controlsContainerRef}
-        className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+        className="space-y-3.5 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900"
       >
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-            Crop Margins (%)
+          <h2 className="text-xs font-bold tracking-wide text-slate-500 uppercase dark:text-slate-400">
+            Crop Margins
           </h2>
           <button
             type="button"
             onClick={() => commit({ top: 0, right: 0, bottom: 0, left: 0 })}
-            className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-blue-600 hover:bg-blue-50 dark:text-blue-400"
+            className="inline-flex min-h-8 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/40"
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            <span>Reset (0%)</span>
+            <span>Reset</span>
           </button>
         </div>
 
-        {/* Quick Presets */}
         <div className="grid grid-cols-3 gap-1.5">
           {(
             [
-              { label: '5% Trim', v: 5 },
-              { label: '10% Trim', v: 10 },
-              { label: '15% Wide', v: 15 },
+              { label: '5%', v: 5 },
+              { label: '10%', v: 10 },
+              { label: '15%', v: 15 },
             ] as const
           ).map((p) => (
             <button
@@ -491,14 +479,13 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
               onClick={() =>
                 commit({ top: p.v, right: p.v, bottom: p.v, left: p.v })
               }
-              className="min-h-10 rounded-xl border border-slate-200 bg-slate-50 px-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              className="min-h-9 rounded-xl border border-slate-200 bg-slate-50 px-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
             >
-              {p.label}
+              {p.label} Trim
             </button>
           ))}
         </div>
 
-        {/* Numeric Top / Right / Bottom / Left Inputs */}
         <div className="grid grid-cols-2 gap-2.5">
           {(
             [
@@ -518,31 +505,26 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
                 value={margins[f.key]}
                 data-testid={f.testId}
                 onChange={(e) => setNumericMargin(f.key, Number(e.target.value))}
-                className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white sm:text-sm"
+                className="min-h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-base text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white sm:text-sm"
               />
             </label>
           ))}
         </div>
 
-        {/* Scope Selector */}
-        <label className="block space-y-1 text-xs font-semibold text-slate-700 dark:text-slate-200">
-          <span>Apply Crop To</span>
+        <label className="block space-y-1 text-xs font-medium text-slate-600 dark:text-slate-300">
+          <span>Pages</span>
           <select
             value={targetScope}
             data-testid="select-crop-target"
             onChange={(e) => setTargetScope(e.target.value as CropTargetScope)}
-            className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white sm:text-sm"
+            className="min-h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-base text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white sm:text-sm"
           >
-            <option value="all">All {pageCount} pages</option>
-            <option value="current">Current page only (Page {currentPage + 1})</option>
-            <option value="odd">Odd pages only</option>
-            <option value="even">Even pages only</option>
+            <option value="all">All pages ({pageCount})</option>
+            <option value="current">Page {currentPage + 1} only</option>
+            <option value="odd">Odd pages</option>
+            <option value="even">Even pages</option>
           </select>
         </label>
-
-        <p className="text-xs text-slate-500 dark:text-slate-400">
-          Drag corners, edges, or anywhere directly on the page to draw a custom crop box with live point &amp; millimeter dimensions.
-        </p>
       </div>
     </div>
   );

@@ -58,10 +58,10 @@ export async function renderPdfPageOntoCanvas(
 
   const dpr =
     typeof window !== 'undefined'
-      ? Math.min(2.25, Math.max(1.25, window.devicePixelRatio || 1.5))
-      : 1.5;
+      ? Math.min(2.25, Math.max(1.5, window.devicePixelRatio || 1.75))
+      : 1.75;
 
-  const targetPixelW = Math.max(640, Math.round(desiredCssWidth * dpr));
+  const targetPixelW = Math.max(760, Math.round(desiredCssWidth * dpr));
   const rawScale = targetPixelW / pageWidthPt;
   const unclampedW = Math.round(pageWidthPt * rawScale);
   const unclampedH = Math.round(pageHeightPt * rawScale);

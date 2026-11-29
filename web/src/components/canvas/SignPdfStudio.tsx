@@ -1,11 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import {
-  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Copy,
-  FileSignature,
   Move,
   Redo2,
   RotateCcw,
@@ -81,9 +79,7 @@ export const SignPdfStudio: React.FC<SignPdfStudioProps> = ({
   const [dateText, setDateText] = useState<string>(todayIsoDate);
   const [includeCaption, setIncludeCaption] = useState<boolean>(false);
   const [applyToAllPages, setApplyToAllPages] = useState<boolean>(false);
-
   const [selectedSigId, setSelectedSigId] = useState<string | null>(null);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const {
     present: placedSignatures,
@@ -100,34 +96,11 @@ export const SignPdfStudio: React.FC<SignPdfStudioProps> = ({
 
   const pageCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const pageStageRef = useRef<HTMLDivElement | null>(null);
-  const toastTimerRef = useRef<number | null>(null);
 
-  const showToast = useCallback((msg: string) => {
-    setToastMessage(msg);
-    if (toastTimerRef.current !== null && typeof window !== 'undefined') {
-      window.clearTimeout(toastTimerRef.current);
-    }
-    if (typeof window !== 'undefined') {
-      toastTimerRef.current = window.setTimeout(() => {
-        setToastMessage(null);
-      }, 3200);
-    }
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      if (toastTimerRef.current !== null && typeof window !== 'undefined') {
-        window.clearTimeout(toastTimerRef.current);
-      }
-    };
-  }, []);
-
-  // Propagate placed signatures + active draft upward
   useEffect(() => {
     onSignaturesChange(placedSignatures, activeSignature);
   }, [placedSignatures, activeSignature, onSignaturesChange]);
 
-  // Open PDF document when pdfBytes changes
   useEffect(() => {
     let cancelled = false;
     let openedDoc: PDFDocumentProxy | null = null;
@@ -161,7 +134,6 @@ export const SignPdfStudio: React.FC<SignPdfStudioProps> = ({
     };
   }, [pdfBytes, reset]);
 
-  // Render active PDF page onto canvas
   useEffect(() => {
     let cancelled = false;
     const canvas = pageCanvasRef.current;
@@ -181,9 +153,7 @@ export const SignPdfStudio: React.FC<SignPdfStudioProps> = ({
           });
         }
       })
-      .catch(() => {
-        // ignore cancelled render
-      });
+      .catch(() => {});
 
     return () => {
       cancelled = true;
@@ -230,9 +200,6 @@ export const SignPdfStudio: React.FC<SignPdfStudioProps> = ({
 
       commit((prev) => [...prev, newPlacement]);
       setSelectedSigId(id);
-      showToast(
-        `Signature placed on Page ${currentPage + 1} — drag to move or resize`
-      );
 
       if (
         options.scrollStageIntoView &&
@@ -254,7 +221,6 @@ export const SignPdfStudio: React.FC<SignPdfStudioProps> = ({
       dateText,
       includeCaption,
       commit,
-      showToast,
     ]
   );
 
@@ -266,7 +232,7 @@ export const SignPdfStudio: React.FC<SignPdfStudioProps> = ({
         (s) => s.pageIndex === currentPage || s.applyToAllPages
       ).length;
       const offset = (samePageCount % 4) * 0.03;
-      placeSignatureAt(asset, 0.5 + offset, 0.54 + offset, {
+      placeSignatureAt(asset, 0.62 + offset, 0.78 + offset, {
         scrollStageIntoView: true,
       });
     },
@@ -287,8 +253,8 @@ export const SignPdfStudio: React.FC<SignPdfStudioProps> = ({
         sourceMode: 'type',
         inkColor: '#0f172a',
       },
-      0.74,
-      0.78,
+      0.76,
+      0.82,
       { scrollStageIntoView: true, customWidth: 0.2 }
     );
   }, [dateText, placeSignatureAt]);
@@ -298,8 +264,7 @@ export const SignPdfStudio: React.FC<SignPdfStudioProps> = ({
     const idToRemove = selectedSigId;
     commit((prev) => prev.filter((item) => item.id !== idToRemove));
     setSelectedSigId(null);
-    showToast('Signature removed (Undo available)');
-  }, [selectedSigId, commit, showToast]);
+  }, [selectedSigId, commit]);
 
   useCanvasKeyboardShortcuts({
     onUndo: undo,
@@ -373,7 +338,7 @@ export const SignPdfStudio: React.FC<SignPdfStudioProps> = ({
     try {
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     } catch {
-      // ignore synthetic events
+      // ignore
     }
     setSelectedSigId(item.id);
     dragGestureRef.current = {
@@ -479,9 +444,8 @@ export const SignPdfStudio: React.FC<SignPdfStudioProps> = ({
     visiblePageSignatures.find((s) => s.id === selectedSigId) ?? null;
 
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[380px_minmax(0,1fr)] lg:items-start">
-      {/* Left / Top Column: Signature Draw / Type / Upload Creator */}
-      <div ref={controlsContainerRef} className="space-y-3">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[340px_minmax(0,1fr)] lg:items-start">
+      <div ref={controlsContainerRef}>
         <SignatureCreatorPanel
           activeSignature={activeSignature}
           onSignatureChange={setActiveSignature}
@@ -550,37 +514,14 @@ export const SignPdfStudio: React.FC<SignPdfStudioProps> = ({
           }}
           pageCount={pageCount}
         />
-
-        <div className="rounded-2xl border border-slate-200 bg-white p-3.5 text-xs text-slate-600 shadow-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-100">
-              <FileSignature className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-              <span data-testid="placed-signatures-count">
-                {placedSignatures.length === 0
-                  ? 'No signatures placed yet'
-                  : `${placedSignatures.length} signature${placedSignatures.length === 1 ? '' : 's'} on document`}
-              </span>
-            </span>
-            {placedSignatures.length > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  commit([]);
-                  setSelectedSigId(null);
-                }}
-                className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs font-medium text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                <span>Clear All</span>
-              </button>
-            )}
-          </div>
-        </div>
       </div>
 
-      {/* Right / Bottom Column: Interactive PDF Page Stage */}
-      <div className="space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white px-3 py-2 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+      <div className="space-y-3">
+        <div
+          role="toolbar"
+          aria-label="Signature canvas toolbar"
+          className="mx-auto flex w-full max-w-[780px] flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200/90 bg-white/95 px-3 py-1.5 shadow-xs backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95"
+        >
           <div className="flex items-center gap-1">
             <button
               type="button"
@@ -590,15 +531,15 @@ export const SignPdfStudio: React.FC<SignPdfStudioProps> = ({
                 setCurrentPage((p) => Math.max(0, p - 1));
                 setSelectedSigId(null);
               }}
-              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200"
+              className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 disabled:opacity-35 dark:text-slate-300 dark:hover:bg-slate-800"
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
             <span
-              className="px-2 text-xs font-semibold text-slate-700 dark:text-slate-200 sm:text-sm"
+              className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold tabular-nums text-slate-700 dark:bg-slate-800 dark:text-slate-200"
               data-testid="sign-page-indicator"
             >
-              Page {currentPage + 1} / {pageCount}
+              {currentPage + 1} / {pageCount}
             </span>
             <button
               type="button"
@@ -608,62 +549,83 @@ export const SignPdfStudio: React.FC<SignPdfStudioProps> = ({
                 setCurrentPage((p) => Math.min(pageCount - 1, p + 1));
                 setSelectedSigId(null);
               }}
-              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200"
+              className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 disabled:opacity-35 dark:text-slate-300 dark:hover:bg-slate-800"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2">
+            <span
+              className="text-xs font-medium text-slate-500 dark:text-slate-400"
+              data-testid="placed-signatures-count"
+            >
+              {placedSignatures.length === 0
+                ? activeSignature
+                  ? 'Tap page to place'
+                  : 'Draw or type signature'
+                : `${placedSignatures.length} placed`}
+            </span>
+
+            {placedSignatures.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  commit([]);
+                  setSelectedSigId(null);
+                }}
+                className="inline-flex min-h-8 items-center gap-1 rounded-lg px-2 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40"
+              >
+                <RotateCcw className="h-3 w-3" />
+                <span>Clear</span>
+              </button>
+            )}
+
+            <span
+              role="separator"
+              aria-orientation="vertical"
+              className="h-4 border-l border-slate-200 dark:border-slate-700"
+            />
+
             <button
               type="button"
               aria-label="Undo signature action"
+              title="Undo"
               data-testid="sign-undo-btn"
               disabled={!canUndo}
               onClick={undo}
-              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-slate-200 px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200"
+              className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 disabled:opacity-35 dark:text-slate-300 dark:hover:bg-slate-800"
             >
               <Undo2 className="h-4 w-4" />
             </button>
             <button
               type="button"
               aria-label="Redo signature action"
+              title="Redo"
               data-testid="sign-redo-btn"
               disabled={!canRedo}
               onClick={redo}
-              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-slate-200 px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200"
+              className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 disabled:opacity-35 dark:text-slate-300 dark:hover:bg-slate-800"
             >
               <Redo2 className="h-4 w-4" />
             </button>
           </div>
         </div>
 
-        {toastMessage && (
-          <div
-            role="status"
-            aria-live="polite"
-            data-testid="sign-toast"
-            className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/60 dark:text-emerald-200"
-          >
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-            <span>{toastMessage}</span>
-          </div>
-        )}
-
-        <div className="flex justify-center rounded-2xl border border-slate-200 bg-slate-100/80 p-2 sm:p-4 dark:border-slate-800 dark:bg-slate-950/70">
+        <div className="flex justify-center rounded-2xl border border-slate-200/70 bg-slate-100/75 p-3 sm:p-6 dark:border-slate-800/80 dark:bg-slate-950/70">
           <div
             ref={pageStageRef}
             data-testid="visual-page-stage"
             onPointerDown={handleStagePointerDown}
             onPointerUp={handleStagePointerUp}
-            className={`relative w-full max-w-[780px] select-none rounded-lg bg-white shadow-md ring-1 ring-slate-900/10 ${
+            className={`relative w-full max-w-[780px] select-none rounded-md bg-white shadow-xl ring-1 ring-slate-900/5 ${
               activeSignature ? 'cursor-copy' : 'cursor-default'
             }`}
           >
             <canvas
               ref={pageCanvasRef}
               data-testid="sign-pdf-page-canvas"
-              className="block h-auto w-full rounded-lg"
+              className="block h-auto w-full rounded-md"
             />
 
             {visiblePageSignatures.length === 0 && (
@@ -673,18 +635,13 @@ export const SignPdfStudio: React.FC<SignPdfStudioProps> = ({
                 style={{
                   left: '54%',
                   top: '76%',
-                  width: '36%',
-                  minHeight: '9%',
+                  width: '34%',
+                  minHeight: '8.5%',
                 }}
-                className="pointer-events-none absolute z-10 flex flex-col items-center justify-center rounded-lg border-2 border-dashed border-blue-400/70 bg-blue-50/45 px-2 py-1.5 text-center"
+                className="pointer-events-none absolute z-10 flex flex-col items-center justify-center rounded-lg border border-dashed border-indigo-400/65 bg-indigo-50/35 px-2 py-1 text-center"
               >
-                <span className="text-[11px] font-semibold text-blue-700">
+                <span className="text-[11px] font-semibold text-indigo-700/90">
                   Signature Zone
-                </span>
-                <span className="text-[10px] text-blue-600/80">
-                  {activeSignature
-                    ? 'Tap anywhere or click "Place Signature on Page"'
-                    : 'Draw, type, or upload above to sign'}
                 </span>
               </div>
             )}
@@ -722,8 +679,8 @@ export const SignPdfStudio: React.FC<SignPdfStudioProps> = ({
                   }}
                   className={`group absolute z-20 cursor-grab active:cursor-grabbing ${
                     isSelected
-                      ? 'rounded border-2 border-blue-600 bg-blue-500/5 shadow-sm ring-2 ring-blue-500/20'
-                      : 'rounded border border-dashed border-blue-500/60 hover:border-blue-600 hover:bg-blue-500/5'
+                      ? 'rounded outline outline-2 outline-indigo-600 bg-indigo-500/5 ring-3 ring-indigo-500/15'
+                      : 'rounded hover:outline hover:outline-1 hover:outline-indigo-500/50'
                   }`}
                 >
                   <img
@@ -734,7 +691,7 @@ export const SignPdfStudio: React.FC<SignPdfStudioProps> = ({
                   />
 
                   {sig.applyToAllPages && (
-                    <span className="pointer-events-none absolute -top-5 right-0 rounded bg-blue-600 px-1.5 py-0.5 text-[10px] font-semibold text-white shadow">
+                    <span className="pointer-events-none absolute -top-5 right-0 rounded bg-indigo-600 px-1.5 py-0.5 text-[10px] font-semibold text-white shadow-xs">
                       All Pages
                     </span>
                   )}
@@ -749,7 +706,7 @@ export const SignPdfStudio: React.FC<SignPdfStudioProps> = ({
                     <>
                       <span
                         aria-hidden="true"
-                        className="pointer-events-none absolute -left-2.5 -top-2.5 flex h-5 w-5 items-center justify-center rounded-full bg-blue-600 text-white shadow"
+                        className="pointer-events-none absolute -left-2.5 -top-2.5 flex h-5 w-5 items-center justify-center rounded-full bg-indigo-600 text-white shadow"
                       >
                         <Move className="h-3 w-3" />
                       </span>
@@ -790,7 +747,7 @@ export const SignPdfStudio: React.FC<SignPdfStudioProps> = ({
                           }}
                           className={`absolute z-30 flex h-6 w-6 items-center justify-center ${h.pos}`}
                         >
-                          <span className="h-3.5 w-3.5 rounded-full border-2 border-white bg-blue-600 shadow" />
+                          <span className="h-3 w-3 rounded-full border-2 border-white bg-indigo-600 shadow" />
                         </button>
                       ))}
                     </>
@@ -816,7 +773,7 @@ export const SignPdfStudio: React.FC<SignPdfStudioProps> = ({
                     : { left: '6px' }),
                   maxWidth: 'calc(100% - 12px)',
                 }}
-                className="absolute z-40 flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-white/95 p-1.5 shadow-lg backdrop-blur dark:border-slate-700 dark:bg-slate-900/95"
+                className="absolute z-40 flex flex-wrap items-center gap-1 rounded-xl border border-slate-200/90 bg-white/95 p-1.5 shadow-lg backdrop-blur-md dark:border-slate-700 dark:bg-slate-900/95"
               >
                 <button
                   type="button"
@@ -844,14 +801,14 @@ export const SignPdfStudio: React.FC<SignPdfStudioProps> = ({
                       )
                     );
                   }}
-                  className={`min-h-9 rounded-lg px-2.5 text-xs font-semibold transition ${
+                  className={`min-h-8 rounded-lg px-2.5 text-xs font-semibold transition ${
                     selectedItem.includeCaption !== false &&
                     Boolean(selectedItem.signerName || selectedItem.dateText)
-                      ? 'bg-blue-600 text-white'
+                      ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
                       : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200'
                   }`}
                 >
-                  Name &amp; Date
+                  Caption
                 </button>
 
                 <button
@@ -867,24 +824,15 @@ export const SignPdfStudio: React.FC<SignPdfStudioProps> = ({
                           : s
                       )
                     );
-                    showToast(
-                      nextAll
-                        ? `Applied signature across all ${pageCount} pages`
-                        : 'Scoped to current page only'
-                    );
                   }}
-                  className={`inline-flex min-h-9 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold transition ${
+                  className={`inline-flex min-h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold transition ${
                     selectedItem.applyToAllPages
-                      ? 'bg-emerald-600 text-white'
+                      ? 'bg-indigo-600 text-white'
                       : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200'
                   }`}
                 >
                   <Copy className="h-3.5 w-3.5" />
-                  <span>
-                    {selectedItem.applyToAllPages
-                      ? 'All Pages ✓'
-                      : 'Duplicate to All Pages'}
-                  </span>
+                  <span>{selectedItem.applyToAllPages ? 'All Pages' : 'All Pages'}</span>
                 </button>
 
                 <button
@@ -892,9 +840,9 @@ export const SignPdfStudio: React.FC<SignPdfStudioProps> = ({
                   aria-label="Delete placed signature"
                   data-testid="delete-placed-signature-btn"
                   onClick={deleteSelectedSignature}
-                  className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg bg-red-50 px-2 text-xs font-semibold text-red-600 hover:bg-red-100 dark:bg-red-950/50 dark:text-red-400"
+                  className="inline-flex min-h-8 min-w-8 items-center justify-center rounded-lg bg-rose-50 px-2 text-xs font-semibold text-rose-600 hover:bg-rose-100 dark:bg-rose-950/50 dark:text-rose-400"
                 >
-                  <Trash2 className="h-4 w-4" />
+                  <Trash2 className="h-3.5 w-3.5" />
                 </button>
               </div>
             )}

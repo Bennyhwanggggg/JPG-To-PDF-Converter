@@ -26,6 +26,7 @@ import {
 
 export interface RedactBoxItem extends RedactionRegion {
   id: string;
+  label?: string;
   matchedText?: string;
 }
 
@@ -43,35 +44,35 @@ export interface RedactPdfStudioProps {
   controlsContainerRef?: React.RefObject<HTMLDivElement | null>;
 }
 
-const PII_PATTERNS: Array<{
-  id: string;
+const PII_CHIPS: Array<{
+  key: string;
   label: string;
-  testId: string;
   pattern: string;
+  testId: string;
 }> = [
   {
-    id: 'email',
-    label: '+ Email',
+    key: 'email',
+    label: 'Email',
+    pattern: '[A-Za-z0-9._%+\\-]+@[A-Za-z0-9.\\-]+\\.[A-Za-z]{2,}',
     testId: 'btn-pii-email',
-    pattern: '[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}',
   },
   {
-    id: 'phone',
-    label: '+ Phone',
+    key: 'phone',
+    label: 'Phone',
+    pattern: '(?:\\+?\\d{1,3}[\\s.\\-]?)?\\(?\\d{2,4}\\)?[\\s.\\-]\\d{3,4}[\\s.\\-]\\d{3,4}',
     testId: 'btn-pii-phone',
-    pattern: '(?:\\+?\\d{1,3}[\\s.-]?)?\\(?\\d{3}\\)?[\\s.-]?\\d{3}[\\s.-]?\\d{4}',
   },
   {
-    id: 'ssn',
-    label: '+ SSN',
-    testId: 'btn-pii-ssn',
+    key: 'ssn',
+    label: 'SSN',
     pattern: '\\b\\d{3}-\\d{2}-\\d{4}\\b',
+    testId: 'btn-pii-ssn',
   },
   {
-    id: 'card',
-    label: '+ Card',
-    testId: 'btn-pii-card',
+    key: 'card',
+    label: 'Card',
     pattern: '\\b(?:\\d[ -]*?){13,16}\\b',
+    testId: 'btn-pii-card',
   },
 ];
 
@@ -175,7 +176,7 @@ export const RedactPdfStudio: React.FC<RedactPdfStudioProps> = ({
     onEscape: () => setSelectedBoxId(null),
   });
 
-  const runSearchAndMark = async (query: string, useRegex = false) => {
+  const runSearchAndMark = async (query: string, useRegex = false, labelPrefix?: string) => {
     if (!query.trim()) return;
     setIsSearching(true);
     try {
@@ -187,8 +188,8 @@ export const RedactPdfStudio: React.FC<RedactPdfStudioProps> = ({
           'info',
           'No matches found',
           !useRegex
-            ? `No occurrences of "${query}" were found in this PDF.`
-            : 'No matching PII patterns found in this PDF.'
+            ? `No occurrences of "${query}" were found.`
+            : `No ${labelPrefix ?? 'PII'} matches found.`
         );
         return;
       }
@@ -208,8 +209,8 @@ export const RedactPdfStudio: React.FC<RedactPdfStudioProps> = ({
       setCurrentPage(matches[0].pageIndex);
       onToast?.(
         'success',
-        `Marked ${addedItems.length} redaction${addedItems.length === 1 ? '' : 's'}`,
-        'Exporting permanently flattens & scrubs underlying text bytes.'
+        `Marked ${addedItems.length} match${addedItems.length === 1 ? '' : 'es'}`,
+        'Exporting flattens redacted pages permanently.'
       );
     } catch (err) {
       onToast?.(
@@ -222,7 +223,6 @@ export const RedactPdfStudio: React.FC<RedactPdfStudioProps> = ({
     }
   };
 
-  // Drag-to-draw redaction rectangle directly on page
   const drawGestureRef = useRef<{
     pointerId: number;
     startX: number;
@@ -303,16 +303,14 @@ export const RedactPdfStudio: React.FC<RedactPdfStudioProps> = ({
   const pageRedactions = redactions.filter((r) => r.pageIndex === currentPage);
 
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
-      {/* Left: Search Bar + Interactive Redaction Stage */}
-      <div className="space-y-2.5">
-        {/* Search & PII Quick-Scan Bar */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
+      <div className="space-y-3">
+        <div className="mx-auto w-full max-w-[780px] space-y-2 rounded-2xl border border-slate-200/90 bg-white/95 p-2.5 shadow-xs backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95">
           <div className="flex flex-wrap gap-2">
             <div className="relative min-w-[180px] flex-1">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
-                type="text"
+                type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onKeyDown={(e) => {
@@ -322,9 +320,9 @@ export const RedactPdfStudio: React.FC<RedactPdfStudioProps> = ({
                     void runSearchAndMark(searchQuery);
                   }
                 }}
-                placeholder="Search sensitive text across all pages..."
+                placeholder="Find text across all pages..."
                 data-testid="redact-search-input"
-                className="min-h-11 w-full rounded-xl border border-slate-300 bg-white pl-9 pr-3 text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white sm:text-sm"
+                className="min-h-10 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-base text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white sm:text-sm"
               />
             </div>
             <button
@@ -332,27 +330,24 @@ export const RedactPdfStudio: React.FC<RedactPdfStudioProps> = ({
               disabled={isSearching || !searchQuery.trim()}
               data-testid="btn-redact-search"
               onClick={() => void runSearchAndMark(searchQuery)}
-              className="inline-flex min-h-11 items-center justify-center rounded-xl bg-red-600 px-4 text-xs font-semibold text-white transition hover:bg-red-700 disabled:opacity-45 sm:text-sm"
+              className="inline-flex min-h-10 items-center justify-center rounded-xl bg-slate-900 px-3.5 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:opacity-40 dark:bg-white dark:text-slate-900"
             >
               Find &amp; Mark
             </button>
           </div>
 
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                1-Click PII:
-              </span>
-              {PII_PATTERNS.map((pii) => (
-                <button
-                  key={pii.id}
-                  type="button"
-                  data-testid={pii.testId}
-                  onClick={() => void runSearchAndMark(pii.pattern, true)}
-                  className="min-h-9 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                >
-                  {pii.label}
-                </button>
+              {PII_CHIPS.map((pii) => (
+                  <button
+                    key={pii.key}
+                    type="button"
+                    data-testid={pii.testId}
+                    onClick={() => void runSearchAndMark(pii.pattern, true, pii.label)}
+                    className="min-h-8 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                  >
+                    + {pii.label}
+                  </button>
               ))}
             </div>
 
@@ -363,7 +358,7 @@ export const RedactPdfStudio: React.FC<RedactPdfStudioProps> = ({
                 data-testid="redact-undo-btn"
                 disabled={!canUndo}
                 onClick={undo}
-                className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200"
+                className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 disabled:opacity-35 dark:text-slate-300 dark:hover:bg-slate-800"
               >
                 <Undo2 className="h-4 w-4" />
               </button>
@@ -373,7 +368,7 @@ export const RedactPdfStudio: React.FC<RedactPdfStudioProps> = ({
                 data-testid="redact-redo-btn"
                 disabled={!canRedo}
                 onClick={redo}
-                className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200"
+                className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 disabled:opacity-35 dark:text-slate-300 dark:hover:bg-slate-800"
               >
                 <Redo2 className="h-4 w-4" />
               </button>
@@ -383,19 +378,19 @@ export const RedactPdfStudio: React.FC<RedactPdfStudioProps> = ({
                 aria-label="Previous page"
                 disabled={currentPage <= 0}
                 onClick={() => setCurrentPage((p) => Math.max(0, p - 1))}
-                className="ml-1 inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-700 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200"
+                className="ml-1 inline-flex min-h-9 min-w-9 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 disabled:opacity-35 dark:text-slate-300 dark:hover:bg-slate-800"
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
-              <span className="px-1 text-xs font-semibold text-slate-700 dark:text-slate-200">
-                Page {currentPage + 1} / {pageCount}
+              <span className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-semibold tabular-nums text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                {currentPage + 1} / {pageCount}
               </span>
               <button
                 type="button"
                 aria-label="Next page"
                 disabled={currentPage >= pageCount - 1}
                 onClick={() => setCurrentPage((p) => Math.min(pageCount - 1, p + 1))}
-                className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-700 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200"
+                className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 disabled:opacity-35 dark:text-slate-300 dark:hover:bg-slate-800"
               >
                 <ChevronRight className="h-4 w-4" />
               </button>
@@ -403,8 +398,7 @@ export const RedactPdfStudio: React.FC<RedactPdfStudioProps> = ({
           </div>
         </div>
 
-        {/* Interactive Drag-to-Redact Page Stage */}
-        <div className="flex justify-center rounded-2xl border border-slate-200 bg-slate-100/80 p-2 sm:p-4 dark:border-slate-800 dark:bg-slate-950/70">
+        <div className="flex justify-center rounded-2xl border border-slate-200/70 bg-slate-100/75 p-3 sm:p-6 dark:border-slate-800/80 dark:bg-slate-950/70">
           <div
             ref={stageRef}
             data-testid="visual-page-stage"
@@ -413,9 +407,9 @@ export const RedactPdfStudio: React.FC<RedactPdfStudioProps> = ({
             onPointerUp={finishStagePointerDraw}
             onPointerCancel={finishStagePointerDraw}
             style={{ touchAction: 'none' }}
-            className="relative w-full max-w-[760px] cursor-crosshair select-none rounded-lg bg-white shadow-md ring-1 ring-slate-900/10"
+            className="relative w-full max-w-[760px] cursor-crosshair select-none rounded-md bg-white shadow-xl ring-1 ring-slate-900/5"
           >
-            <canvas ref={canvasRef} className="block h-auto w-full rounded-lg" />
+            <canvas ref={canvasRef} className="block h-auto w-full rounded-md" />
 
             {pageRedactions.map((box) => {
               const selected = selectedBoxId === box.id;
@@ -435,13 +429,13 @@ export const RedactPdfStudio: React.FC<RedactPdfStudioProps> = ({
                     height: `${box.height * 100}%`,
                     backgroundColor:
                       fillColor === '#000000'
-                        ? 'rgba(15, 23, 42, 0.88)'
-                        : 'rgba(255, 255, 255, 0.94)',
+                        ? 'rgba(15, 23, 42, 0.9)'
+                        : 'rgba(255, 255, 255, 0.95)',
                   }}
                   className={`group absolute z-20 cursor-pointer border-2 transition ${
                     selected
-                      ? 'border-red-500 ring-2 ring-red-500/35'
-                      : 'border-red-600/85 hover:border-red-500'
+                      ? 'border-rose-500 ring-2 ring-rose-500/35'
+                      : 'border-rose-600/85 hover:border-rose-500'
                   }`}
                 >
                   <button
@@ -452,7 +446,7 @@ export const RedactPdfStudio: React.FC<RedactPdfStudioProps> = ({
                       e.stopPropagation();
                       removeBoxById(box.id);
                     }}
-                    className="absolute -right-2.5 -top-2.5 flex h-5 w-5 items-center justify-center rounded-full bg-red-600 text-white shadow"
+                    className="absolute -right-2.5 -top-2.5 flex h-5 w-5 items-center justify-center rounded-full bg-rose-600 text-white shadow"
                   >
                     <X className="h-3 w-3" />
                   </button>
@@ -468,22 +462,21 @@ export const RedactPdfStudio: React.FC<RedactPdfStudioProps> = ({
                   width: `${draftRect.width * 100}%`,
                   height: `${draftRect.height * 100}%`,
                 }}
-                className="pointer-events-none absolute z-30 border-2 border-red-600 bg-red-600/25"
+                className="pointer-events-none absolute z-30 border-2 border-rose-600 bg-rose-600/20"
               />
             )}
           </div>
         </div>
       </div>
 
-      {/* Right Column: Redaction Summary & Fill Style */}
       <div
         ref={controlsContainerRef}
-        className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+        className="space-y-3 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900"
       >
         <div className="flex items-center justify-between">
-          <h2 className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-900 dark:text-white">
-            <ShieldAlert className="h-4 w-4 text-red-600" />
-            <span>Redaction Summary ({redactions.length})</span>
+          <h2 className="inline-flex items-center gap-1.5 text-xs font-bold tracking-wide text-slate-500 uppercase dark:text-slate-400">
+            <ShieldAlert className="h-3.5 w-3.5 text-rose-600" />
+            <span>Redactions ({redactions.length})</span>
           </h2>
           {redactions.length > 0 && (
             <button
@@ -492,48 +485,48 @@ export const RedactPdfStudio: React.FC<RedactPdfStudioProps> = ({
                 commit([]);
                 setSelectedBoxId(null);
               }}
-              className="text-xs font-semibold text-red-600 hover:underline dark:text-red-400"
+              className="text-xs font-semibold text-rose-600 hover:underline dark:text-rose-400"
             >
-              Clear All
+              Clear
             </button>
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
           <button
             type="button"
             onClick={() => setFillColor('#000000')}
-            className={`min-h-11 rounded-xl border px-3 text-xs font-semibold transition ${
+            className={`min-h-9 rounded-lg text-xs font-semibold transition ${
               fillColor === '#000000'
-                ? 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900'
-                : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
+                ? 'bg-slate-900 text-white shadow-xs dark:bg-white dark:text-slate-900'
+                : 'text-slate-600 dark:text-slate-300'
             }`}
           >
-            Blackout (#000)
+            Blackout
           </button>
           <button
             type="button"
             onClick={() => setFillColor('#ffffff')}
-            className={`min-h-11 rounded-xl border px-3 text-xs font-semibold transition ${
+            className={`min-h-9 rounded-lg text-xs font-semibold transition ${
               fillColor === '#ffffff'
-                ? 'border-blue-600 bg-blue-50 text-blue-800 dark:border-blue-400 dark:bg-blue-950/60 dark:text-blue-200'
-                : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
+                ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white'
+                : 'text-slate-600 dark:text-slate-300'
             }`}
           >
-            Whiteout (#FFF)
+            Whiteout
           </button>
         </div>
 
-        <p className="rounded-xl bg-amber-50 p-2.5 text-xs text-amber-900 dark:bg-amber-950/50 dark:text-amber-200">
-          Drag directly over any area on the page or search text above. Exporting flattens redacted pages into fresh bitmaps in a new PDF with scrubbed metadata so underlying text cannot be copied or extracted.
+        <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+          Redacted pages flatten into fresh bitmaps with scrubbed metadata on export.
         </p>
 
         {redactions.length > 0 && (
-          <ul className="max-h-60 space-y-1.5 overflow-y-auto pr-1 text-xs">
+          <ul className="max-h-56 space-y-1 overflow-y-auto pr-1 text-xs">
             {redactions.map((item, idx) => (
               <li
                 key={item.id}
-                className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 px-2.5 py-1.5 dark:border-slate-800"
+                className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5 dark:bg-slate-800/70"
               >
                 <button
                   type="button"
@@ -541,16 +534,15 @@ export const RedactPdfStudio: React.FC<RedactPdfStudioProps> = ({
                     setCurrentPage(item.pageIndex);
                     setSelectedBoxId(item.id);
                   }}
-                  className="truncate text-left font-medium text-slate-700 hover:text-blue-600 dark:text-slate-200"
+                  className="truncate text-left font-medium text-slate-700 hover:text-indigo-600 dark:text-slate-200"
                 >
-                  Page {item.pageIndex + 1}:{' '}
-                  {item.matchedText ? `"${item.matchedText}"` : `Area #${idx + 1}`}
+                  p.{item.pageIndex + 1} · {item.matchedText ?? `Area ${idx + 1}`}
                 </button>
                 <button
                   type="button"
                   aria-label="Delete redaction item"
                   onClick={() => removeBoxById(item.id)}
-                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded text-slate-400 hover:bg-red-50 hover:text-red-600"
+                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-slate-400 hover:text-rose-600"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
