@@ -1,8 +1,8 @@
 ---
 title: "Add Page Numbers to PDF Online — 6 Positions & Roman Numerals | OpenPDF"
 description: "Insert clean vector page numbers into any PDF. Choose 6 header/footer positions, \"Page X of N\" or Roman formats, custom font size, margins, and skip cover pages."
-url: "https://openpdf.bennyhwang.me/page-numbers/"
-canonical: "https://openpdf.bennyhwang.me/page-numbers/"
+url: "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/page-numbers/"
+canonical: "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/page-numbers/"
 last-updated: "2026-11-29"
 tool: "page-numbers"
 category: "edit-sign"
@@ -16,8 +16,8 @@ updated: "2026-11-29"
 
 > Insert clean vector page numbers into any PDF. Choose 6 header/footer positions, "Page X of N" or Roman formats, custom font size, margins, and skip cover pages.
 
-- **Live Workspace:** [https://openpdf.bennyhwang.me/page-numbers/](https://openpdf.bennyhwang.me/page-numbers/)
-- **1-Click Sample Deep-Link:** [https://openpdf.bennyhwang.me/page-numbers/?sample=1](https://openpdf.bennyhwang.me/page-numbers/?sample=1)
+- **Live Workspace:** [https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/page-numbers/](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/page-numbers/)
+- **1-Click Sample Deep-Link:** [https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/page-numbers/?sample=1](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/page-numbers/?sample=1)
 - **Accepted MIME Types:** `application/pdf`
 - **Supported URL Query Params:** `?sample=1`, `?position=bottom-right`, `?format=page-n-of-total`
 - **Execution Model:** 100% client-side in-browser (`window.openpdf.run('page-numbers', params)` & WebMCP `document.modelContext` / `navigator.modelContext`). Zero server uploads.
@@ -98,7 +98,7 @@ if (result.ok) {
 ## Playwright Deterministic UI Automation
 
 ```javascript
-await page.goto('https://openpdf.bennyhwang.me/page-numbers/?sample=1');
+await page.goto('https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/page-numbers/?sample=1');
 await page.locator('[data-agent-action="export"]').first().click();
 ```
 

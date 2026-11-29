@@ -1,8 +1,8 @@
 ---
 title: "Split PDF Online — Extract Pages & Burst to ZIP Free | OpenPDF"
 description: "Split PDF files by page ranges (e.g. 1-3, 5, 8-10), fixed intervals, or single pages without uploading your document. Instant local ZIP or PDF download."
-url: "https://openpdf.bennyhwang.me/split-pdf/"
-canonical: "https://openpdf.bennyhwang.me/split-pdf/"
+url: "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/split-pdf/"
+canonical: "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/split-pdf/"
 last-updated: "2026-11-29"
 tool: "split-pdf"
 category: "organize"
@@ -16,8 +16,8 @@ updated: "2026-11-29"
 
 > Split PDF files by page ranges (e.g. 1-3, 5, 8-10), fixed intervals, or single pages without uploading your document. Instant local ZIP or PDF download.
 
-- **Live Workspace:** [https://openpdf.bennyhwang.me/split-pdf/](https://openpdf.bennyhwang.me/split-pdf/)
-- **1-Click Sample Deep-Link:** [https://openpdf.bennyhwang.me/split-pdf/?sample=1](https://openpdf.bennyhwang.me/split-pdf/?sample=1)
+- **Live Workspace:** [https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/split-pdf/](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/split-pdf/)
+- **1-Click Sample Deep-Link:** [https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/split-pdf/?sample=1](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/split-pdf/?sample=1)
 - **Accepted MIME Types:** `application/pdf`
 - **Supported URL Query Params:** `?sample=1`, `?ranges=1-2`
 - **Execution Model:** 100% client-side in-browser (`window.openpdf.run('split-pdf', params)` & WebMCP `document.modelContext` / `navigator.modelContext`). Zero server uploads.
@@ -78,7 +78,7 @@ if (result.ok) {
 ## Playwright Deterministic UI Automation
 
 ```javascript
-await page.goto('https://openpdf.bennyhwang.me/split-pdf/?sample=1');
+await page.goto('https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/split-pdf/?sample=1');
 await page.locator('[data-agent-action="export"]').first().click();
 ```
 

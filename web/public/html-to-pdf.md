@@ -1,8 +1,8 @@
 ---
 title: "HTML to PDF Converter Online — Live Sandboxed Preview | OpenPDF"
 description: "Convert HTML code or .html files to multi-page A4 or Letter PDFs 100% client-side. Includes Invoice, Resume, and Report templates plus a sandboxed live preview."
-url: "https://openpdf.bennyhwang.me/html-to-pdf/"
-canonical: "https://openpdf.bennyhwang.me/html-to-pdf/"
+url: "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/html-to-pdf/"
+canonical: "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/html-to-pdf/"
 last-updated: "2026-11-29"
 tool: "html-to-pdf"
 category: "convert"
@@ -16,8 +16,8 @@ updated: "2026-11-29"
 
 > Convert HTML code or .html files to multi-page A4 or Letter PDFs 100% client-side. Includes Invoice, Resume, and Report templates plus a sandboxed live preview.
 
-- **Live Workspace:** [https://openpdf.bennyhwang.me/html-to-pdf/](https://openpdf.bennyhwang.me/html-to-pdf/)
-- **1-Click Sample Deep-Link:** [https://openpdf.bennyhwang.me/html-to-pdf/?sample=1](https://openpdf.bennyhwang.me/html-to-pdf/?sample=1)
+- **Live Workspace:** [https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/html-to-pdf/](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/html-to-pdf/)
+- **1-Click Sample Deep-Link:** [https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/html-to-pdf/?sample=1](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/html-to-pdf/?sample=1)
 - **Accepted MIME Types:** `text/html`, `text/plain`
 - **Supported URL Query Params:** `?sample=1`, `?pageSize=a4`
 - **Execution Model:** 100% client-side in-browser (`window.openpdf.run('html-to-pdf', params)` & WebMCP `document.modelContext` / `navigator.modelContext`). Zero server uploads.
@@ -78,7 +78,7 @@ if (result.ok) {
 ## Playwright Deterministic UI Automation
 
 ```javascript
-await page.goto('https://openpdf.bennyhwang.me/html-to-pdf/?sample=1');
+await page.goto('https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/html-to-pdf/?sample=1');
 await page.locator('[data-agent-action="export"]').first().click();
 ```
 

@@ -1,8 +1,8 @@
 ---
 title: "Rotate PDF Online — Lossless Per-Page & Batch Portrait/Landscape | OpenPDF"
 description: "Rotate upside-down or sideways PDF pages by 90°, 180°, or 270° losslessly and save permanently. Filter by all, portrait, landscape, odd, or even pages."
-url: "https://openpdf.bennyhwang.me/rotate-pdf/"
-canonical: "https://openpdf.bennyhwang.me/rotate-pdf/"
+url: "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/rotate-pdf/"
+canonical: "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/rotate-pdf/"
 last-updated: "2026-11-29"
 tool: "rotate-pdf"
 category: "organize"
@@ -16,8 +16,8 @@ updated: "2026-11-29"
 
 > Rotate upside-down or sideways PDF pages by 90°, 180°, or 270° losslessly and save permanently. Filter by all, portrait, landscape, odd, or even pages.
 
-- **Live Workspace:** [https://openpdf.bennyhwang.me/rotate-pdf/](https://openpdf.bennyhwang.me/rotate-pdf/)
-- **1-Click Sample Deep-Link:** [https://openpdf.bennyhwang.me/rotate-pdf/?sample=1](https://openpdf.bennyhwang.me/rotate-pdf/?sample=1)
+- **Live Workspace:** [https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/rotate-pdf/](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/rotate-pdf/)
+- **1-Click Sample Deep-Link:** [https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/rotate-pdf/?sample=1](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/rotate-pdf/?sample=1)
 - **Accepted MIME Types:** `application/pdf`
 - **Supported URL Query Params:** `?sample=1`, `?angle=90`
 - **Execution Model:** 100% client-side in-browser (`window.openpdf.run('rotate-pdf', params)` & WebMCP `document.modelContext` / `navigator.modelContext`). Zero server uploads.
@@ -76,7 +76,7 @@ if (result.ok) {
 ## Playwright Deterministic UI Automation
 
 ```javascript
-await page.goto('https://openpdf.bennyhwang.me/rotate-pdf/?sample=1');
+await page.goto('https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/rotate-pdf/?sample=1');
 await page.locator('[data-agent-action="export"]').first().click();
 ```
 

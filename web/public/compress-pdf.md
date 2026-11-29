@@ -1,8 +1,8 @@
 ---
 title: "Compress PDF Online — Free, No Upload & Unlimited | OpenPDF"
 description: "Reduce PDF file size for email and portal uploads with Lossless, Recommended, or Extreme compression. 100% local in-browser PDF compressor with zero uploads."
-url: "https://openpdf.bennyhwang.me/compress-pdf/"
-canonical: "https://openpdf.bennyhwang.me/compress-pdf/"
+url: "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/compress-pdf/"
+canonical: "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/compress-pdf/"
 last-updated: "2026-11-29"
 tool: "compress-pdf"
 category: "optimize-security"
@@ -16,8 +16,8 @@ updated: "2026-11-29"
 
 > Reduce PDF file size for email and portal uploads with Lossless, Recommended, or Extreme compression. 100% local in-browser PDF compressor with zero uploads.
 
-- **Live Workspace:** [https://openpdf.bennyhwang.me/compress-pdf/](https://openpdf.bennyhwang.me/compress-pdf/)
-- **1-Click Sample Deep-Link:** [https://openpdf.bennyhwang.me/compress-pdf/?sample=1](https://openpdf.bennyhwang.me/compress-pdf/?sample=1)
+- **Live Workspace:** [https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/compress-pdf/](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/compress-pdf/)
+- **1-Click Sample Deep-Link:** [https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/compress-pdf/?sample=1](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/compress-pdf/?sample=1)
 - **Accepted MIME Types:** `application/pdf`
 - **Supported URL Query Params:** `?sample=1`, `?level=extreme`
 - **Execution Model:** 100% client-side in-browser (`window.openpdf.run('compress-pdf', params)` & WebMCP `document.modelContext` / `navigator.modelContext`). Zero server uploads.
@@ -64,7 +64,7 @@ if (result.ok) {
 ## Playwright Deterministic UI Automation
 
 ```javascript
-await page.goto('https://openpdf.bennyhwang.me/compress-pdf/?sample=1');
+await page.goto('https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/compress-pdf/?sample=1');
 await page.locator('[data-agent-action="export"]').first().click();
 ```
 

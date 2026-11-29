@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "name": "OpenPDF Client-Side Agent Tool Catalog",
   "version": "3.1.0",
-  "siteUrl": "https://openpdf.bennyhwang.me/",
+  "siteUrl": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/",
   "executionModel": "client-side-browser",
   "serverUploads": false,
   "authenticationRequired": false,
@@ -15,8 +15,8 @@
       "name": "Merge PDF",
       "category": "organize",
       "description": "Combine multiple PDF documents and images into a single ordered PDF directly in your browser.",
-      "url": "https://openpdf.bennyhwang.me/merge-pdf/",
-      "markdownUrl": "https://openpdf.bennyhwang.me/merge-pdf/index.md",
+      "url": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/merge-pdf/",
+      "markdownUrl": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/merge-pdf/index.md",
       "acceptedMimeTypes": [
         "application/pdf",
         "image/jpeg",
@@ -121,8 +121,8 @@
       "name": "Split PDF",
       "category": "organize",
       "description": "Extract custom page ranges, split every N pages, or burst a PDF into individual single-page PDFs.",
-      "url": "https://openpdf.bennyhwang.me/split-pdf/",
-      "markdownUrl": "https://openpdf.bennyhwang.me/split-pdf/index.md",
+      "url": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/split-pdf/",
+      "markdownUrl": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/split-pdf/index.md",
       "acceptedMimeTypes": [
         "application/pdf"
       ],
@@ -217,8 +217,8 @@
       "name": "Organise PDF",
       "category": "organize",
       "description": "Visually reorder, duplicate, rotate, delete, insert blank pages, and mix pages across PDFs with drag-and-drop thumbnails.",
-      "url": "https://openpdf.bennyhwang.me/organise-pdf/",
-      "markdownUrl": "https://openpdf.bennyhwang.me/organise-pdf/index.md",
+      "url": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/organise-pdf/",
+      "markdownUrl": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/organise-pdf/index.md",
       "acceptedMimeTypes": [
         "application/pdf",
         "image/jpeg",
@@ -311,8 +311,8 @@
       "name": "JPG to PDF",
       "category": "convert",
       "description": "Convert JPG, PNG, WebP, GIF, BMP, TIFF, SVG, AVIF, and ICO images into clean, print-ready PDF documents.",
-      "url": "https://openpdf.bennyhwang.me/jpg-to-pdf/",
-      "markdownUrl": "https://openpdf.bennyhwang.me/jpg-to-pdf/index.md",
+      "url": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/jpg-to-pdf/",
+      "markdownUrl": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/jpg-to-pdf/index.md",
       "acceptedMimeTypes": [
         "image/jpeg",
         "image/png",
@@ -430,8 +430,8 @@
       "name": "PDF to JPG",
       "category": "convert",
       "description": "Render PDF pages into high-resolution JPG, PNG, WebP, or BMP images at 72, 150, or 300 DPI.",
-      "url": "https://openpdf.bennyhwang.me/pdf-to-jpg/",
-      "markdownUrl": "https://openpdf.bennyhwang.me/pdf-to-jpg/index.md",
+      "url": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/pdf-to-jpg/",
+      "markdownUrl": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/pdf-to-jpg/index.md",
       "acceptedMimeTypes": [
         "application/pdf"
       ],
@@ -534,8 +534,8 @@
       "name": "Compress PDF",
       "category": "optimize-security",
       "description": "Shrink PDF file size with Extreme, Recommended, or Lossless object-stream compression right on your device.",
-      "url": "https://openpdf.bennyhwang.me/compress-pdf/",
-      "markdownUrl": "https://openpdf.bennyhwang.me/compress-pdf/index.md",
+      "url": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/compress-pdf/",
+      "markdownUrl": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/compress-pdf/index.md",
       "acceptedMimeTypes": [
         "application/pdf"
       ],
@@ -616,8 +616,8 @@
       "name": "Unlock PDF",
       "category": "optimize-security",
       "description": "Remove PDF owner printing/copying restrictions or unlock password-protected PDFs you have the password for.",
-      "url": "https://openpdf.bennyhwang.me/unlock-pdf/",
-      "markdownUrl": "https://openpdf.bennyhwang.me/unlock-pdf/index.md",
+      "url": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/unlock-pdf/",
+      "markdownUrl": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/unlock-pdf/index.md",
       "acceptedMimeTypes": [
         "application/pdf"
       ],
@@ -693,8 +693,8 @@
       "name": "PDF Scanner",
       "category": "convert",
       "description": "Scan paper documents with your phone or laptop camera and apply Magic Color or adaptive B&W document enhancement.",
-      "url": "https://openpdf.bennyhwang.me/pdf-scanner/",
-      "markdownUrl": "https://openpdf.bennyhwang.me/pdf-scanner/index.md",
+      "url": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/pdf-scanner/",
+      "markdownUrl": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/pdf-scanner/index.md",
       "acceptedMimeTypes": [
         "image/jpeg",
         "image/png",
@@ -789,8 +789,8 @@
       "name": "Edit PDF",
       "category": "edit-sign",
       "description": "Add text boxes, highlights, rectangles, ellipses, lines, freehand ink drawings, and image stamps onto any PDF page.",
-      "url": "https://openpdf.bennyhwang.me/edit-pdf/",
-      "markdownUrl": "https://openpdf.bennyhwang.me/edit-pdf/index.md",
+      "url": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/edit-pdf/",
+      "markdownUrl": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/edit-pdf/index.md",
       "acceptedMimeTypes": [
         "application/pdf"
       ],
@@ -887,8 +887,8 @@
       "name": "Sign PDF",
       "category": "edit-sign",
       "description": "Draw, type, or upload your signature and initials, add signer name and date stamps, and place them visually on any PDF page.",
-      "url": "https://openpdf.bennyhwang.me/sign-pdf/",
-      "markdownUrl": "https://openpdf.bennyhwang.me/sign-pdf/index.md",
+      "url": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/sign-pdf/",
+      "markdownUrl": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/sign-pdf/index.md",
       "acceptedMimeTypes": [
         "application/pdf"
       ],
@@ -978,8 +978,8 @@
       "name": "Add Page Numbers",
       "category": "edit-sign",
       "description": "Stamp customizable header or footer page numbers (1, Page 1 of N, Roman numerals) with cover-page skipping.",
-      "url": "https://openpdf.bennyhwang.me/page-numbers/",
-      "markdownUrl": "https://openpdf.bennyhwang.me/page-numbers/index.md",
+      "url": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/page-numbers/",
+      "markdownUrl": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/page-numbers/index.md",
       "acceptedMimeTypes": [
         "application/pdf"
       ],
@@ -1095,8 +1095,8 @@
       "name": "Add Watermark",
       "category": "edit-sign",
       "description": "Stamp translucent diagonal, corner, centered, or tiled mosaic text and logo image watermarks across PDF pages.",
-      "url": "https://openpdf.bennyhwang.me/watermark-pdf/",
-      "markdownUrl": "https://openpdf.bennyhwang.me/watermark-pdf/index.md",
+      "url": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/watermark-pdf/",
+      "markdownUrl": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/watermark-pdf/index.md",
       "acceptedMimeTypes": [
         "application/pdf"
       ],
@@ -1215,8 +1215,8 @@
       "name": "Crop PDF",
       "category": "organize",
       "description": "Interactive visual crop box + percentage/point margin trim applied losslessly across all, odd, even, or current pages.",
-      "url": "https://openpdf.bennyhwang.me/crop-pdf/",
-      "markdownUrl": "https://openpdf.bennyhwang.me/crop-pdf/index.md",
+      "url": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/crop-pdf/",
+      "markdownUrl": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/crop-pdf/index.md",
       "acceptedMimeTypes": [
         "application/pdf"
       ],
@@ -1327,8 +1327,8 @@
       "name": "Rotate PDF",
       "category": "organize",
       "description": "Rotate all pages, even/odd pages, portrait/landscape pages, or individual pages by 90° or 180° losslessly.",
-      "url": "https://openpdf.bennyhwang.me/rotate-pdf/",
-      "markdownUrl": "https://openpdf.bennyhwang.me/rotate-pdf/index.md",
+      "url": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/rotate-pdf/",
+      "markdownUrl": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/rotate-pdf/index.md",
       "acceptedMimeTypes": [
         "application/pdf"
       ],
@@ -1421,8 +1421,8 @@
       "name": "HTML to PDF",
       "category": "convert",
       "description": "Split HTML code editor + sandboxed live preview, built-in templates, and multi-page vector PDF export.",
-      "url": "https://openpdf.bennyhwang.me/html-to-pdf/",
-      "markdownUrl": "https://openpdf.bennyhwang.me/html-to-pdf/index.md",
+      "url": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/html-to-pdf/",
+      "markdownUrl": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/html-to-pdf/index.md",
       "acceptedMimeTypes": [
         "text/html",
         "text/plain"
@@ -1518,8 +1518,8 @@
       "name": "Redact PDF",
       "category": "optimize-security",
       "description": "Search & 1-click PII Regex Redact (Email, Phone, SSN, Card) + visual redaction boxes with permanent bitmap flattening and metadata scrubbing.",
-      "url": "https://openpdf.bennyhwang.me/redact-pdf/",
-      "markdownUrl": "https://openpdf.bennyhwang.me/redact-pdf/index.md",
+      "url": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/redact-pdf/",
+      "markdownUrl": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/redact-pdf/index.md",
       "acceptedMimeTypes": [
         "application/pdf"
       ],
@@ -1614,8 +1614,8 @@
       "name": "Compare PDF",
       "category": "edit-sign",
       "description": "Compare two PDF versions side-by-side with visual magenta pixel-diff overlays, line-level text diffs, and downloadable Comparison Report PDFs.",
-      "url": "https://openpdf.bennyhwang.me/compare-pdf/",
-      "markdownUrl": "https://openpdf.bennyhwang.me/compare-pdf/index.md",
+      "url": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/compare-pdf/",
+      "markdownUrl": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/compare-pdf/index.md",
       "acceptedMimeTypes": [
         "application/pdf"
       ],

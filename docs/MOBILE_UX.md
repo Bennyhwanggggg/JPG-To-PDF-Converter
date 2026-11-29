@@ -1,7 +1,7 @@
 # Mobile Safari & Responsive Web UX Architecture: OpenPDF v3.0
 
 > **Document Status:** Approved (OpenPDF v3.3 Mobile Safari, Standalone PWA & Touch Canvas UX Specification)  
-> **Brand:** **OpenPDF** (`https://openpdf.bennyhwang.me/`)  
+> **Brand:** **OpenPDF** (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/`)  
 > **Related Docs:** [Offline PWA (`PWA_OFFLINE.md`)](./PWA_OFFLINE.md) · [Agent-First Design (`AGENTIC_DESIGN.md`)](./AGENTIC_DESIGN.md) · [SEO Strategy (`SEO_STRATEGY.md`)](./SEO_STRATEGY.md) · [Competitive Research (`COMPETITIVE_RESEARCH.md`)](./COMPETITIVE_RESEARCH.md) · [Product Requirements (`PRD.md`)](./PRD.md) · [System Architecture (`ARCHITECTURE.md`)](./ARCHITECTURE.md) · [Testing Strategy (`TESTING.md`)](./TESTING.md) · [Changelog (`CHANGELOG.md`)](./CHANGELOG.md)
 
 ---

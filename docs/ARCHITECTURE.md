@@ -1,16 +1,16 @@
 # System Architecture: OpenPDF 17-Tool Client-Side Suite, Pre-Renderer, CLI & CI/CD
 
-> **Document Status:** Approved (OpenPDF v3.3 Architecture — 17 Browser Tools + 100% Offline PWA + Custom Domain + Agentic SDK + Static Pre-Rendering + CLI)  
-> **Brand:** **OpenPDF** (`https://openpdf.bennyhwang.me/`)  
+> **Document Status:** Approved (OpenPDF v3.6 Architecture — 17 Browser Tools + 100% Offline PWA + Default GitHub Pages + Agentic SDK + Static Pre-Rendering + CLI)  
+> **Brand:** **OpenPDF** (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/`)  
 > **Related Docs:** [Offline PWA (`PWA_OFFLINE.md`)](./PWA_OFFLINE.md) · [Agent-First Design (`AGENTIC_DESIGN.md`)](./AGENTIC_DESIGN.md) · [SEO Strategy (`SEO_STRATEGY.md`)](./SEO_STRATEGY.md) · [Product Requirements (`PRD.md`)](./PRD.md) · [Competitive Research (`COMPETITIVE_RESEARCH.md`)](./COMPETITIVE_RESEARCH.md) · [Mobile & Responsive UX (`MOBILE_UX.md`)](./MOBILE_UX.md) · [Testing Strategy (`TESTING.md`)](./TESTING.md) · [Changelog (`CHANGELOG.md`)](./CHANGELOG.md)
 
 ---
 
 ## 1. High-Level System Overview
 
-`JPG-To-PDF-Converter` v3.3 is architected as a **zero-backend monorepo** delivering two complementary local-execution surfaces governed by an automated GitHub Actions verification and custom-domain GitHub Pages publishing pipeline:
+`JPG-To-PDF-Converter` v3.6 is architected as a **zero-backend monorepo** delivering two complementary local-execution surfaces governed by an automated GitHub Actions verification and zero-DNS/no-CNAME default GitHub Pages publishing pipeline:
 
-1. **OpenPDF Static Web Suite & Offline PWA (`web/`):** A 100% client-side, installable Progressive Web App (Vite + React + TypeScript + Tailwind CSS + build-time Service Worker `sw.js` precacher + OS `file_handlers` `launchQueue` + `window.openpdf` JS SDK + WebMCP + post-build static route & Markdown twin pre-renderer) hosting **17 dedicated PDF tools** at `https://openpdf.bennyhwang.me/`. All processing executes locally in the user's browser (`pdf-lib`, `pdfjs-dist` Web Worker, HTML5 `<canvas>`, `MediaDevices.getUserMedia`, `jszip`) and works **100% offline** after first visit — **zero server uploads, zero sign-ups, zero ads, zero watermarks, unlimited files & pages, 100% free forever**.
+1. **OpenPDF Static Web Suite & Offline PWA (`web/`):** A 100% client-side, installable Progressive Web App (Vite + React + TypeScript + Tailwind CSS + build-time Service Worker `sw.js` precacher + OS `file_handlers` `launchQueue` + `window.openpdf` JS SDK + WebMCP + post-build static route & Markdown twin pre-renderer) hosting **17 dedicated PDF tools** at `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/`. All processing executes locally in the user's browser (`pdf-lib`, `pdfjs-dist` Web Worker, HTML5 `<canvas>`, `MediaDevices.getUserMedia`, `jszip`) and works **100% offline** after first visit — **zero server uploads, zero sign-ups, zero ads, zero watermarks, unlimited files & pages, 100% free forever**.
 2. **Python CLI & Library (`imgpdf/` + `main.py`):** Local command-line toolkit and importable Python package built on `Pillow`, `pypdf`, and `PyMuPDF` (`fitz`), with optional `pillow-heif` support.
 3. **CI/CD, SEO Pre-Render & Validation Pipeline (`.github/workflows/` + `scripts/`):** Automated GitHub Actions workflows validating YAML workflows, documentation/SEO specs, Python CLI `pytest` suites, TypeScript/Vitest/Playwright (`chromium` + `webkit` Mobile Safari) checks, and 18-route pre-rendered GitHub Pages artifacts.
 
@@ -42,7 +42,7 @@ flowchart TB
     CLI --> FITZ
 
     WEB --> GH
-    GH -->|"VITE_BASE_PATH=/ + CNAME<br/>+ 18 HTML Routes + llms.txt + .well-known/"| PAGES["GitHub Pages Custom Domain CDN<br/>https://openpdf.bennyhwang.me/"]
+    GH -->|"VITE_BASE_PATH=/JPG-To-PDF-Converter/<br/>+ 18 HTML Routes + llms.txt + .well-known/ (no CNAME)"| PAGES["Default GitHub Pages CDN<br/>https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/"]
     PAGES -->|"Static HTML (200 OK) + .md Twins + JS/CSS/Worker<br/>+ sitemap.xml / robots.txt / agent-tools.json"| BrowserExec
 ```
 
@@ -80,7 +80,7 @@ JPG-To-PDF-Converter/
 | Layer | Choice | Architectural Role in OpenPDF |
 | :--- | :--- | :--- |
 | **Build, Bundler & Pre-Renderer** | **Vite + TypeScript + Post-Build Static Pre-Render Script** | Bundles client code + local `?url` `pdf.worker.min.mjs`, and emits `dist/index.html` + 17 `dist/<tool-slug>/index.html` pages + `sitemap.xml`, `robots.txt`, and `manifest.webmanifest`. |
-| **UI, Router & Responsive Shell** | **React + Tailwind CSS (`100dvh` + Safe Areas)** | Clean path-based router (`/<tool-slug>/` on `https://openpdf.bennyhwang.me/`), Undo/Redo history store, Pointer-Event drag/draw/crop/signature handlers, `< lg` sticky bottom dock + slide-up bottom sheet, and `>= lg` persistent inspector ([`MOBILE_UX.md`](./MOBILE_UX.md)). |
+| **UI, Router & Responsive Shell** | **React + Tailwind CSS (`100dvh` + Safe Areas)** | Clean path-based router (`/<tool-slug>/` on `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/`), Undo/Redo history store, Pointer-Event drag/draw/crop/signature handlers, `< lg` sticky bottom dock + slide-up bottom sheet, and `>= lg` persistent inspector ([`MOBILE_UX.md`](./MOBILE_UX.md)). |
 | **PDF Synthesis & Structural Engine** | **`pdf-lib`** | Lossless `copyPages`, `useObjectStreams` compression, `CropBox`/`MediaBox` geometry updates, `/Rotate` mutations, vector shapes/text/ink flattening, signature/watermark/page-number stamping, metadata scrubbing, and Comparison Report PDF synthesis. |
 | **PDF Parsing, Decryption & Raster Engine** | **`pdfjs-dist` (Bundled Web Worker)** | Off-main-thread PDF parsing, client-side owner/user password decryption (`unlock-pdf`), `page.getTextContent()` coordinate extraction (`redact-pdf` regex search & `compare-pdf` text diff), and high-DPI `<canvas>` rendering. |
 | **Canvas, Camera & Codec Pipeline** | **HTML5 `<canvas>` + `getUserMedia` + TIFF/BMP Codecs** | Multi-format image normalization (`JPG`, `PNG`, `WebP`, `GIF`, `BMP`, `TIFF`, `SVG`, `AVIF`, `ICO`), client-side `.bmp` encoder (`pdf-to-jpg`), camera document filters (`Magic Color`, `Grayscale`, `B&W`), permanent redaction bitmap flattening, and RGBA pixel-diff overlays. |
@@ -144,11 +144,11 @@ sequenceDiagram
 As specified in [`SEO_STRATEGY.md`](./SEO_STRATEGY.md), OpenPDF eliminates the GitHub Pages SPA `404.html` indexing failure by pre-rendering static HTML entrypoints during `npm run build`:
 
 1. **Single Source of Truth Tool Registry (`web/src/data/tools.ts` / SEO config):** Defines every one of the 17 tool slugs (`merge-pdf` through `compare-pdf`), human titles, meta descriptions, `<h1>` headings, step-by-step instructions, tool-specific FAQs, and Schema.org `WebApplication` + `FAQPage` metadata.
-2. **Post-Build Pre-Render Step:** Immediately after `vite build` emits hashed bundles under `VITE_BASE_PATH=/` for `https://openpdf.bennyhwang.me/`, a Node build script generates:
-   - `web/dist/index.html` (OpenPDF All-Tools Hub) and `web/dist/CNAME` (`openpdf.bennyhwang.me`)
+2. **Post-Build Pre-Render Step:** Immediately after `vite build` emits hashed bundles under `VITE_BASE_PATH=/JPG-To-PDF-Converter/` for `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/` (with zero `CNAME` required), a Node build script generates:
+   - `web/dist/index.html` (OpenPDF All-Tools Hub) and `web/dist/.nojekyll` (ensuring zero `dist/CNAME`)
    - `web/dist/<tool-slug>/index.html` for **all 17 tools** (each returning **HTTP `200 OK`** on GitHub Pages with unique `<title>`, `<meta name="description">`, `<link rel="canonical">`, `og:*`, `twitter:*`, JSON-LD `WebApplication` `price: "0"` + `FAQPage`, and crawlable semantic `<header>`, `<nav>`, `<main>`, `<h1>`, `<section>`, `<details>` FAQs, and `<a href>` All-Tools links)
    - `web/dist/llms.txt`, `web/dist/llms-full.txt`, `web/dist/index.md` + 17 `web/dist/<tool-slug>.md` Markdown twins, `web/dist/.well-known/**` manifests, and `web/dist/agent-tools.json` (see [`AGENTIC_DESIGN.md`](./AGENTIC_DESIGN.md))
-   - `web/dist/sitemap.xml` (canonical `https://openpdf.bennyhwang.me/` URLs with `<lastmod>`), `web/dist/robots.txt`, `web/dist/manifest.webmanifest` (`display: "standalone"`, raster PNG icons, `shortcuts`, `file_handlers`), `web/dist/.nojekyll`, and `web/dist/404.html` (fallback for unknown URLs only)
+   - `web/dist/sitemap.xml` (canonical `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/` URLs with `<lastmod>`), `web/dist/robots.txt`, `web/dist/manifest.webmanifest` (`display: "standalone"`, raster PNG icons, `shortcuts`, `file_handlers`), `web/dist/.nojekyll`, and `web/dist/404.html` (fallback for unknown URLs only)
    - `web/dist/sw.js` injected with deterministic content-hashed `CACHE_NAME = "openpdf-v3.3-<shortHash>"` and `PRECACHE_URLS` covering `/`, all 17 `/<tool-slug>/` routes, hashed `/assets/*.js` & `*.css`, and `pdf.worker*.mjs` so all 17 tools operate 100% offline (see [`PWA_OFFLINE.md`](./PWA_OFFLINE.md)).
 
 ---
@@ -163,9 +163,9 @@ All workflows trigger on both **`master` and `main`**, use **zero job-level `has
 
 | Job | Runner & Runtime | Executed Verification Gates |
 | :--- | :--- | :--- |
-| **`python-cli`** | `ubuntu-latest`, Python `3.12` (`cache: 'pip'` on `requirements.txt`) | 1. Runs `python scripts/validate_ci_and_docs.py -v` (enforcing workflow YAML schema, Pages permissions/enablement, `AGENTIC_DESIGN.md`, `SEO_STRATEGY.md` & `MOBILE_UX.md` specs, OpenPDF brand + all 17 tool slugs, `https://openpdf.bennyhwang.me/` canonicals, and Markdown link resolution).<br/>2. Compiles `python -m py_compile main.py` (plus `imgpdf/` when present).<br/>3. Runs `pytest -v` whenever `tests/` exists. |
-| **`web-studio`** | `ubuntu-latest`, Node `22` | When `web/package.json` is present:<br/>1. `npm ci`<br/>2. `npm run typecheck`<br/>3. `npm test` (Vitest unit, 17-tool engine, `window.openpdf` SDK & SEO pre-render assertions)<br/>4. `VITE_BASE_PATH=/ npm run build` (auto-detecting `public/CNAME` for clean parallel-PR transition)<br/>5. `npx playwright install --with-deps chromium webkit` + `CI=true npm run test:e2e` (Desktop Chromium + Mobile Safari WebKit). |
+| **`python-cli`** | `ubuntu-latest`, Python `3.12` (`cache: 'pip'` on `requirements.txt`) | 1. Runs `python scripts/validate_ci_and_docs.py -v` (enforcing workflow YAML schema, Pages permissions/enablement, `AGENTIC_DESIGN.md`, `SEO_STRATEGY.md` & `MOBILE_UX.md` specs, OpenPDF brand + all 17 tool slugs, `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/` canonicals, and Markdown link resolution).<br/>2. Compiles `python -m py_compile main.py` (plus `imgpdf/` when present).<br/>3. Runs `pytest -v` whenever `tests/` exists. |
+| **`web-studio`** | `ubuntu-latest`, Node `22` | When `web/package.json` is present:<br/>1. `npm ci`<br/>2. `npm run typecheck`<br/>3. `npm test` (Vitest unit, 17-tool engine, `window.openpdf` SDK & SEO pre-render assertions)<br/>4. `VITE_BASE_PATH=/JPG-To-PDF-Converter/ npm run build && test ! -e dist/CNAME`<br/>5. `npx playwright install --with-deps chromium webkit` + `VITE_BASE_PATH=/JPG-To-PDF-Converter/ CI=true npm run test:e2e` (Desktop Chromium + Mobile Safari WebKit). |
 
 ### 4.3 Continuous Deployment to GitHub Pages (`.github/workflows/deploy-pages.yml`)
 
-- Uses `actions/configure-pages@v5` (`enablement: true`), builds `web/dist` strictly with `VITE_BASE_PATH=/` for `https://openpdf.bennyhwang.me/` (preserving all 17 pre-rendered `dist/<tool-slug>/index.html` directories, `CNAME`, `.nojekyll`, `.well-known/**`, `llms.txt`, `llms-full.txt`, `sitemap.xml`, `robots.txt`, `manifest.webmanifest`, and `404.html`), archives hidden dot-files cleanly via `actions/upload-pages-artifact@v3`, and deploys via OIDC (`actions/deploy-pages@v4`).
+- Uses `actions/configure-pages@v5` (`enablement: true`), builds `web/dist` strictly with `VITE_BASE_PATH=/JPG-To-PDF-Converter/` for `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/` with zero `CNAME` or DNS needed (preserving all 17 pre-rendered `dist/<tool-slug>/index.html` directories, `.nojekyll`, `.well-known/**`, `llms.txt`, `llms-full.txt`, `sitemap.xml`, `robots.txt`, `manifest.webmanifest`, and `404.html`), archives hidden dot-files cleanly via `actions/upload-pages-artifact@v3`, and deploys via OIDC (`actions/deploy-pages@v4`).

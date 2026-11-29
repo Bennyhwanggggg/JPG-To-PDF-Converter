@@ -1,18 +1,33 @@
+import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 
+const rawBasePath = process.env.VITE_BASE_PATH || '/';
+const normalizedBasePath = rawBasePath.startsWith('/')
+  ? rawBasePath.endsWith('/')
+    ? rawBasePath
+    : `${rawBasePath}/`
+  : `/${rawBasePath}/`;
+const expectedCanonicalBase = `https://bennyhwanggggg.github.io${normalizedBasePath}`;
+const distDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dist');
+
 test.describe('Is Agentic Discovery, window.openpdf SDK, WebMCP & URL Deep-Links E2E', () => {
-  test('serves Is Agentic static artifacts, custom domain canonicals, Markdown twins, hidden data-seo-prerender #root HTML & zero footer', async ({
+  test('serves Is Agentic static artifacts, default GitHub Pages canonicals, zero CNAME, base-aware manifest/SW, Markdown twins & zero footer', async ({
     request,
   }) => {
+    expect(fsSync.existsSync(path.join(distDir, 'CNAME'))).toBe(false);
+
     const rootRes = await request.get('./');
     expect(rootRes.status()).toBe(200);
     const rootHtml = await rootRes.text();
     expect(rootHtml).toContain('<meta name="is-agentic-site-type" content="app" />');
-    expect(rootHtml).toContain('<link rel="canonical" href="https://openpdf.bennyhwang.me/" />');
+    expect(rootHtml).toContain(`<link rel="canonical" href="${expectedCanonicalBase}" />`);
     expect(rootHtml).toContain(
-      '<link rel="alternate" type="text/markdown" href="https://openpdf.bennyhwang.me/index.md"',
+      `<link rel="alternate" type="text/markdown" href="${expectedCanonicalBase}index.md"`,
     );
+    expect(rootHtml).toContain(`<link rel="manifest" href="${normalizedBasePath}manifest.webmanifest" />`);
     expect(rootHtml).toContain('<div data-seo-prerender style="position:absolute;width:1px;height:1px;');
     expect(rootHtml).not.toContain('style="display:none"');
     expect(rootHtml).toContain('<h1>OpenPDF — 17 Free Client-Side Online PDF Tools</h1>');
@@ -22,23 +37,32 @@ test.describe('Is Agentic Discovery, window.openpdf SDK, WebMCP & URL Deep-Links
     expect(mergeHtmlRes.status()).toBe(200);
     const mergeHtml = await mergeHtmlRes.text();
     expect(mergeHtml).toContain(
-      '<link rel="canonical" href="https://openpdf.bennyhwang.me/merge-pdf/" />',
+      `<link rel="canonical" href="${expectedCanonicalBase}merge-pdf/" />`,
     );
+    expect(mergeHtml).toContain(`<link rel="manifest" href="${normalizedBasePath}manifest.webmanifest" />`);
     expect(mergeHtml).toContain('<div data-seo-prerender style="position:absolute;width:1px;height:1px;');
     expect(mergeHtml).not.toContain('style="display:none"');
     expect(mergeHtml).toContain('<h1>Merge PDF — Free Private Browser PDF Tool</h1>');
     expect(mergeHtml).not.toContain('<footer');
 
-    const cnameRes = await request.get('./CNAME');
-    expect(cnameRes.status()).toBe(200);
-    expect((await cnameRes.text()).trim()).toBe('openpdf.bennyhwang.me');
+    const manifestRes = await request.get('./manifest.webmanifest');
+    expect(manifestRes.status()).toBe(200);
+    const manifestJson = await manifestRes.json();
+    expect(manifestJson.start_url).toBe(normalizedBasePath);
+    expect(manifestJson.scope).toBe(normalizedBasePath);
+    expect(manifestJson.file_handlers[0].action).toBe(normalizedBasePath);
+
+    const swRes = await request.get('./sw.js');
+    expect(swRes.status()).toBe(200);
+    const swText = await swRes.text();
+    expect(swText).toContain(`const BASE_PATH = ${JSON.stringify(normalizedBasePath)};`);
 
     const llmsRes = await request.get('./llms.txt');
     expect(llmsRes.status()).toBe(200);
     const llmsTxt = await llmsRes.text();
     expect(llmsTxt).toContain('# OpenPDF');
-    expect(llmsTxt).toContain('https://openpdf.bennyhwang.me/merge-pdf/index.md');
-    expect(llmsTxt).toContain('https://openpdf.bennyhwang.me/agent-tools.json');
+    expect(llmsTxt).toContain(`${expectedCanonicalBase}merge-pdf/index.md`);
+    expect(llmsTxt).toContain(`${expectedCanonicalBase}agent-tools.json`);
 
     const twinRes = await request.get('./compress-pdf/index.md');
     expect(twinRes.status()).toBe(200);
@@ -234,5 +258,9 @@ test.describe('Is Agentic Discovery, window.openpdf SDK, WebMCP & URL Deep-Links
     );
     expect(overflow320).toBeLessThanOrEqual(0);
     expect(await page.locator('footer').count()).toBe(0);
+
+    await page.goto('./?mode=agent');
+    await expect(page.getByTestId('agent-mode-view')).toBeVisible();
+    await expect(page.getByTestId('agent-mode-view')).toContainText(`${normalizedBasePath}llms.txt`);
   });
 });

@@ -43,8 +43,9 @@ export interface OpenPdfToolMeta {
   faqs: OpenPdfFaqItem[];
 }
 
-export const OPENPDF_SITE_ORIGIN = 'https://openpdf.bennyhwang.me';
-export const OPENPDF_DEFAULT_BASE_PATH = '/';
+export const OPENPDF_SITE_ORIGIN = 'https://bennyhwanggggg.github.io';
+export const OPENPDF_DEFAULT_BASE_PATH = '/JPG-To-PDF-Converter/';
+export const OPENPDF_CANONICAL_BASE_URL = `${OPENPDF_SITE_ORIGIN}${OPENPDF_DEFAULT_BASE_PATH}`;
 
 export const OPENPDF_HOME_SEO = {
   title: 'OpenPDF — Free Online PDF Tools • No Limits, No Sign-Up, 100% Private',
@@ -734,78 +735,14 @@ export function getToolMeta(slugOrAlias: string): OpenPdfToolMeta | undefined {
   return mapped ? OPENPDF_TOOLS_BY_SLUG[mapped] : undefined;
 }
 
-export function normalizeBasePath(basePath: string = OPENPDF_DEFAULT_BASE_PATH): string {
-  const trimmed = (basePath || '/').trim();
-  if (!trimmed || trimmed === '.' || trimmed === './') {
-    return '/';
-  }
-  let normalized = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
-  if (!normalized.endsWith('/')) {
-    normalized = `${normalized}/`;
-  }
-  return normalized.replace(/\/{2,}/g, '/');
-}
+import {
+  buildBaseAssetPath,
+  buildToolPath,
+  normalizeBasePath,
+  resolveToolSlugFromUrl,
+} from './router';
 
-export function buildToolPath(
-  slug?: OpenPdfToolSlug | null,
-  basePath: string = OPENPDF_DEFAULT_BASE_PATH,
-): string {
-  const base = normalizeBasePath(basePath);
-  if (!slug) {
-    return base;
-  }
-  const meta = getToolMeta(slug);
-  if (!meta) {
-    return base;
-  }
-  return `${base}${meta.slug}/`;
-}
-
-export function resolveToolSlugFromUrl(
-  pathname: string,
-  search: string = '',
-  basePath: string = OPENPDF_DEFAULT_BASE_PATH,
-): OpenPdfToolSlug | null {
-  if (search) {
-    const rawQuery = search.startsWith('?') ? search.slice(1) : search;
-    const params = new URLSearchParams(rawQuery);
-    const queryTool = params.get('tool');
-    if (queryTool) {
-      const fromQuery = getToolMeta(queryTool);
-      if (fromQuery) {
-        return fromQuery.slug;
-      }
-    }
-  }
-
-  const base = normalizeBasePath(basePath);
-  let relativePath = (pathname || '/').trim();
-  // Strip trailing index.html if present
-  relativePath = relativePath.replace(/\/index\.html$/i, '/');
-
-  if (base !== '/' && relativePath.toLowerCase().startsWith(base.toLowerCase())) {
-    relativePath = relativePath.slice(base.length);
-  } else if (
-    base !== '/' &&
-    `${relativePath.toLowerCase()}/` === base.toLowerCase()
-  ) {
-    relativePath = '';
-  }
-
-  const segments = relativePath
-    .split('/')
-    .map((s) => s.trim())
-    .filter(Boolean);
-
-  for (const segment of segments) {
-    const matched = getToolMeta(segment);
-    if (matched) {
-      return matched.slug;
-    }
-  }
-
-  return null;
-}
+export { buildBaseAssetPath, buildToolPath, normalizeBasePath, resolveToolSlugFromUrl };
 
 export function buildSoftwareApplicationJsonLd(
   tool?: OpenPdfToolMeta | null,

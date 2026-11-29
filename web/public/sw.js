@@ -18,12 +18,7 @@ const NAV_TIMEOUT_MS = 3000;
 
 function isViteDevRequest(url) {
   return (
-    url.pathname.startsWith('/@vite') ||
-    url.pathname.startsWith('/@fs/') ||
-    url.pathname.startsWith('/@id/') ||
-    url.pathname.startsWith('/@react-refresh') ||
-    url.pathname.startsWith('/src/') ||
-    url.pathname.startsWith('/node_modules/') ||
+    /(?:^|\/)(?:@vite|@fs\/|@id\/|@react-refresh|src\/|node_modules\/)/.test(url.pathname) ||
     url.searchParams.has('import') ||
     url.searchParams.has('direct')
   );
@@ -93,6 +88,9 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (url.origin !== self.location.origin) return;
+  if (BASE_PATH !== '/' && !url.pathname.startsWith(BASE_PATH) && `${url.pathname}/` !== BASE_PATH) {
+    return;
+  }
   if (url.pathname.endsWith('/sw.js')) return;
   if (isViteDevRequest(url)) return;
 

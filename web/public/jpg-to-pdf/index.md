@@ -1,8 +1,8 @@
 ---
 title: "JPG to PDF Converter Online — All Image Formats, Free & Private | OpenPDF"
 description: "Convert JPG, PNG, WebP, TIFF, SVG, AVIF, BMP, GIF, and ICO images to PDF in your browser. Custom A4/Letter/Fit page sizes, margins, EXIF auto-rotation, zero uploads."
-url: "https://openpdf.bennyhwang.me/jpg-to-pdf/"
-canonical: "https://openpdf.bennyhwang.me/jpg-to-pdf/"
+url: "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/jpg-to-pdf/"
+canonical: "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/jpg-to-pdf/"
 last-updated: "2026-11-29"
 tool: "jpg-to-pdf"
 category: "convert"
@@ -16,8 +16,8 @@ updated: "2026-11-29"
 
 > Convert JPG, PNG, WebP, TIFF, SVG, AVIF, BMP, GIF, and ICO images to PDF in your browser. Custom A4/Letter/Fit page sizes, margins, EXIF auto-rotation, zero uploads.
 
-- **Live Workspace:** [https://openpdf.bennyhwang.me/jpg-to-pdf/](https://openpdf.bennyhwang.me/jpg-to-pdf/)
-- **1-Click Sample Deep-Link:** [https://openpdf.bennyhwang.me/jpg-to-pdf/?sample=1](https://openpdf.bennyhwang.me/jpg-to-pdf/?sample=1)
+- **Live Workspace:** [https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/jpg-to-pdf/](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/jpg-to-pdf/)
+- **1-Click Sample Deep-Link:** [https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/jpg-to-pdf/?sample=1](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/jpg-to-pdf/?sample=1)
 - **Accepted MIME Types:** `image/jpeg`, `image/png`, `image/webp`, `image/gif`, `image/bmp`, `image/tiff`, `image/svg+xml`, `image/avif`, `image/x-icon`, `image/heic`
 - **Supported URL Query Params:** `?sample=1`, `?pageSize=a4`
 - **Execution Model:** 100% client-side in-browser (`window.openpdf.run('jpg-to-pdf', params)` & WebMCP `document.modelContext` / `navigator.modelContext`). Zero server uploads.
@@ -92,7 +92,7 @@ if (result.ok) {
 ## Playwright Deterministic UI Automation
 
 ```javascript
-await page.goto('https://openpdf.bennyhwang.me/jpg-to-pdf/?sample=1');
+await page.goto('https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/jpg-to-pdf/?sample=1');
 await page.locator('[data-agent-action="export"]').first().click();
 ```
 

@@ -1,8 +1,8 @@
 ---
 title: "PDF to JPG Converter Online — High-DPI JPG, PNG, WebP & BMP | OpenPDF"
 description: "Convert PDF pages into crisp 300 DPI JPG, PNG, WebP, or BMP images locally in your browser. Export single images or download all pages as a ZIP archive."
-url: "https://openpdf.bennyhwang.me/pdf-to-jpg/"
-canonical: "https://openpdf.bennyhwang.me/pdf-to-jpg/"
+url: "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/pdf-to-jpg/"
+canonical: "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/pdf-to-jpg/"
 last-updated: "2026-11-29"
 tool: "pdf-to-jpg"
 category: "convert"
@@ -16,8 +16,8 @@ updated: "2026-11-29"
 
 > Convert PDF pages into crisp 300 DPI JPG, PNG, WebP, or BMP images locally in your browser. Export single images or download all pages as a ZIP archive.
 
-- **Live Workspace:** [https://openpdf.bennyhwang.me/pdf-to-jpg/](https://openpdf.bennyhwang.me/pdf-to-jpg/)
-- **1-Click Sample Deep-Link:** [https://openpdf.bennyhwang.me/pdf-to-jpg/?sample=1](https://openpdf.bennyhwang.me/pdf-to-jpg/?sample=1)
+- **Live Workspace:** [https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/pdf-to-jpg/](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/pdf-to-jpg/)
+- **1-Click Sample Deep-Link:** [https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/pdf-to-jpg/?sample=1](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/pdf-to-jpg/?sample=1)
 - **Accepted MIME Types:** `application/pdf`
 - **Supported URL Query Params:** `?sample=1`, `?dpi=300`, `?format=png`
 - **Execution Model:** 100% client-side in-browser (`window.openpdf.run('pdf-to-jpg', params)` & WebMCP `document.modelContext` / `navigator.modelContext`). Zero server uploads.
@@ -85,7 +85,7 @@ if (result.ok) {
 ## Playwright Deterministic UI Automation
 
 ```javascript
-await page.goto('https://openpdf.bennyhwang.me/pdf-to-jpg/?sample=1');
+await page.goto('https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/pdf-to-jpg/?sample=1');
 await page.locator('[data-agent-action="export"]').first().click();
 ```
 

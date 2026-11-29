@@ -64,11 +64,16 @@ import {
 } from './lib/history';
 import {
   OPENPDF_TOOLS,
-  buildToolPath,
   getToolMeta,
-  resolveToolSlugFromUrl,
   type OpenPdfToolSlug,
 } from './lib/openpdfCatalog';
+import {
+  buildBaseAssetPath,
+  buildToolPath,
+  getRuntimeBasePath,
+  resolveToolSlugFromUrl,
+} from './lib/router';
+import { parseUrlDeepLinkParams } from './lib/urlDeepLinks';
 import {
   exportSplitWorkspace,
   exportWorkspaceToImages,
@@ -195,7 +200,7 @@ function slugToStudioMode(slug: OpenPdfToolSlug | null): StudioMode {
 
 function detectInitialToolSlug(): OpenPdfToolSlug | null {
   if (typeof window === 'undefined') return null;
-  const baseUrl = import.meta.env.BASE_URL || '/';
+  const baseUrl = getRuntimeBasePath();
   const resolvedFromUrl = resolveToolSlugFromUrl(
     window.location.pathname,
     window.location.search,
@@ -210,13 +215,18 @@ function detectInitialToolSlug(): OpenPdfToolSlug | null {
 }
 
 export const App: React.FC = () => {
-  const baseUrl = import.meta.env.BASE_URL || '/';
+  const baseUrl = getRuntimeBasePath();
   const [theme, setTheme] = useState<'light' | 'dark'>(getInitialTheme);
   const [activeToolSlug, setActiveToolSlug] = useState<OpenPdfToolSlug | null>(
     detectInitialToolSlug,
   );
   const [mode, setMode] = useState<StudioMode>(() =>
     slugToStudioMode(detectInitialToolSlug()),
+  );
+  const [agentModeView, setAgentModeView] = useState<boolean>(() =>
+    typeof window !== 'undefined'
+      ? parseUrlDeepLinkParams(window.location.search).agentMode
+      : false,
   );
 
   const [history, setHistory] = useState<HistoryState>(() => createInitialHistoryState());
@@ -329,6 +339,7 @@ export const App: React.FC = () => {
         baseUrl,
       );
       setActiveToolSlug(resolved);
+      setAgentModeView(parseUrlDeepLinkParams(window.location.search).agentMode);
       if (resolved && GRID_TOOL_SLUGS.has(resolved)) {
         setMode(slugToStudioMode(resolved));
       }
@@ -338,6 +349,58 @@ export const App: React.FC = () => {
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, [baseUrl]);
+
+  // Apply URL deep-link options (?dpi, ?format, ?ranges, ?pageSize, ?watermark, ?output, ?mode=agent) & canonicalize SPA alias paths
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const deep = parseUrlDeepLinkParams(window.location.search);
+    setAgentModeView(deep.agentMode);
+    if (deep.level === 'extreme') {
+      setPdfOptions((prev) => ({ ...prev, compression: 'compact' }));
+    } else if (deep.level === 'lossless') {
+      setPdfOptions((prev) => ({ ...prev, compression: 'lossless' }));
+    }
+    if (deep.pageSize) {
+      setPdfOptions((prev) => ({ ...prev, pageSize: deep.pageSize! }));
+    }
+    if (deep.watermarkText) {
+      setPdfOptions((prev) => ({ ...prev, watermarkText: deep.watermarkText! }));
+    }
+    if (deep.dpi) {
+      setImageOptions((prev) => ({ ...prev, dpi: deep.dpi! }));
+    }
+    if (deep.imageFormat) {
+      setImageOptions((prev) => ({ ...prev, format: deep.imageFormat! }));
+    }
+    if (deep.ranges) {
+      setSplitOptions((prev) => ({ ...prev, rangeExpression: deep.ranges! }));
+      setPdfOptions((prev) => ({ ...prev, pageRangeFilter: deep.ranges! }));
+      setImageOptions((prev) => ({ ...prev, pageRangeFilter: deep.ranges! }));
+    }
+    if (deep.outputName) {
+      setPdfOptions((prev) => ({ ...prev, outputName: deep.outputName! }));
+      setImageOptions((prev) => ({ ...prev, outputName: deep.outputName! }));
+      setSplitOptions((prev) => ({ ...prev, outputName: deep.outputName! }));
+    }
+
+    if (activeToolSlug) {
+      const canonicalPath = buildToolPath(activeToolSlug, baseUrl);
+      if (window.location.pathname !== canonicalPath) {
+        const cleanedParams = new URLSearchParams(window.location.search);
+        cleanedParams.delete('tool');
+        const nextSearch = cleanedParams.toString();
+        try {
+          window.history.replaceState(
+            { tool: activeToolSlug },
+            '',
+            `${canonicalPath}${nextSearch ? `?${nextSearch}` : ''}`,
+          );
+        } catch {
+          // ignore
+        }
+      }
+    }
+  }, [activeToolSlug, baseUrl]);
 
   // Lock body scroll when mobile sheet, lightbox, or switcher is open
   useEffect(() => {
@@ -1200,11 +1263,44 @@ export const App: React.FC = () => {
       <main
         id="main-content"
         data-agent-workspace="openpdf"
+        data-agent-ready="true"
         data-agent-tool={activeToolSlug ?? 'hub'}
         data-agent-status={isImporting || isExporting ? 'busy' : lastExport ? 'ready' : 'idle'}
         data-agent-page-count={pages.length}
         className="safe-main-x workspace-scroll-clearance mx-auto w-full max-w-6xl flex-1 pt-5 sm:pt-7"
       >
+        {agentModeView && (
+          <section
+            data-testid="agent-mode-view"
+            aria-label="OpenPDF Agent Mode Reference"
+            className="mb-4 rounded-2xl border border-indigo-200/80 bg-white/95 p-4 shadow-2xs dark:border-indigo-800/70 dark:bg-slate-900/90"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-xs font-semibold text-slate-900 sm:text-sm dark:text-white">
+                OpenPDF Agent Mode (<code>?mode=agent</code>) — 17 Client-Side Tools Ready
+              </h2>
+              <div className="flex flex-wrap gap-2.5 font-mono text-xs text-indigo-700 dark:text-indigo-300">
+                <a href={buildBaseAssetPath('llms.txt', baseUrl)} className="underline">
+                  {buildBaseAssetPath('llms.txt', baseUrl)}
+                </a>
+                <a href={buildBaseAssetPath('llms-full.txt', baseUrl)} className="underline">
+                  {buildBaseAssetPath('llms-full.txt', baseUrl)}
+                </a>
+                <a href={buildBaseAssetPath('agent-tools.json', baseUrl)} className="underline">
+                  {buildBaseAssetPath('agent-tools.json', baseUrl)}
+                </a>
+                <a href={buildBaseAssetPath('openapi.json', baseUrl)} className="underline">
+                  {buildBaseAssetPath('openapi.json', baseUrl)}
+                </a>
+              </div>
+            </div>
+            <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-300">
+              Invoke <code>await window.openpdf.run(toolSlug, params)</code> or{' '}
+              <code>await window.openpdf.inspectPdf(bytes)</code> directly in browser memory (zero uploads), or use WebMCP (<code>navigator.modelContext</code>).
+            </p>
+          </section>
+        )}
+
         {!pwa.isOnline && (
           <div
             role="status"

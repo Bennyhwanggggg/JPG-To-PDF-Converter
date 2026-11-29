@@ -1,6 +1,6 @@
 Contact: https://github.com/Bennyhwanggggg/JPG-To-PDF-Converter/security/advisories/new
-Contact: https://openpdf.bennyhwang.me/contact/
+Contact: https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/contact/
 Expires: 2027-12-31T23:59:59.000Z
 Preferred-Languages: en
-Canonical: https://openpdf.bennyhwang.me/.well-known/security.txt
-Policy: https://openpdf.bennyhwang.me/privacy/
+Canonical: https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/.well-known/security.txt
+Policy: https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/privacy/

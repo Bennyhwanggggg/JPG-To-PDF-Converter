@@ -1,8 +1,8 @@
 ---
 title: "Crop PDF Online — Visual Margin Trim Without Rasterizing | OpenPDF"
 description: "Crop whitespace margins from PDF pages visually or numerically via lossless CropBox/MediaBox updates across all, odd, even, or selected pages."
-url: "https://openpdf.bennyhwang.me/crop-pdf/"
-canonical: "https://openpdf.bennyhwang.me/crop-pdf/"
+url: "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/crop-pdf/"
+canonical: "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/crop-pdf/"
 last-updated: "2026-11-29"
 tool: "crop-pdf"
 category: "organize"
@@ -16,8 +16,8 @@ updated: "2026-11-29"
 
 > Crop whitespace margins from PDF pages visually or numerically via lossless CropBox/MediaBox updates across all, odd, even, or selected pages.
 
-- **Live Workspace:** [https://openpdf.bennyhwang.me/crop-pdf/](https://openpdf.bennyhwang.me/crop-pdf/)
-- **1-Click Sample Deep-Link:** [https://openpdf.bennyhwang.me/crop-pdf/?sample=1](https://openpdf.bennyhwang.me/crop-pdf/?sample=1)
+- **Live Workspace:** [https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/crop-pdf/](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/crop-pdf/)
+- **1-Click Sample Deep-Link:** [https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/crop-pdf/?sample=1](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/crop-pdf/?sample=1)
 - **Accepted MIME Types:** `application/pdf`
 - **Supported URL Query Params:** `?sample=1`, `?margin=10`
 - **Execution Model:** 100% client-side in-browser (`window.openpdf.run('crop-pdf', params)` & WebMCP `document.modelContext` / `navigator.modelContext`). Zero server uploads.
@@ -94,7 +94,7 @@ if (result.ok) {
 ## Playwright Deterministic UI Automation
 
 ```javascript
-await page.goto('https://openpdf.bennyhwang.me/crop-pdf/?sample=1');
+await page.goto('https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/crop-pdf/?sample=1');
 await page.locator('[data-agent-action="export"]').first().click();
 ```
 

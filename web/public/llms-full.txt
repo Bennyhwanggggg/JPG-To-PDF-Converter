@@ -1,10 +1,10 @@
 # OpenPDF — Complete AI Agent & Developer Reference
 
-> 17 free, 100% client-side PDF & image tools at https://openpdf.bennyhwang.me/ with headless `window.openpdf` SDK, WebMCP (`document.modelContext` & `navigator.modelContext`), deterministic `data-agent-*` DOM contract, URL query pre-configuration, and Python CLI `imgpdf`.
+> 17 free, 100% client-side PDF & image tools at https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/ with headless `window.openpdf` SDK, WebMCP (`document.modelContext` & `navigator.modelContext`), deterministic `data-agent-*` DOM contract, URL query pre-configuration, and Python CLI `imgpdf`.
 
 ## 1. Execution Model & Privacy Invariants
 
-1. **100% Client-Side Browser Execution:** OpenPDF is hosted as static assets on GitHub Pages (https://openpdf.bennyhwang.me/) with zero backend upload endpoints. Every PDF/image byte stays inside the local browser JavaScript/WASM sandbox.
+1. **100% Client-Side Browser Execution:** OpenPDF is hosted as static assets on GitHub Pages (https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/) with zero backend upload endpoints. Every PDF/image byte stays inside the local browser JavaScript/WASM sandbox.
 2. **Zero Auth / Zero Cost / Zero Rate Limits:** All 17 tools are 100% free (`$0`), require no login or API keys, impose no daily/file caps, and never add promotional watermarks.
 
 ## 2. In-Browser Headless Agent SDK (`window.openpdf`)
@@ -44,8 +44,8 @@ OpenPDF automatically registers `openpdf_inspect_pdf` and all 17 `openpdf_<slug>
 
 ### Merge PDF (`merge-pdf`)
 
-- **Interactive URL:** https://openpdf.bennyhwang.me/merge-pdf/
-- **Markdown Twin:** https://openpdf.bennyhwang.me/merge-pdf/index.md
+- **Interactive URL:** https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/merge-pdf/
+- **Markdown Twin:** https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/merge-pdf/index.md
 - **Category:** `organize`
 - **Accepted MIME Types:** `application/pdf, image/jpeg, image/png, image/webp, image/gif, image/bmp, image/tiff, image/svg+xml, image/avif, image/x-icon, image/heic`
 - **URL Deep-Link Params:** `?sample=1, ?output=merged-packet`
@@ -97,8 +97,8 @@ OpenPDF automatically registers `openpdf_inspect_pdf` and all 17 `openpdf_<slug>
 
 ### Split PDF (`split-pdf`)
 
-- **Interactive URL:** https://openpdf.bennyhwang.me/split-pdf/
-- **Markdown Twin:** https://openpdf.bennyhwang.me/split-pdf/index.md
+- **Interactive URL:** https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/split-pdf/
+- **Markdown Twin:** https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/split-pdf/index.md
 - **Category:** `organize`
 - **Accepted MIME Types:** `application/pdf`
 - **URL Deep-Link Params:** `?sample=1, ?ranges=1-2`
@@ -150,8 +150,8 @@ OpenPDF automatically registers `openpdf_inspect_pdf` and all 17 `openpdf_<slug>
 
 ### Organise PDF (`organise-pdf`)
 
-- **Interactive URL:** https://openpdf.bennyhwang.me/organise-pdf/
-- **Markdown Twin:** https://openpdf.bennyhwang.me/organise-pdf/index.md
+- **Interactive URL:** https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/organise-pdf/
+- **Markdown Twin:** https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/organise-pdf/index.md
 - **Category:** `organize`
 - **Accepted MIME Types:** `application/pdf, image/jpeg, image/png, image/webp, image/gif, image/bmp, image/tiff, image/svg+xml, image/avif, image/x-icon, image/heic`
 - **URL Deep-Link Params:** `?sample=1`
@@ -192,8 +192,8 @@ OpenPDF automatically registers `openpdf_inspect_pdf` and all 17 `openpdf_<slug>
 
 ### JPG to PDF (`jpg-to-pdf`)
 
-- **Interactive URL:** https://openpdf.bennyhwang.me/jpg-to-pdf/
-- **Markdown Twin:** https://openpdf.bennyhwang.me/jpg-to-pdf/index.md
+- **Interactive URL:** https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/jpg-to-pdf/
+- **Markdown Twin:** https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/jpg-to-pdf/index.md
 - **Category:** `convert`
 - **Accepted MIME Types:** `image/jpeg, image/png, image/webp, image/gif, image/bmp, image/tiff, image/svg+xml, image/avif, image/x-icon, image/heic`
 - **URL Deep-Link Params:** `?sample=1, ?pageSize=a4`
@@ -259,8 +259,8 @@ OpenPDF automatically registers `openpdf_inspect_pdf` and all 17 `openpdf_<slug>
 
 ### PDF to JPG (`pdf-to-jpg`)
 
-- **Interactive URL:** https://openpdf.bennyhwang.me/pdf-to-jpg/
-- **Markdown Twin:** https://openpdf.bennyhwang.me/pdf-to-jpg/index.md
+- **Interactive URL:** https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/pdf-to-jpg/
+- **Markdown Twin:** https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/pdf-to-jpg/index.md
 - **Category:** `convert`
 - **Accepted MIME Types:** `application/pdf`
 - **URL Deep-Link Params:** `?sample=1, ?dpi=300, ?format=png`
@@ -319,8 +319,8 @@ OpenPDF automatically registers `openpdf_inspect_pdf` and all 17 `openpdf_<slug>
 
 ### Compress PDF (`compress-pdf`)
 
-- **Interactive URL:** https://openpdf.bennyhwang.me/compress-pdf/
-- **Markdown Twin:** https://openpdf.bennyhwang.me/compress-pdf/index.md
+- **Interactive URL:** https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/compress-pdf/
+- **Markdown Twin:** https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/compress-pdf/index.md
 - **Category:** `optimize-security`
 - **Accepted MIME Types:** `application/pdf`
 - **URL Deep-Link Params:** `?sample=1, ?level=extreme`
@@ -358,8 +358,8 @@ OpenPDF automatically registers `openpdf_inspect_pdf` and all 17 `openpdf_<slug>
 
 ### Unlock PDF (`unlock-pdf`)
 
-- **Interactive URL:** https://openpdf.bennyhwang.me/unlock-pdf/
-- **Markdown Twin:** https://openpdf.bennyhwang.me/unlock-pdf/index.md
+- **Interactive URL:** https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/unlock-pdf/
+- **Markdown Twin:** https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/unlock-pdf/index.md
 - **Category:** `optimize-security`
 - **Accepted MIME Types:** `application/pdf`
 - **URL Deep-Link Params:** `?sample=1`
@@ -393,8 +393,8 @@ OpenPDF automatically registers `openpdf_inspect_pdf` and all 17 `openpdf_<slug>
 
 ### PDF Scanner (`pdf-scanner`)
 
-- **Interactive URL:** https://openpdf.bennyhwang.me/pdf-scanner/
-- **Markdown Twin:** https://openpdf.bennyhwang.me/pdf-scanner/index.md
+- **Interactive URL:** https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/pdf-scanner/
+- **Markdown Twin:** https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/pdf-scanner/index.md
 - **Category:** `convert`
 - **Accepted MIME Types:** `image/jpeg, image/png, image/webp, image/gif, image/bmp, image/tiff, image/svg+xml, image/avif, image/x-icon, image/heic`
 - **URL Deep-Link Params:** `?sample=1, ?filter=bw-document`
@@ -437,8 +437,8 @@ OpenPDF automatically registers `openpdf_inspect_pdf` and all 17 `openpdf_<slug>
 
 ### Edit PDF (`edit-pdf`)
 
-- **Interactive URL:** https://openpdf.bennyhwang.me/edit-pdf/
-- **Markdown Twin:** https://openpdf.bennyhwang.me/edit-pdf/index.md
+- **Interactive URL:** https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/edit-pdf/
+- **Markdown Twin:** https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/edit-pdf/index.md
 - **Category:** `edit-sign`
 - **Accepted MIME Types:** `application/pdf`
 - **URL Deep-Link Params:** `?sample=1`
@@ -493,8 +493,8 @@ OpenPDF automatically registers `openpdf_inspect_pdf` and all 17 `openpdf_<slug>
 
 ### Sign PDF (`sign-pdf`)
 
-- **Interactive URL:** https://openpdf.bennyhwang.me/sign-pdf/
-- **Markdown Twin:** https://openpdf.bennyhwang.me/sign-pdf/index.md
+- **Interactive URL:** https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/sign-pdf/
+- **Markdown Twin:** https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/sign-pdf/index.md
 - **Category:** `edit-sign`
 - **Accepted MIME Types:** `application/pdf`
 - **URL Deep-Link Params:** `?sample=1`
@@ -542,8 +542,8 @@ OpenPDF automatically registers `openpdf_inspect_pdf` and all 17 `openpdf_<slug>
 
 ### Add Page Numbers (`page-numbers`)
 
-- **Interactive URL:** https://openpdf.bennyhwang.me/page-numbers/
-- **Markdown Twin:** https://openpdf.bennyhwang.me/page-numbers/index.md
+- **Interactive URL:** https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/page-numbers/
+- **Markdown Twin:** https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/page-numbers/index.md
 - **Category:** `edit-sign`
 - **Accepted MIME Types:** `application/pdf`
 - **URL Deep-Link Params:** `?sample=1, ?position=bottom-right, ?format=page-n-of-total`
@@ -615,8 +615,8 @@ OpenPDF automatically registers `openpdf_inspect_pdf` and all 17 `openpdf_<slug>
 
 ### Add Watermark (`watermark-pdf`)
 
-- **Interactive URL:** https://openpdf.bennyhwang.me/watermark-pdf/
-- **Markdown Twin:** https://openpdf.bennyhwang.me/watermark-pdf/index.md
+- **Interactive URL:** https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/watermark-pdf/
+- **Markdown Twin:** https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/watermark-pdf/index.md
 - **Category:** `edit-sign`
 - **Accepted MIME Types:** `application/pdf`
 - **URL Deep-Link Params:** `?sample=1, ?watermark=CONFIDENTIAL, ?position=tiled, ?angle=35`
@@ -690,8 +690,8 @@ OpenPDF automatically registers `openpdf_inspect_pdf` and all 17 `openpdf_<slug>
 
 ### Crop PDF (`crop-pdf`)
 
-- **Interactive URL:** https://openpdf.bennyhwang.me/crop-pdf/
-- **Markdown Twin:** https://openpdf.bennyhwang.me/crop-pdf/index.md
+- **Interactive URL:** https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/crop-pdf/
+- **Markdown Twin:** https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/crop-pdf/index.md
 - **Category:** `organize`
 - **Accepted MIME Types:** `application/pdf`
 - **URL Deep-Link Params:** `?sample=1, ?margin=10`
@@ -759,8 +759,8 @@ OpenPDF automatically registers `openpdf_inspect_pdf` and all 17 `openpdf_<slug>
 
 ### Rotate PDF (`rotate-pdf`)
 
-- **Interactive URL:** https://openpdf.bennyhwang.me/rotate-pdf/
-- **Markdown Twin:** https://openpdf.bennyhwang.me/rotate-pdf/index.md
+- **Interactive URL:** https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/rotate-pdf/
+- **Markdown Twin:** https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/rotate-pdf/index.md
 - **Category:** `organize`
 - **Accepted MIME Types:** `application/pdf`
 - **URL Deep-Link Params:** `?sample=1, ?angle=90`
@@ -810,8 +810,8 @@ OpenPDF automatically registers `openpdf_inspect_pdf` and all 17 `openpdf_<slug>
 
 ### HTML to PDF (`html-to-pdf`)
 
-- **Interactive URL:** https://openpdf.bennyhwang.me/html-to-pdf/
-- **Markdown Twin:** https://openpdf.bennyhwang.me/html-to-pdf/index.md
+- **Interactive URL:** https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/html-to-pdf/
+- **Markdown Twin:** https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/html-to-pdf/index.md
 - **Category:** `convert`
 - **Accepted MIME Types:** `text/html, text/plain`
 - **URL Deep-Link Params:** `?sample=1, ?pageSize=a4`
@@ -863,8 +863,8 @@ OpenPDF automatically registers `openpdf_inspect_pdf` and all 17 `openpdf_<slug>
 
 ### Redact PDF (`redact-pdf`)
 
-- **Interactive URL:** https://openpdf.bennyhwang.me/redact-pdf/
-- **Markdown Twin:** https://openpdf.bennyhwang.me/redact-pdf/index.md
+- **Interactive URL:** https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/redact-pdf/
+- **Markdown Twin:** https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/redact-pdf/index.md
 - **Category:** `optimize-security`
 - **Accepted MIME Types:** `application/pdf`
 - **URL Deep-Link Params:** `?sample=1, ?search=CONFIDENTIAL`
@@ -916,8 +916,8 @@ OpenPDF automatically registers `openpdf_inspect_pdf` and all 17 `openpdf_<slug>
 
 ### Compare PDF (`compare-pdf`)
 
-- **Interactive URL:** https://openpdf.bennyhwang.me/compare-pdf/
-- **Markdown Twin:** https://openpdf.bennyhwang.me/compare-pdf/index.md
+- **Interactive URL:** https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/compare-pdf/
+- **Markdown Twin:** https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/compare-pdf/index.md
 - **Category:** `edit-sign`
 - **Accepted MIME Types:** `application/pdf`
 - **URL Deep-Link Params:** `?sample=1`

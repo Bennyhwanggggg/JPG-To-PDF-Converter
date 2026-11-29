@@ -7,18 +7,18 @@
     "description": "OpenPDF executes all 17 PDF and image transformations 100% client-side inside browser memory via `window.openpdf` and WebMCP (`document.modelContext` / `navigator.modelContext`) so user documents are never uploaded to any server. These read-only HTTPS GET endpoints expose OpenPDF machine-readable tool schemas, Markdown twins, and agent discovery manifests. Breaking schema changes increment major version paths; deprecations follow RFC 9745 headers.",
     "contact": {
       "name": "OpenPDF Maintainers",
-      "url": "https://openpdf.bennyhwang.me/contact/"
+      "url": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/contact/"
     },
     "license": {
       "name": "MIT",
       "url": "https://github.com/Bennyhwanggggg/JPG-To-PDF-Converter/blob/master/LICENSE"
     },
     "x-execution-model": "client-side-browser",
-    "x-deprecation-policy": "https://openpdf.bennyhwang.me/docs/"
+    "x-deprecation-policy": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/docs/"
   },
   "servers": [
     {
-      "url": "https://openpdf.bennyhwang.me",
+      "url": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter",
       "description": "OpenPDF Production Static CDN (GitHub Pages HTTPS)"
     }
   ],

@@ -1,8 +1,8 @@
 ---
 title: "About OpenPDF — Free, Open-Source, Zero-Upload PDF Tools"
 description: "Why we built OpenPDF: 17 fast, private, paywall-free PDF and image tools that run 100% on your own device with zero server uploads."
-url: "https://openpdf.bennyhwang.me/about/"
-canonical: "https://openpdf.bennyhwang.me/about/"
+url: "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/about/"
+canonical: "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/about/"
 last-updated: "2026-11-29"
 site_type: "app"
 updated: "2026-11-29"
@@ -16,9 +16,9 @@ OpenPDF solves this permanently by executing all 17 PDF and image workflows 100%
 
 ## Key Links
 
-- [OpenPDF Home](https://openpdf.bennyhwang.me/)
-- [LLMs Index (`llms.txt`)](https://openpdf.bennyhwang.me/llms.txt)
-- [Full Agent Specification (`llms-full.txt`)](https://openpdf.bennyhwang.me/llms-full.txt)
-- [Tool Schemas (`agent-tools.json`)](https://openpdf.bennyhwang.me/agent-tools.json)
-- [OpenAPI 3.1 Specification (`openapi.json`)](https://openpdf.bennyhwang.me/openapi.json)
+- [OpenPDF Home](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/)
+- [LLMs Index (`llms.txt`)](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/llms.txt)
+- [Full Agent Specification (`llms-full.txt`)](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/llms-full.txt)
+- [Tool Schemas (`agent-tools.json`)](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/agent-tools.json)
+- [OpenAPI 3.1 Specification (`openapi.json`)](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/openapi.json)
 - [GitHub Repository](https://github.com/Bennyhwanggggg/JPG-To-PDF-Converter)

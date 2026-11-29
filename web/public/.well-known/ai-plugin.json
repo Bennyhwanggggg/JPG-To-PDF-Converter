@@ -9,10 +9,10 @@
   },
   "api": {
     "type": "openapi",
-    "url": "https://openpdf.bennyhwang.me/openapi.json",
+    "url": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/openapi.json",
     "is_user_authenticated": false
   },
-  "logo_url": "https://openpdf.bennyhwang.me/favicon.svg",
-  "contact_email": "security@openpdf.bennyhwang.me",
-  "legal_info_url": "https://openpdf.bennyhwang.me/privacy/"
+  "logo_url": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/favicon.svg",
+  "contact_email": "Bennyhwanggggg@users.noreply.github.com",
+  "legal_info_url": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/privacy/"
 }

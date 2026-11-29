@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Automated CI/CD workflow, Offline PWA, Custom Domain, Is Agentic, SEO, and docs validator.
+"""Automated CI/CD workflow, Offline PWA, Default GitHub Pages, Is Agentic, SEO, and docs validator.
 
 Kept in `scripts/validate_ci_and_docs.py` to avoid path overlap with `tests/`
 and `web/` owned by parallel feature branches. Executed on every CI run via
@@ -29,13 +29,10 @@ PAGES_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "deploy-pages.yml"
 WEB_DIST = REPO_ROOT / "web" / "dist"
 WEB_PUBLIC_CNAME = REPO_ROOT / "web" / "public" / "CNAME"
 
-CUSTOM_DOMAIN_HOST = "openpdf.bennyhwang.me"
-CANONICAL_BASE_URL = f"https://{CUSTOM_DOMAIN_HOST}/"
-LEGACY_GITHUB_IO_PREFIX = "bennyhwanggggg.github.io/JPG-To-PDF-Converter"
-TRANSITIONAL_BASE_URLS: tuple[str, ...] = (
-    CANONICAL_BASE_URL,
-    f"https://{LEGACY_GITHUB_IO_PREFIX}/",
-)
+GITHUB_PAGES_ORIGIN = "https://bennyhwanggggg.github.io"
+GITHUB_PAGES_BASE_PATH = "/JPG-To-PDF-Converter/"
+CANONICAL_BASE_URL = f"{GITHUB_PAGES_ORIGIN}{GITHUB_PAGES_BASE_PATH}"
+FORBIDDEN_CUSTOM_DOMAIN_TOKEN = "bennyhwang" + ".me"
 
 PNG_MAGIC_BYTES = b"\x89PNG\r\n\x1a\n"
 EXPECTED_PWA_PNG_ICONS: dict[str, tuple[int, int]] = {
@@ -159,6 +156,8 @@ EXPECTED_DOC_SECTIONS: dict[str, list[str]] = {
     ],
     "docs/CHANGELOG.md": [
         "# Changelog",
+        "## [3.6.0]",
+        "## [3.5.0]",
         "## [3.3.0]",
         "## [3.1.0]",
         "## [3.0.0]",
@@ -253,40 +252,51 @@ def has_balanced_code_fences(markdown_text: str) -> bool:
 def validate_built_seo_dist(dist_dir: Path, tc: unittest.TestCase) -> None:
     """Validate built `web/dist` static SEO & Is Agentic artifacts.
 
-    Before the sibling `web/` custom-domain PR merges (`llms.txt` absent),
-    accepts either `https://openpdf.bennyhwang.me/` or the transitional build
-    base URL consistently across `sitemap.xml` and all 18 HTML routes.
-    Once `dist/llms.txt` is present, strictly enforces `CNAME`, `.nojekyll`,
-    `llms.txt`, `llms-full.txt`, and `https://openpdf.bennyhwang.me/` canonicals.
+    Enforces zero `CNAME` file, `.nojekyll`, `llms.txt`, `llms-full.txt`, and
+    default GitHub Pages (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/`
+    or local root `https://bennyhwanggggg.github.io/` when built with `VITE_BASE_PATH=/`)
+    consistency across `sitemap.xml`, `robots.txt`, and all 18 HTML routes.
     """
     sitemap_path = dist_dir / "sitemap.xml"
     robots_path = dist_dir / "robots.txt"
     llms_path = dist_dir / "llms.txt"
+    cname_path = dist_dir / "CNAME"
     tc.assertTrue(sitemap_path.is_file(), f"Missing {sitemap_path}")
     tc.assertTrue(robots_path.is_file(), f"Missing {robots_path}")
+    tc.assertFalse(
+        cname_path.exists(),
+        f"Unexpected {cname_path} present — default GitHub Pages must not emit CNAME",
+    )
 
     has_agentic_dist = llms_path.is_file()
 
-    # 1. Determine active canonical base URL (strictly custom domain once llms.txt exists)
-    root_xml = ET.fromstring(sitemap_path.read_text(encoding="utf-8"))
+    # 1. Determine active base URL from sitemap.xml (strictly bennyhwanggggg.github.io, never custom domain)
+    sitemap_raw = sitemap_path.read_text(encoding="utf-8")
+    tc.assertNotIn(
+        FORBIDDEN_CUSTOM_DOMAIN_TOKEN,
+        sitemap_raw,
+        "sitemap.xml must not contain legacy custom domain URLs",
+    )
+    root_xml = ET.fromstring(sitemap_raw)
     locs = {
         (elem.text or "").strip().rstrip("/") + "/"
         for elem in root_xml.iter()
         if elem.tag.endswith("loc") and (elem.text or "").strip()
     }
 
+    allowed_bases = (CANONICAL_BASE_URL, f"{GITHUB_PAGES_ORIGIN}/")
+    matched_base = next((b for b in allowed_bases if b in locs), None)
+    tc.assertIsNotNone(
+        matched_base,
+        f"sitemap.xml missing root OpenPDF hub URL (expected `{CANONICAL_BASE_URL}` in {sorted(locs)[:5]})",
+    )
+    assert matched_base is not None
+    expected_base = matched_base
+
     if has_agentic_dist:
-        expected_base = CANONICAL_BASE_URL
-        cname_path = dist_dir / "CNAME"
         nojekyll_path = dist_dir / ".nojekyll"
         llms_full_path = dist_dir / "llms-full.txt"
 
-        tc.assertTrue(cname_path.is_file(), f"Missing {cname_path} alongside llms.txt")
-        tc.assertEqual(
-            cname_path.read_text(encoding="utf-8").strip(),
-            CUSTOM_DOMAIN_HOST,
-            f"{cname_path} must equal `{CUSTOM_DOMAIN_HOST}`",
-        )
         tc.assertTrue(
             nojekyll_path.is_file(),
             f"Missing {nojekyll_path} (required so GitHub Pages serves /.well-known/**)",
@@ -299,22 +309,19 @@ def validate_built_seo_dist(dist_dir: Path, tc: unittest.TestCase) -> None:
         tc.assertGreaterEqual(
             len(llms_full_text.strip()), 200, "llms-full.txt must have >= 200 chars"
         )
-        tc.assertIn(CANONICAL_BASE_URL, llms_text, "llms.txt must reference openpdf.bennyhwang.me")
+        tc.assertIn(expected_base, llms_text, f"llms.txt must reference `{expected_base}`")
         tc.assertNotIn(
-            LEGACY_GITHUB_IO_PREFIX,
+            FORBIDDEN_CUSTOM_DOMAIN_TOKEN,
             llms_text,
-            "llms.txt must not contain stale github.io subpath URLs",
+            "llms.txt must not contain legacy custom domain URLs",
+        )
+        tc.assertNotIn(
+            FORBIDDEN_CUSTOM_DOMAIN_TOKEN,
+            llms_full_text,
+            "llms-full.txt must not contain legacy custom domain URLs",
         )
         for slug in ALL_17_TOOL_SLUGS:
             tc.assertIn(slug, llms_text, f"llms.txt missing tool slug `{slug}`")
-    else:
-        matched_base = next((b for b in TRANSITIONAL_BASE_URLS if b in locs), None)
-        tc.assertIsNotNone(
-            matched_base,
-            f"sitemap.xml missing root OpenPDF hub URL (expected `{CANONICAL_BASE_URL}` in {sorted(locs)[:5]})",
-        )
-        assert matched_base is not None
-        expected_base = matched_base
 
     tc.assertIn(expected_base, locs, f"sitemap.xml missing root URL `{expected_base}`")
     for slug in ALL_17_TOOL_SLUGS:
@@ -323,14 +330,19 @@ def validate_built_seo_dist(dist_dir: Path, tc: unittest.TestCase) -> None:
 
     # 2. Validate robots.txt
     robots_text = robots_path.read_text(encoding="utf-8")
+    tc.assertNotIn(
+        FORBIDDEN_CUSTOM_DOMAIN_TOKEN,
+        robots_text,
+        "robots.txt must not contain legacy custom domain URLs",
+    )
     tc.assertIn("User-agent:", robots_text, "robots.txt missing `User-agent:` directive")
     tc.assertIn("Allow:", robots_text, "robots.txt missing `Allow:` directive")
     tc.assertIn("sitemap.xml", robots_text, "robots.txt must reference `sitemap.xml`")
     if has_agentic_dist:
         tc.assertIn(
-            f"{CANONICAL_BASE_URL}sitemap.xml",
+            f"{expected_base}sitemap.xml",
             robots_text,
-            "robots.txt Sitemap directive must point to https://openpdf.bennyhwang.me/sitemap.xml",
+            f"robots.txt Sitemap directive must point to `{expected_base}sitemap.xml`",
         )
 
     # 3. Validate root index.html + all 17 <slug>/index.html static pre-rendered pages
@@ -625,9 +637,15 @@ class WorkflowValidationTests(unittest.TestCase):
                     f"{wf_path.name} job `{job_id}` uses disallowed job-level hashFiles(): {job_if}",
                 )
 
-    def test_workflows_use_custom_domain_root_base_path(self) -> None:
-        """Require `VITE_BASE_PATH` `/` in `deploy-pages.yml` and `VITE_BASE_PATH=/` in `ci.yml`."""
+    def test_workflows_use_default_github_pages_subpath_and_no_cname(self) -> None:
+        """Require `VITE_BASE_PATH: /JPG-To-PDF-Converter/` and zero `CNAME` creation in workflows."""
         pages = load_workflow(PAGES_WORKFLOW)
+        pages_raw = PAGES_WORKFLOW.read_text(encoding="utf-8")
+        self.assertNotIn(
+            FORBIDDEN_CUSTOM_DOMAIN_TOKEN,
+            pages_raw,
+            "deploy-pages.yml must not reference legacy custom domain",
+        )
         pages_steps = pages["jobs"]["build"]["steps"]
         pages_build_step = next(
             (s for s in pages_steps if "npm run build" in str(s.get("run", ""))),
@@ -637,12 +655,15 @@ class WorkflowValidationTests(unittest.TestCase):
         assert pages_build_step is not None
         self.assertEqual(
             pages_build_step.get("env", {}).get("VITE_BASE_PATH"),
-            "/",
-            "deploy-pages.yml must strictly set `env.VITE_BASE_PATH: /` for openpdf.bennyhwang.me",
+            GITHUB_PAGES_BASE_PATH,
+            f"deploy-pages.yml must strictly set `env.VITE_BASE_PATH: {GITHUB_PAGES_BASE_PATH}`",
         )
         pages_run = str(pages_build_step.get("run", ""))
-        self.assertNotIn("/JPG-To-PDF-Converter/", pages_run)
-        self.assertIn("CNAME", pages_run, "deploy-pages.yml must preserve/verify dist/CNAME")
+        self.assertIn(
+            "test ! -e dist/CNAME",
+            pages_run,
+            "deploy-pages.yml must assert `test ! -e dist/CNAME`",
+        )
         self.assertIn(".nojekyll", pages_run, "deploy-pages.yml must preserve dist/.nojekyll")
         self.assertIn(".well-known", pages_run, "deploy-pages.yml must preserve dist/.well-known")
 
@@ -656,17 +677,19 @@ class WorkflowValidationTests(unittest.TestCase):
         assert ci_build_step is not None
         ci_env_base = ci_build_step.get("env", {}).get("VITE_BASE_PATH")
         ci_run = str(ci_build_step.get("run", ""))
-        has_root_base = ci_env_base == "/" or "VITE_BASE_PATH=/" in ci_run
-        self.assertTrue(
-            has_root_base,
-            f"ci.yml build step must build with `VITE_BASE_PATH=/` (got env={ci_env_base!r}, run={ci_run!r})",
+        has_subpath_base = (
+            ci_env_base == GITHUB_PAGES_BASE_PATH
+            or f"VITE_BASE_PATH={GITHUB_PAGES_BASE_PATH}" in ci_run
         )
-        if "/JPG-To-PDF-Converter/" in ci_run:
-            self.assertIn(
-                "public/CNAME",
-                ci_run,
-                "Any transitional `/JPG-To-PDF-Converter/` fallback in ci.yml must gate on `public/CNAME`",
-            )
+        self.assertTrue(
+            has_subpath_base,
+            f"ci.yml build step must build with `VITE_BASE_PATH={GITHUB_PAGES_BASE_PATH}` (got env={ci_env_base!r}, run={ci_run!r})",
+        )
+        self.assertIn(
+            "test ! -e dist/CNAME",
+            ci_run,
+            "ci.yml build step must verify `test ! -e dist/CNAME`",
+        )
 
         ci_e2e_step = next(
             (s for s in ci_steps if "npm run test:e2e" in str(s.get("run", ""))),
@@ -677,8 +700,9 @@ class WorkflowValidationTests(unittest.TestCase):
         ci_e2e_env_base = ci_e2e_step.get("env", {}).get("VITE_BASE_PATH")
         ci_e2e_run = str(ci_e2e_step.get("run", ""))
         self.assertTrue(
-            ci_e2e_env_base == "/" or "VITE_BASE_PATH=/" in ci_e2e_run,
-            "ci.yml Playwright E2E step must propagate `VITE_BASE_PATH=/` when `public/CNAME` is present",
+            ci_e2e_env_base == GITHUB_PAGES_BASE_PATH
+            or f"VITE_BASE_PATH={GITHUB_PAGES_BASE_PATH}" in ci_e2e_run,
+            f"ci.yml Playwright E2E step must run with `VITE_BASE_PATH={GITHUB_PAGES_BASE_PATH}`",
         )
 
     def test_ci_python_and_web_jobs_configuration(self) -> None:
@@ -909,35 +933,35 @@ class DocumentationValidationTests(unittest.TestCase):
             )
         validate_built_pwa_dist(WEB_DIST, self)
 
-    def test_no_stale_github_io_links_and_custom_domain_canonicals(self) -> None:
-        """Ensure README.md and docs/*.md reference openpdf.bennyhwang.me with zero stale github.io links."""
+    def test_default_github_pages_canonicals_and_zero_cname_or_custom_domain(self) -> None:
+        """Ensure CNAME is absent and README.md + docs/*.md reference default GitHub Pages URL."""
+        self.assertFalse(
+            WEB_PUBLIC_CNAME.exists(),
+            f"{WEB_PUBLIC_CNAME} must not exist when deploying to default GitHub Pages",
+        )
         md_files = [REPO_ROOT / "README.md", *sorted((REPO_ROOT / "docs").glob("*.md"))]
-        web_studio_doc = (REPO_ROOT / "docs" / "WEB_STUDIO.md").resolve()
         cli_doc = (REPO_ROOT / "docs" / "CLI.md").resolve()
 
         for md_file in md_files:
             resolved = md_file.resolve()
-            # Sibling `web/` PR owns `docs/WEB_STUDIO.md` alongside `web/public/CNAME`
-            if resolved == web_studio_doc and not WEB_PUBLIC_CNAME.is_file():
-                continue
             text = md_file.read_text(encoding="utf-8")
             rel = md_file.relative_to(REPO_ROOT)
             self.assertNotIn(
-                LEGACY_GITHUB_IO_PREFIX,
+                FORBIDDEN_CUSTOM_DOMAIN_TOKEN,
                 text,
-                f"{rel} still contains stale `{LEGACY_GITHUB_IO_PREFIX}` URL",
+                f"{rel} still contains legacy custom domain reference",
             )
             if resolved != cli_doc:
                 self.assertIn(
                     CANONICAL_BASE_URL,
                     text,
-                    f"{rel} must reference canonical custom domain `{CANONICAL_BASE_URL}`",
+                    f"{rel} must reference canonical GitHub Pages URL `{CANONICAL_BASE_URL}`",
                 )
 
     def test_agentic_design_spec_covers_is_agentic_sdk_webmcp_and_cli(self) -> None:
         agentic = (REPO_ROOT / "docs" / "AGENTIC_DESIGN.md").read_text(encoding="utf-8")
         required_agentic_tokens = (
-            "https://openpdf.bennyhwang.me/",
+            CANONICAL_BASE_URL,
             "is-agentic-site-type",
             "llms.txt",
             "llms-full.txt",
@@ -1376,17 +1400,16 @@ class ValidatorHelperSelfTests(unittest.TestCase):
                     encoding="utf-8",
                 )
 
-        # 1. Transitional dist (before sibling web/ PR adds llms.txt & CNAME) passes cleanly
-        with tempfile.TemporaryDirectory() as tmp_trans:
-            trans_dist = Path(tmp_trans)
-            populate_dist(trans_dist, TRANSITIONAL_BASE_URLS[1])
-            validate_built_seo_dist(trans_dist, self)
+        # 1. Local root build (`VITE_BASE_PATH=/` -> https://bennyhwanggggg.github.io/) passes cleanly
+        with tempfile.TemporaryDirectory() as tmp_root:
+            root_dist = Path(tmp_root)
+            populate_dist(root_dist, f"{GITHUB_PAGES_ORIGIN}/")
+            validate_built_seo_dist(root_dist, self)
 
-        # 2. Full custom-domain + agentic dist (with CNAME, .nojekyll, llms.txt, llms-full.txt)
+        # 2. Full default GitHub Pages + agentic dist (/JPG-To-PDF-Converter/, .nojekyll, llms.txt, llms-full.txt, NO CNAME)
         with tempfile.TemporaryDirectory() as tmp:
             dist = Path(tmp)
             populate_dist(dist, CANONICAL_BASE_URL)
-            (dist / "CNAME").write_text(f"{CUSTOM_DOMAIN_HOST}\n", encoding="utf-8")
             (dist / ".nojekyll").write_text("", encoding="utf-8")
             slug_links = "\n".join(
                 f"- [{s}]({CANONICAL_BASE_URL}{s}/)" for s in ALL_17_TOOL_SLUGS
@@ -1403,11 +1426,11 @@ class ValidatorHelperSelfTests(unittest.TestCase):
             )
             validate_built_seo_dist(dist, self)
 
-            # Missing CNAME when llms.txt exists is rejected
-            (dist / "CNAME").unlink()
+            # Presence of a stray CNAME file in dist is strictly rejected!
+            (dist / "CNAME").write_text("example.org\n", encoding="utf-8")
             with self.assertRaises(AssertionError):
                 validate_built_seo_dist(dist, self)
-            (dist / "CNAME").write_text(f"{CUSTOM_DOMAIN_HOST}\n", encoding="utf-8")
+            (dist / "CNAME").unlink()
 
             # Corrupt JSON-LD in a tool route is caught
             (dist / "merge-pdf" / "index.html").write_text(

@@ -4,14 +4,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-export const DEFAULT_SITE_ORIGIN = 'https://openpdf.bennyhwang.me';
-export const LEGACY_GITHUB_SITE_ORIGIN = 'https://bennyhwanggggg.github.io';
-export const DEFAULT_BASE_PATH = '/';
-export const CUSTOM_DOMAIN_HOST = 'openpdf.bennyhwang.me';
+export const DEFAULT_SITE_ORIGIN = 'https://bennyhwanggggg.github.io';
+export const DEFAULT_BASE_PATH = '/JPG-To-PDF-Converter/';
+export const CANONICAL_BASE_URL = 'https://bennyhwanggggg.github.io/JPG-To-PDF-Converter';
 export const CANONICAL_SITE_URL = `${DEFAULT_SITE_ORIGIN}${DEFAULT_BASE_PATH}`;
 
-export function resolveDefaultSiteOrigin(basePath = '/') {
-  return normalizeBasePath(basePath) === '/' ? DEFAULT_SITE_ORIGIN : LEGACY_GITHUB_SITE_ORIGIN;
+export function resolveDefaultSiteOrigin(_basePath = DEFAULT_BASE_PATH) {
+  return DEFAULT_SITE_ORIGIN;
 }
 export const OPENPDF_VERSION = '3.1.0';
 export const GITHUB_REPO_URL = 'https://github.com/Bennyhwanggggg/JPG-To-PDF-Converter';
@@ -785,7 +784,7 @@ export const STATIC_INFO_PAGES = [
     description:
       'Complete developer and AI agent documentation for OpenPDF: 17 client-side PDF tools, window.openpdf headless SDK, WebMCP registration, URL query deep-links, and deterministic data-agent-* selectors.',
     bodyParagraphs: [
-      'OpenPDF is a 100% client-side PDF and image utility suite hosted statically at https://openpdf.bennyhwang.me/. Every PDF merge, split, compression, password unlock, camera scan, annotation, signature, watermark, redaction, and comparison runs strictly inside local browser memory (WebAssembly + TypeScript) with zero server uploads.',
+      'OpenPDF is a 100% client-side PDF and image utility suite hosted statically at {{FULL_BASE}}. Every PDF merge, split, compression, password unlock, camera scan, annotation, signature, watermark, redaction, and comparison runs strictly inside local browser memory (WebAssembly + TypeScript) with zero server uploads.',
       'AI agents can integrate with OpenPDF at four levels: (1) reading token-efficient Markdown twins (/index.md, /<slug>/index.md, /llms.txt, /llms-full.txt) and JSON schemas (/agent-tools.json, /openapi.json); (2) invoking window.openpdf.run(toolSlug, params) or window.openpdf.inspectPdf(bytes) headlessly in browser memory; (3) discovering registered browser tools via WebMCP (document.modelContext / navigator.modelContext); or (4) automating deterministic [data-agent-*] controls and ?sample=1 URL deep-links in Playwright.',
     ],
   },
@@ -830,10 +829,14 @@ export const STATIC_INFO_PAGES = [
       'Report bugs, request features, or review security disclosures for OpenPDF via GitHub Issues and /.well-known/security.txt.',
     bodyParagraphs: [
       'OpenPDF is maintained openly at https://github.com/Bennyhwanggggg/JPG-To-PDF-Converter. Open an issue or pull request on GitHub for bug reports, feature requests, or agent integration feedback.',
-      'For security disclosures, consult https://openpdf.bennyhwang.me/.well-known/security.txt or report directly via GitHub Security Advisories.',
+      'For security disclosures, consult {{FULL_BASE}}.well-known/security.txt or report directly via GitHub Security Advisories.',
     ],
   },
 ];
+
+function resolveInfoPageParagraphs(infoPage, fullBase = CANONICAL_SITE_URL) {
+  return infoPage.bodyParagraphs.map((p) => String(p).replace(/\{\{FULL_BASE\}\}/g, fullBase));
+}
 
 function escapeHtml(value) {
   return String(value)
@@ -867,7 +870,19 @@ export function detectViteBasePath(indexHtml, envBasePath = process.env.VITE_BAS
   if (match && match[1]) {
     return match[1].endsWith('/') ? match[1] : `${match[1]}/`;
   }
-  return './';
+  return DEFAULT_BASE_PATH;
+}
+
+function rewriteAssetRefsToPrefix(html, prefix) {
+  return String(html || '').replace(
+    /\b(href|src)="(?:\.\/|\/)((?:assets\/|favicon|og-|apple-touch-icon|manifest\.webmanifest|[^"]*\.webmanifest)[^"]*)"/g,
+    (_full, attr, rest) => {
+      if (prefix !== './' && prefix !== '../' && `/${rest}`.startsWith(prefix)) {
+        return `${attr}="/${rest}"`;
+      }
+      return `${attr}="${prefix}${rest}"`;
+    },
+  );
 }
 
 export function rewriteRootAssetUrls(html, basePath = './') {
@@ -875,10 +890,7 @@ export function rewriteRootAssetUrls(html, basePath = './') {
     return html;
   }
   const normalizedBase = basePath.endsWith('/') ? basePath : `${basePath}/`;
-  return html.replace(
-    /\b(href|src)="\.\/((?:assets\/|favicon|og-|apple-touch-icon|manifest\.webmanifest|[^"]*\.webmanifest)[^"]*)"/g,
-    `$1="${normalizedBase}$2"`,
-  );
+  return rewriteAssetRefsToPrefix(html, normalizedBase);
 }
 
 export function rewriteRelativeSubdirAssetUrls(html) {
@@ -893,10 +905,13 @@ export function rewriteRelativeAssetUrlsForSubdir(html, basePath = './') {
         : `${basePath}/`
       : '../';
 
-  return html.replace(
-    /\b(href|src)="\.\/((?:assets\/|favicon|og-|apple-touch-icon|manifest\.webmanifest|[^"]*\.webmanifest)[^"]*)"/g,
-    `$1="${prefix}$2"`,
-  );
+  if (prefix === '../') {
+    return html.replace(
+      /\b(href|src)="\.\/((?:assets\/|favicon|og-|apple-touch-icon|manifest\.webmanifest|[^"]*\.webmanifest)[^"]*)"/g,
+      `$1="${prefix}$2"`,
+    );
+  }
+  return rewriteAssetRefsToPrefix(html, prefix);
 }
 
 function stripExistingSeoHeadTags(headHtml) {
@@ -908,7 +923,7 @@ function stripExistingSeoHeadTags(headHtml) {
     )
     .replace(/<meta\s+[^>]*property=["']og:[^"']+["'][^>]*>\s*/gi, '')
     .replace(
-      /<link\s+[^>]*rel=["'](?:canonical|alternate|describedby|service-desc|service-doc|apple-touch-icon)["'][^>]*>\s*/gi,
+      /<link\s+[^>]*rel=["'](?:canonical|alternate|describedby|service-desc|service-doc|icon|apple-touch-icon|manifest)["'][^>]*>\s*/gi,
       '',
     )
     .replace(/<script\s+[^>]*type=["']application\/ld\+json["'][^>]*>[\s\S]*?<\/script>\s*/gi, '')
@@ -942,7 +957,7 @@ function buildJsonLdGraph({ tool, infoPage, canonicalUrl, homeUrl, siteOrigin, c
     url: homeUrl,
     description: HOME_PAGE_SEO.description,
     logo: `${fullBaseUrl}favicon.svg`,
-    sameAs: [GITHUB_REPO_URL, 'https://openpdf.bennyhwang.me/'],
+    sameAs: [GITHUB_REPO_URL, homeUrl],
     contactPoint: {
       '@type': 'ContactPoint',
       contactType: 'technical support',
@@ -1131,7 +1146,7 @@ export function buildSemanticRootHtml({
   }
 
   if (infoPage) {
-    const paragraphsHtml = infoPage.bodyParagraphs
+    const paragraphsHtml = resolveInfoPageParagraphs(infoPage, fullBase)
       .map((p) => `<p>${escapeHtml(p)}</p>`)
       .join('\n          ');
     return `${headerHtml}
@@ -1243,8 +1258,6 @@ function injectSeoIntoHtmlTemplate(
     ? rewriteRelativeAssetUrlsForSubdir(rawTemplateHtml, assetBasePath)
     : rewriteRootAssetUrls(rawTemplateHtml, assetBasePath);
 
-  const hasIconLink = /<link\s+[^>]*rel=["']icon["']/i.test(html);
-  const hasManifestLink = /<link\s+[^>]*rel=["']manifest["']/i.test(html);
   const assetPrefix =
     !assetBasePath || assetBasePath === './'
       ? isSubdirRoute
@@ -1312,14 +1325,10 @@ function injectSeoIntoHtmlTemplate(
     `<link rel="describedby" type="text/plain" href="${escapeHtml(llmsTxtUrl)}" title="LLMs.txt agent guide" />`,
     `<link rel="service-desc" type="application/vnd.oai.openapi+json" href="${escapeHtml(openApiUrl)}" />`,
     `<link rel="service-doc" type="text/html" href="${escapeHtml(docsUrl)}" />`,
+    `<link rel="icon" type="image/svg+xml" href="${escapeHtml(`${assetPrefix}favicon.svg`)}" />`,
     `<link rel="apple-touch-icon" sizes="180x180" href="${escapeHtml(`${assetPrefix}apple-touch-icon.png`)}" />`,
+    `<link rel="manifest" href="${escapeHtml(`${assetPrefix}manifest.webmanifest`)}" />`,
   ];
-  if (!hasIconLink) {
-    headLines.push(`<link rel="icon" type="image/svg+xml" href="${escapeHtml(`${assetPrefix}favicon.svg`)}" />`);
-  }
-  if (!hasManifestLink) {
-    headLines.push(`<link rel="manifest" href="${escapeHtml(`${assetPrefix}manifest.webmanifest`)}" />`);
-  }
   headLines.push(
     `<meta property="og:type" content="website" />`,
     `<meta property="og:site_name" content="OpenPDF" />`,
@@ -1540,7 +1549,7 @@ updated: "${updatedDate}"
 
 # ${infoPage.h1}
 
-${infoPage.bodyParagraphs.join('\n\n')}
+${resolveInfoPageParagraphs(infoPage, fullBase).join('\n\n')}
 
 ## Key Links
 
@@ -2150,7 +2159,7 @@ export function buildAiPluginJson(
       is_user_authenticated: false,
     },
     logo_url: `${fullBase}favicon.svg`,
-    contact_email: 'security@openpdf.bennyhwang.me',
+    contact_email: 'Bennyhwanggggg@users.noreply.github.com',
     legal_info_url: `${fullBase}privacy/`,
   };
 }
@@ -2403,9 +2412,7 @@ export function writeStaticDiscoveryArtifacts(
   const origin = normalizeOrigin(siteOrigin);
   const base = normalizeBasePath(basePath);
 
-  if (origin.includes(CUSTOM_DOMAIN_HOST)) {
-    writeFileEnsuringDir(path.join(targetDir, 'CNAME'), `${CUSTOM_DOMAIN_HOST}\n`);
-  }
+  fs.rmSync(path.join(targetDir, 'CNAME'), { force: true });
   writeFileEnsuringDir(path.join(targetDir, '.nojekyll'), '');
 
   const llmsTxt = buildLlmsTxt(origin, base);
@@ -2607,6 +2614,9 @@ export function generateSeoPages(
       : detectViteBasePath(baseTemplateHtml, process.env.VITE_BASE_PATH);
   const canonicalBasePath = normalizeBasePath(assetBasePath);
 
+  // Ensure zero CNAME custom-domain artifact exists in distDir
+  fs.rmSync(path.join(resolvedDistDir, 'CNAME'), { force: true });
+
   // 1. Enrich root dist/index.html
   const enrichedRootHtml = injectSeoIntoHtmlTemplate(baseTemplateHtml, {
     tool: null,
@@ -2617,11 +2627,11 @@ export function generateSeoPages(
   });
   fs.writeFileSync(rootIndexPath, enrichedRootHtml, 'utf8');
 
-  // 2. Agent-friendly 404.html
+  // 2. Agent-friendly 404.html SPA shell (always uses absolute canonicalBasePath so deep nested 404s resolve bundles cleanly)
   const notFoundHtml = injectSeoIntoHtmlTemplate(baseTemplateHtml, {
     tool: null,
     siteOrigin,
-    assetBasePath,
+    assetBasePath: !assetBasePath || assetBasePath === './' ? canonicalBasePath : assetBasePath,
     canonicalBasePath,
     isSubdirRoute: false,
     isNotFound: true,
@@ -2634,7 +2644,14 @@ export function generateSeoPages(
   if (fs.existsSync(manifestPath)) {
     try {
       const rawManifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-      const toBaseHref = (p) => `${canonicalBasePath}${String(p || '').replace(/^\/+/, '')}`;
+      const toBaseHref = (p) => {
+        let clean = String(p || '').trim();
+        if (canonicalBasePath !== '/' && clean.startsWith(canonicalBasePath)) {
+          return clean;
+        }
+        clean = clean.replace(/^(?:\.\/|\/)+/, '');
+        return `${canonicalBasePath}${clean}`;
+      };
       rawManifest.id = canonicalBasePath;
       rawManifest.start_url = canonicalBasePath;
       rawManifest.scope = canonicalBasePath;

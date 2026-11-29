@@ -148,17 +148,33 @@ describe('OpenPDF PWA Offline Engine, Immediate SW Sync, Hidden SEO Pre-Render &
       fs.copyFileSync(path.join(publicDir, asset), path.join(tmpDist, asset));
     }
 
-    const firstBuild = generateSeoPages(tmpDist, 'https://openpdf.bennyhwang.me', '/');
+    const firstBuild = generateSeoPages(
+      tmpDist,
+      'https://bennyhwanggggg.github.io',
+      '/JPG-To-PDF-Converter/',
+    );
     expect(firstBuild.cacheName).toMatch(/^openpdf-v3\.3-[0-9a-f]{10}$/);
     expect(fs.existsSync(firstBuild.swPath)).toBe(true);
+    expect(fs.existsSync(path.join(tmpDist, 'CNAME'))).toBe(false);
 
     const swSource = fs.readFileSync(firstBuild.swPath, 'utf8');
     expect(swSource).toContain(`const CACHE_NAME = "${firstBuild.cacheName}";`);
-    expect(swSource).toContain('"/assets/pdf.worker.min-xyz987.mjs"');
+    expect(swSource).toContain('const BASE_PATH = "/JPG-To-PDF-Converter/";');
+    expect(swSource).toContain('"/JPG-To-PDF-Converter/assets/pdf.worker.min-xyz987.mjs"');
     expect(swSource).toContain('await self.skipWaiting();');
     expect(swSource).not.toContain('if (!self.registration.active)');
     expect(swSource).toContain('await self.clients.claim();');
     expect(swSource).toContain("cache: 'no-cache'");
+
+    const rewrittenManifest = JSON.parse(
+      fs.readFileSync(path.join(tmpDist, 'manifest.webmanifest'), 'utf8'),
+    );
+    expect(rewrittenManifest.id).toBe('/JPG-To-PDF-Converter/');
+    expect(rewrittenManifest.start_url).toBe('/JPG-To-PDF-Converter/');
+    expect(rewrittenManifest.scope).toBe('/JPG-To-PDF-Converter/');
+    expect(rewrittenManifest.file_handlers[0].action).toBe('/JPG-To-PDF-Converter/');
+    expect(rewrittenManifest.icons[0].src).toBe('/JPG-To-PDF-Converter/icon-192.png');
+    expect(rewrittenManifest.shortcuts[0].url).toBe('/JPG-To-PDF-Converter/merge-pdf/');
 
     const rootHtml = fs.readFileSync(path.join(tmpDist, 'index.html'), 'utf8');
     expect(rootHtml).toContain('<div data-seo-prerender style="position:absolute;width:1px;height:1px;');
@@ -166,7 +182,7 @@ describe('OpenPDF PWA Offline Engine, Immediate SW Sync, Hidden SEO Pre-Render &
     expect(rootHtml).not.toContain('<footer');
 
     for (const slug of OPENPDF_TOOL_SLUGS) {
-      expect(firstBuild.precacheUrls).toContain(`/${slug}/`);
+      expect(firstBuild.precacheUrls).toContain(`/JPG-To-PDF-Converter/${slug}/`);
       const routeHtml = fs.readFileSync(path.join(tmpDist, slug, 'index.html'), 'utf8');
       expect(routeHtml).toContain('<div data-seo-prerender style="position:absolute;width:1px;height:1px;');
       expect(routeHtml).not.toContain('style="display:none"');
@@ -177,8 +193,17 @@ describe('OpenPDF PWA Offline Engine, Immediate SW Sync, Hidden SEO Pre-Render &
       path.join(tmpDist, 'assets', 'pdf.worker.min-xyz987.mjs'),
       'export const worker = "v2";',
     );
-    const secondBuild = generateSeoPages(tmpDist, 'https://openpdf.bennyhwang.me', '/');
+    const secondBuild = generateSeoPages(
+      tmpDist,
+      'https://bennyhwanggggg.github.io',
+      '/JPG-To-PDF-Converter/',
+    );
     expect(secondBuild.cacheName).not.toBe(firstBuild.cacheName);
+    const secondManifest = JSON.parse(
+      fs.readFileSync(path.join(tmpDist, 'manifest.webmanifest'), 'utf8'),
+    );
+    expect(secondManifest.icons[0].src).toBe('/JPG-To-PDF-Converter/icon-192.png');
+    expect(secondManifest.shortcuts[0].url).toBe('/JPG-To-PDF-Converter/merge-pdf/');
   });
 
   it('enforces updateViaCache: "none" in production and unregisters lingering Service Workers in vite dev', async () => {
