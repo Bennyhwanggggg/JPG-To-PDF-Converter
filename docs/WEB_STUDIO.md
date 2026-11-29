@@ -2,7 +2,7 @@
 
 > **Surface:** 100% Offline Progressive Web App & Static Multi-Route SPA (`web/`)  
 > **Live Target:** `https://openpdf.bennyhwang.me/`  
-> **Related Docs:** [README](../README.md) · [Product Requirements (`PRD.md`)](./PRD.md) · [System Architecture (`ARCHITECTURE.md`)](./ARCHITECTURE.md) · [Testing Strategy (`TESTING.md`)](./TESTING.md) · [CLI Reference (`CLI.md`)](./CLI.md) · [Mobile Safari UX (`MOBILE_UX.md`)](./MOBILE_UX.md) · [Offline PWA Architecture (`PWA_OFFLINE.md`)](./PWA_OFFLINE.md)
+> **Related Docs:** [README](../README.md) · [Product Requirements (`PRD.md`)](./PRD.md) · [System Architecture (`ARCHITECTURE.md`)](./ARCHITECTURE.md) · [Agentic Design (`AGENTIC_DESIGN.md`)](./AGENTIC_DESIGN.md) · [SEO Strategy (`SEO_STRATEGY.md`)](./SEO_STRATEGY.md) · [Testing Strategy (`TESTING.md`)](./TESTING.md) · [CLI Reference (`CLI.md`)](./CLI.md) · [Mobile Safari UX (`MOBILE_UX.md`)](./MOBILE_UX.md) · [Offline PWA Architecture (`PWA_OFFLINE.md`)](./PWA_OFFLINE.md)
 
 ---
 
@@ -129,4 +129,15 @@ CI=true npm run test:e2e
 | Suite | Tooling | Count | Key Invariants Verified |
 | :--- | :--- | :---: | :--- |
 | **Unit & Component Tests** | `Vitest` + Testing Library (`web/tests/*.test.{ts,tsx}`) | **51 tests** (`10` files) | PNG magic bytes + exact `IHDR` dimensions (`180×180`, `192×192`, `512×512`, `1280×720`, `390×844`), `manifest.webmanifest` (`standalone`, separate `any` & `maskable` icons, 4 `shortcuts`, `file_handlers`), `dist/sw.js` `pdf.worker` + 17-route precache & deterministic SHA-256 `CACHE_NAME`, iOS/iPadOS/macOS/Chromium platform detection, `launchQueue` file handle ingestion, Offline Mode pill, Install modal scroll lock, 17-tool engines, Undo/Redo, and Mobile Safari codecs. |
-| **Cross-Browser & Real Offline PWA E2E** | `Playwright` (`chromium-desktop` `1440×900` + `webkit-mobile-safari` `iPhone 14`) | **11 E2E runs** (`6` specs) | Service Worker activation & `pdf.worker` precaching, browser-scoped `context.setOffline(true)` reload + direct offline navigation to `/merge-pdf/`, `/edit-pdf/`, and `/compress-pdf/?sample=1`, offline **Load Sample PDF** + `%PDF-` export with `0` uncaught errors, `beforeinstallprompt` native trigger, WebKit iOS `"Add to Home Screen"` modal, `<= 56px` single-line `320×568` header, standalone button auto-hide, touch reorder, and `844×390` landscape preview fit. |
+| **Cross-Browser & Real Offline PWA E2E** | `Playwright` (`chromium-desktop` `1440×900` + `webkit-mobile-safari` `iPhone 14`) | **14 E2E runs** (`4` spec files) | Service Worker activation & `pdf.worker` precaching, browser-scoped `context.setOffline(true)` reload + direct offline navigation to `/merge-pdf/`, `/edit-pdf/`, and `/compress-pdf/?sample=1`, `Is Agentic` static discovery endpoints (`/llms.txt`, `/agent-tools.json`, `/openapi.json`, `/.well-known/ard.json`), `window.openpdf` SDK + WebMCP across 17 tools, `<= 56px` single-line `320×568` header, and Sign/Edit WYSIWYG canvas. |
+
+---
+
+## 5. `Is Agentic` Static Discovery Suite, `window.openpdf` SDK & WebMCP (`agentApi.ts`)
+
+1. **Static Discovery & Pre-Rendered Semantic `#root` (`web/scripts/generate-seo-pages.mjs` & `web/public/`):**
+   - Emits `CNAME` (`openpdf.bennyhwang.me`), `.nojekyll`, `/llms.txt`, `/llms-full.txt`, `/llms.md`, `/agents.md`, `/AGENTS.md`, `/pricing.md`, `/index.md` + `/<slug>/index.md` + `/<slug>.md` YAML-frontmatter Markdown twins (`<link rel="alternate" type="text/markdown">`), `/agent-tools.json`, `/openapi.json` (OpenAPI 3.1.0 with RFC 9457 Problem Details), `/.well-known/ard.json`, `/.well-known/ai-catalog.json`, `/.well-known/agent-card.json`, `/.well-known/agent.json`, `/.well-known/ai-plugin.json`, `/.well-known/api-catalog`, `/.well-known/agent-skills/index.json` (verified SHA-256 of `SKILL.md`), `/.well-known/security.txt` (future `Expires:`), AI-welcoming `/robots.txt`, ISO-`<lastmod>` `/sitemap.xml`, `<meta name="is-agentic-site-type" content="app" />`, and rich pre-rendered semantic `<main>`/`<h1>` markup directly inside `<div id="root">`.
+2. **Headless Browser SDK & WebMCP (`web/src/lib/agentApi.ts`):**
+   - Registers `window.openpdf` (`version`, `listTools()`, `inspectPdf()`, `run(toolSlug, params)` across all 17 tools, `openTool()`, `loadSample()`, `getState()`) and WebMCP (`document.modelContext` / `navigator.modelContext` `registerTool` + `provideContext`).
+3. **Deterministic DOM & URL Query Deep-Links (`web/src/lib/urlDeepLinks.ts` & `AgentGuideModal.tsx`):**
+   - Supports `?mode=agent`, `?sample=1`, `?level=`, `?dpi=`, `?format=`, `?angle=`, `?position=`, `?watermark=`, `?search=`, and `?ranges=`, paired with `[data-agent-workspace="openpdf"]`, `[data-agent-tool="<slug>"]`, `input[data-agent-input="file"]`, `[data-agent-action="load-sample|export|open-agent-guide"]`, `[data-agent-result="export-ready"]`, and the native `<dialog closedby="any">` **For AI Agents** modal.

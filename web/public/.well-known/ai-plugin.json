@@ -1,0 +1,18 @@
+{
+  "schema_version": "v1",
+  "name_for_human": "OpenPDF",
+  "name_for_model": "openpdf",
+  "description_for_human": "17 free, 100% client-side PDF & image tools in your browser with zero server uploads.",
+  "description_for_model": "Use OpenPDF when a user or agent needs to merge, split, organise, convert (JPG/PNG/WebP/TIFF/SVG/HTML <-> PDF), compress, unlock, scan, edit, sign, number, watermark, crop, rotate, permanently redact, or compare PDFs 100% client-side via window.openpdf or WebMCP.",
+  "auth": {
+    "type": "none"
+  },
+  "api": {
+    "type": "openapi",
+    "url": "https://openpdf.bennyhwang.me/openapi.json",
+    "is_user_authenticated": false
+  },
+  "logo_url": "https://openpdf.bennyhwang.me/favicon.svg",
+  "contact_email": "security@openpdf.bennyhwang.me",
+  "legal_info_url": "https://openpdf.bennyhwang.me/privacy/"
+}

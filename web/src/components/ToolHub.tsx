@@ -12,7 +12,12 @@ import {
   WifiOff,
   Zap,
 } from 'lucide-react';
-import type { OpenPdfToolMeta } from '../lib/openpdfCatalog';
+import {
+  OPENPDF_TOOLS,
+  buildToolPath,
+  type OpenPdfToolMeta,
+  type OpenPdfToolSlug,
+} from '../lib/openpdfCatalog';
 import type { StudioMode } from '../types/studio';
 
 interface ToolCardSpec {
@@ -77,11 +82,13 @@ export const TOOL_CARDS: readonly ToolCardSpec[] = [
 interface ToolHubProps {
   activeMode: StudioMode;
   activeToolMeta?: OpenPdfToolMeta | null;
+  basePath?: string;
   isImporting: boolean;
   isStandalone?: boolean;
   isOnline?: boolean;
   offlineReady?: boolean;
   onSelectMode: (mode: StudioMode) => void;
+  onSelectToolSlug?: (slug: OpenPdfToolSlug) => void;
   onOpenFilePicker: (mode?: StudioMode) => void;
   onLoadSampleFiles: () => void;
   onInstallApp?: () => void;
@@ -104,11 +111,13 @@ const SUPPORTED_PILLS = [
 export const ToolHub: React.FC<ToolHubProps> = ({
   activeMode,
   activeToolMeta = null,
+  basePath = '/',
   isImporting,
   isStandalone = false,
   isOnline = true,
   offlineReady = false,
   onSelectMode,
+  onSelectToolSlug,
   onOpenFilePicker,
   onLoadSampleFiles,
   onInstallApp,
@@ -180,6 +189,7 @@ export const ToolHub: React.FC<ToolHubProps> = ({
             <button
               type="button"
               data-testid="load-sample-cta"
+              data-agent-action="load-sample"
               disabled={isImporting}
               onClick={onLoadSampleFiles}
               className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-5 py-3 text-base font-semibold text-slate-700 transition hover:bg-slate-100 active:scale-[0.99] disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:bg-slate-800 sm:text-sm"
@@ -295,6 +305,69 @@ export const ToolHub: React.FC<ToolHubProps> = ({
           })}
         </div>
       </div>
+
+      {/* Crawlable All 17 OpenPDF Tools Directory (data-agent-tool="<slug>") */}
+      <section aria-labelledby="all-17-openpdf-tools" className="space-y-2.5">
+        <div className="flex items-center justify-between px-0.5">
+          <h2
+            id="all-17-openpdf-tools"
+            className="text-xs font-semibold tracking-wider text-slate-500 uppercase dark:text-slate-400"
+          >
+            All 17 Free Client-Side OpenPDF Tools
+          </h2>
+          <span className="text-xs text-slate-500 dark:text-slate-400">
+            Zero uploads · <code className="font-mono">window.openpdf</code> &amp; WebMCP ready
+          </span>
+        </div>
+
+        <nav aria-label="All 17 OpenPDF Tools">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+            {OPENPDF_TOOLS.map((tool) => {
+              const href = buildToolPath(tool.slug, basePath);
+              const active = activeToolMeta?.slug === tool.slug;
+              return (
+                <a
+                  key={tool.slug}
+                  href={href}
+                  data-testid={`tool-card-${tool.slug}`}
+                  data-agent-tool={tool.slug}
+                  onClick={(e) => {
+                    if (
+                      !onSelectToolSlug ||
+                      e.metaKey ||
+                      e.ctrlKey ||
+                      e.shiftKey ||
+                      e.altKey ||
+                      e.button !== 0
+                    ) {
+                      return;
+                    }
+                    e.preventDefault();
+                    onSelectToolSlug(tool.slug);
+                  }}
+                  className={`flex min-h-[68px] flex-col justify-between rounded-2xl border bg-white p-3 text-left transition hover:border-indigo-400 hover:shadow-xs dark:bg-slate-900 ${
+                    active
+                      ? 'border-indigo-600 ring-1 ring-indigo-600 dark:border-indigo-400'
+                      : 'border-slate-200/90 dark:border-slate-800'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900 sm:text-sm dark:text-white">
+                    <span
+                      className="h-2.5 w-2.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: tool.accent }}
+                      aria-hidden="true"
+                    />
+                    <span className="truncate">{tool.name}</span>
+                  </span>
+                  <span className="mt-1 line-clamp-2 text-[11px] leading-snug text-slate-600 dark:text-slate-400">
+                    {tool.description}
+                  </span>
+                </a>
+              );
+            })}
+          </div>
+        </nav>
+      </section>
     </section>
   );
 };

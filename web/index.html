@@ -3,6 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="is-agentic-site-type" content="app" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
     <meta name="apple-mobile-web-app-title" content="OpenPDF" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -12,13 +14,37 @@
       name="description"
       content="OpenPDF — 17 free offline client-side PDF &amp; Image tools. Merge, Edit, Sign, Compress, Split, Redact &amp; Convert PDFs 100% privately on your device with zero uploads."
     />
+    <link rel="canonical" href="https://openpdf.bennyhwang.me/" />
+    <link rel="alternate" type="text/markdown" href="https://openpdf.bennyhwang.me/index.md" title="Markdown representation" />
+    <link rel="describedby" type="text/plain" href="https://openpdf.bennyhwang.me/llms.txt" title="LLMs.txt agent guide" />
+    <link rel="service-desc" type="application/vnd.oai.openapi+json" href="https://openpdf.bennyhwang.me/openapi.json" />
+    <link rel="service-doc" type="text/html" href="https://openpdf.bennyhwang.me/docs/" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <title>OpenPDF — Free Offline Client-Side PDF Studio</title>
+    <title>OpenPDF — Free Online PDF Tools • No Limits, No Sign-Up, 100% Private</title>
   </head>
   <body class="bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100">
-    <div id="root"></div>
+    <div id="root">
+      <!-- OPENPDF_PRERENDER_START -->
+      <header>
+        <nav aria-label="OpenPDF Primary Navigation">
+          <a href="/"><strong>OpenPDF</strong></a>
+          <a href="/merge-pdf/">Merge PDF</a>
+          <a href="/compress-pdf/">Compress PDF</a>
+          <a href="/sign-pdf/">Sign PDF</a>
+          <a href="/redact-pdf/">Redact PDF</a>
+          <a href="/docs/">API &amp; Agent Docs</a>
+          <a href="/developers/">Developers</a>
+        </nav>
+      </header>
+      <main id="main-content" data-agent-workspace="openpdf" data-agent-tool="hub" data-agent-status="idle">
+        <h1>OpenPDF — 17 Free Client-Side Online PDF Tools</h1>
+        <p>OpenPDF provides 17 free, 100% client-side PDF and image tools — Merge, Split, Organise, JPG to PDF, PDF to JPG, Compress, Unlock, PDF Scanner, Edit, Sign, Page Numbers, Watermark, Crop, Rotate, HTML to PDF, Redact, and Compare — running strictly in local browser memory with zero server uploads, no sign-ups, no ads, and no watermarks.</p>
+        <p>AI agents can inspect /llms.txt, /agent-tools.json, /index.md, or execute tools headlessly in browser memory via window.openpdf.run(toolSlug, params) and WebMCP (document.modelContext / navigator.modelContext).</p>
+      </main>
+      <!-- OPENPDF_PRERENDER_END -->
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

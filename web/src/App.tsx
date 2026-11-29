@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Bot,
   CheckCircle2,
   CheckSquare,
   Download,
@@ -23,6 +24,7 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
+import { AgentGuideModal } from './components/AgentGuideModal';
 import { InstallAppModal } from './components/InstallAppModal';
 import { InspectorControls } from './components/InspectorControls';
 import { LightboxModal } from './components/LightboxModal';
@@ -36,12 +38,19 @@ import {
   type VisualToolSlug,
 } from './components/VisualCanvasWorkspace';
 import {
+  OPENPDF_HOME_SEO,
+  OPENPDF_SITE_ORIGIN,
   buildToolPath,
   getToolMeta,
   resolveToolSlugFromUrl,
   type OpenPdfToolSlug,
 } from './lib/openpdfCatalog';
+import {
+  registerOpenPdfOnWindowAndWebMcp,
+  registerOpenPdfUiBridge,
+} from './lib/agentApi';
 import { registerLaunchQueueFileConsumer, usePwaStatus } from './lib/pwa';
+import { parseUrlDeepLinkParams } from './lib/urlDeepLinks';
 import {
   canShareExportedFile,
   formatBytes,
@@ -189,6 +198,12 @@ export const App: React.FC = () => {
   const [previewPageId, setPreviewPageId] = useState<string | null>(null);
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
   const [installModalOpen, setInstallModalOpen] = useState(false);
+  const [agentGuideOpen, setAgentGuideOpen] = useState(false);
+  const [agentModeView, setAgentModeView] = useState<boolean>(() =>
+    typeof window !== 'undefined'
+      ? parseUrlDeepLinkParams(window.location.search).agentMode
+      : false
+  );
 
   const pwa = usePwaStatus();
   const activeToolMeta = useMemo(
@@ -544,8 +559,35 @@ export const App: React.FC = () => {
       }
 
       if (typeof window !== 'undefined') {
-        const params = new URLSearchParams(window.location.search);
-        if (params.get('sample') === '1') {
+        const deep = parseUrlDeepLinkParams(window.location.search);
+        setAgentModeView(deep.agentMode);
+        if (deep.level === 'extreme') {
+          setPdfOptions((prev) => ({ ...prev, compression: 'compact' }));
+        } else if (deep.level === 'lossless') {
+          setPdfOptions((prev) => ({ ...prev, compression: 'lossless' }));
+        }
+        if (deep.pageSize) {
+          setPdfOptions((prev) => ({ ...prev, pageSize: deep.pageSize! }));
+        }
+        if (deep.watermarkText) {
+          setPdfOptions((prev) => ({ ...prev, watermarkText: deep.watermarkText! }));
+        }
+        if (deep.dpi) {
+          setImageOptions((prev) => ({ ...prev, dpi: deep.dpi! }));
+        }
+        if (deep.imageFormat) {
+          setImageOptions((prev) => ({ ...prev, format: deep.imageFormat! }));
+        }
+        if (deep.ranges) {
+          setSplitOptions((prev) => ({ ...prev, rangeExpression: deep.ranges! }));
+          setImageOptions((prev) => ({ ...prev, pageRangeFilter: deep.ranges! }));
+        }
+        if (deep.outputName) {
+          setPdfOptions((prev) => ({ ...prev, outputName: deep.outputName! }));
+          setImageOptions((prev) => ({ ...prev, outputName: deep.outputName! }));
+          setSplitOptions((prev) => ({ ...prev, outputName: deep.outputName! }));
+        }
+        if (deep.sample) {
           void handleLoadSampleFiles();
         }
       }
@@ -555,6 +597,7 @@ export const App: React.FC = () => {
       const nextSlug = detectInitialToolSlug();
       setActiveToolSlug(nextSlug);
       setMode(mapToolSlugToStudioMode(nextSlug));
+      setAgentModeView(parseUrlDeepLinkParams(window.location.search).agentMode);
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -569,6 +612,63 @@ export const App: React.FC = () => {
     }
     setInstallModalOpen(true);
   }, [pwa]);
+
+  const navigateToToolSlug = useCallback((slug: OpenPdfToolSlug | null) => {
+    setActiveToolSlug(slug);
+    setMode(mapToolSlugToStudioMode(slug));
+    setExportError(null);
+    if (typeof window !== 'undefined') {
+      const base = import.meta.env.BASE_URL || '/';
+      const nextUrl = buildToolPath(slug, base);
+      if (window.location.pathname !== nextUrl) {
+        window.history.pushState({}, '', nextUrl);
+      }
+      const meta = slug ? getToolMeta(slug) : null;
+      document.title = meta ? meta.seoTitle : OPENPDF_HOME_SEO.title;
+      const canon = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+      if (canon) {
+        canon.href = `${OPENPDF_SITE_ORIGIN}${nextUrl}`;
+      }
+    }
+  }, []);
+
+  const agentStatus: 'idle' | 'busy' | 'ready' | 'error' =
+    isImporting || isExporting
+      ? 'busy'
+      : exportError
+        ? 'error'
+        : lastExport || pages.length > 0
+          ? 'ready'
+          : 'idle';
+
+  useEffect(() => {
+    registerOpenPdfOnWindowAndWebMcp();
+    registerOpenPdfUiBridge({
+      openTool: (slug) => {
+        navigateToToolSlug(slug);
+      },
+      loadSample: async (slug) => {
+        if (slug !== undefined && slug !== activeToolSlug) {
+          navigateToToolSlug(slug);
+        }
+        await handleLoadSampleFiles();
+        return {
+          ok: true,
+          tool: slug ?? activeToolSlug ?? 'merge-pdf',
+          pageCount: historyRef.current.present.pages.length,
+        };
+      },
+      getState: () => ({
+        activeTool: activeToolSlug,
+        status: agentStatus,
+        pageCount: pages.length,
+        lastExportFilename: lastExport?.filename ?? null,
+      }),
+    });
+    return () => {
+      registerOpenPdfUiBridge(null);
+    };
+  }, [activeToolSlug, agentStatus, handleLoadSampleFiles, lastExport, navigateToToolSlug, pages.length]);
 
   const openFilePicker = useCallback((targetMode?: StudioMode) => {
     if (targetMode) {
@@ -840,6 +940,8 @@ export const App: React.FC = () => {
       <input
         ref={fileInputRef}
         data-testid="studio-file-input"
+        data-agent-input={isVisualCanvasTool ? undefined : 'file'}
+        data-agent-file-input={isVisualCanvasTool ? undefined : 'primary'}
         type="file"
         multiple
         accept={ACCEPT_FILE_TYPES}
@@ -885,8 +987,21 @@ export const App: React.FC = () => {
             </div>
           </div>
 
-          {/* Right Header Controls: Install App / Undo / Redo / Add / Theme */}
+          {/* Right Header Controls: For Agents / Install App / Undo / Redo / Add / Theme */}
           <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+            <button
+              type="button"
+              data-testid="open-agent-guide"
+              data-agent-action="open-agent-guide"
+              onClick={() => setAgentGuideOpen(true)}
+              aria-label="For AI Agents — Open window.openpdf SDK & WebMCP Guide"
+              title="For AI Agents — window.openpdf SDK & WebMCP"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-rose-200 bg-rose-50/90 text-rose-700 transition hover:bg-rose-100 sm:h-10 sm:w-auto sm:gap-1.5 sm:px-2.5 dark:border-rose-800/80 dark:bg-rose-950/50 dark:text-rose-300 dark:hover:bg-rose-900/60"
+            >
+              <Bot className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="hidden text-xs font-semibold sm:inline">For Agents</span>
+            </button>
+
             {!pwa.isStandalone && (
               <button
                 type="button"
@@ -1045,7 +1160,48 @@ export const App: React.FC = () => {
       </div>
 
       {/* Main Content Container */}
-      <main className="safe-main-x workspace-scroll-clearance mx-auto w-full max-w-7xl flex-1 pt-4 sm:pt-6">
+      <main
+        id="main-content"
+        data-agent-workspace="openpdf"
+        data-agent-ready="true"
+        data-agent-tool={activeToolSlug ?? 'hub'}
+        data-agent-status={agentStatus}
+        className="safe-main-x workspace-scroll-clearance mx-auto w-full max-w-7xl flex-1 pt-4 sm:pt-6"
+      >
+        {agentModeView && (
+          <section
+            data-testid="agent-mode-view"
+            aria-label="OpenPDF Agent Mode Reference"
+            className="mb-4 rounded-2xl border border-rose-200 bg-white p-4 shadow-2xs dark:border-rose-800/70 dark:bg-slate-900"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Bot className="h-4 w-4 text-rose-600 dark:text-rose-400" aria-hidden="true" />
+                <h2 className="text-xs font-bold text-slate-900 sm:text-sm dark:text-white">
+                  OpenPDF Agent Mode (`?mode=agent`) — 17 Client-Side Tools Ready
+                </h2>
+              </div>
+              <div className="flex flex-wrap gap-2.5 text-xs font-mono">
+                <a href="/llms.txt" className="underline">
+                  /llms.txt
+                </a>
+                <a href="/agent-tools.json" className="underline">
+                  /agent-tools.json
+                </a>
+                <a href="/openapi.json" className="underline">
+                  /openapi.json
+                </a>
+              </div>
+            </div>
+            <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+              SDK: <code className="font-mono">window.openpdf.listTools()</code> ·{' '}
+              <code className="font-mono">await window.openpdf.inspectPdf(bytes)</code> ·{' '}
+              <code className="font-mono">await window.openpdf.run(slug, params)</code> · WebMCP:{' '}
+              <code className="font-mono">document.modelContext</code> /{' '}
+              <code className="font-mono">navigator.modelContext</code>
+            </p>
+          </section>
+        )}
         {/* Reassuring Non-Blocking Offline Mode Pill */}
         {!pwa.isOnline && (
           <div
@@ -1144,6 +1300,9 @@ export const App: React.FC = () => {
         {lastExport && (
           <div
             data-testid="export-ready-banner"
+            data-agent-result="export-ready"
+            data-agent-filename={lastExport.filename}
+            data-agent-result-bytes={lastExport.sizeBytes}
             className="mb-4 flex flex-col gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/90 p-3.5 dark:border-emerald-900/70 dark:bg-emerald-950/45 sm:flex-row sm:items-center sm:justify-between"
           >
             <div className="flex min-w-0 items-start gap-2.5">
@@ -1217,11 +1376,13 @@ export const App: React.FC = () => {
           <ToolHub
             activeMode={mode}
             activeToolMeta={activeToolMeta}
+            basePath={import.meta.env.BASE_URL || '/'}
             isImporting={isImporting}
             isStandalone={pwa.isStandalone}
             isOnline={pwa.isOnline}
             offlineReady={pwa.offlineReady}
             onSelectMode={setMode}
+            onSelectToolSlug={(slug) => navigateToToolSlug(slug)}
             onOpenFilePicker={openFilePicker}
             onLoadSampleFiles={handleLoadSampleFiles}
             onInstallApp={() => {
@@ -1394,6 +1555,7 @@ export const App: React.FC = () => {
                   <button
                     type="button"
                     data-testid="desktop-export-button"
+                    data-agent-action="export"
                     disabled={isExporting || pages.length === 0}
                     onClick={handleExport}
                     className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white shadow-sm shadow-blue-600/20 transition hover:bg-blue-700 active:scale-[0.99] disabled:opacity-50"
@@ -1410,6 +1572,46 @@ export const App: React.FC = () => {
           </div>
         )}
       </main>
+
+      <footer className="safe-main-x mt-8 border-t border-slate-200/80 bg-white/80 py-5 text-xs text-slate-500 dark:border-slate-800/80 dark:bg-slate-900/70 dark:text-slate-400">
+        <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-2.5 sm:flex-row sm:items-center">
+          <p>
+            <strong className="text-slate-700 dark:text-slate-200">OpenPDF</strong> — 100% Free
+            Forever · Offline Ready · Zero Server Uploads
+          </p>
+          <nav aria-label="Footer Trust and Agent Discovery" className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              data-testid="footer-open-agent-guide"
+              onClick={() => setAgentGuideOpen(true)}
+              className="font-semibold text-rose-600 hover:underline dark:text-rose-400"
+            >
+              For AI Agents
+            </button>
+            <a href="/llms.txt" className="hover:underline">
+              llms.txt
+            </a>
+            <a href="/agent-tools.json" className="hover:underline">
+              agent-tools.json
+            </a>
+            <a href="/openapi.json" className="hover:underline">
+              openapi.json
+            </a>
+            <a href="/docs/" className="hover:underline">
+              Docs
+            </a>
+            <a href="/about/" className="hover:underline">
+              About
+            </a>
+            <a href="/privacy/" className="hover:underline">
+              Privacy
+            </a>
+            <a href="/contact/" className="hover:underline">
+              Contact
+            </a>
+          </nav>
+        </div>
+      </footer>
 
       {/* Actionable Undo Toast (Positioned Safely Above Mobile Sticky Dock) */}
       {toast && (
@@ -1478,6 +1680,7 @@ export const App: React.FC = () => {
             <button
               type="button"
               data-testid="mobile-export-button"
+              data-agent-action="export"
               disabled={isExporting || pages.length === 0}
               onClick={handleExport}
               className="studio-mobile-dock-btn inline-flex min-h-[46px] shrink-0 items-center justify-center gap-1.5 rounded-2xl bg-blue-600 px-3.5 py-2 text-xs font-bold whitespace-nowrap text-white shadow-sm shadow-blue-600/25 transition hover:bg-blue-700 disabled:opacity-50 sm:px-5 sm:text-sm"
@@ -1541,6 +1744,13 @@ export const App: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* For AI Agents Reference Modal */}
+      <AgentGuideModal
+        open={agentGuideOpen}
+        activeToolSlug={activeToolSlug}
+        onClose={() => setAgentGuideOpen(false)}
+      />
 
       {/* Cross-Platform Install App Modal (iOS Safari / macOS Safari / Desktop) */}
       <InstallAppModal

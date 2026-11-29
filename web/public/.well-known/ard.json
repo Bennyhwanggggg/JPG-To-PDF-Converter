@@ -1,0 +1,41 @@
+{
+  "specVersion": "1.0",
+  "entries": [
+    {
+      "identifier": "urn:air:openpdf.bennyhwang.me:skill:openpdf",
+      "displayName": "OpenPDF Agent Skill",
+      "description": "Agent Skills instructions for executing OpenPDF 17 client-side PDF tools via window.openpdf, WebMCP, Playwright, or Python CLI imgpdf.",
+      "type": "text/markdown",
+      "mediaType": "text/markdown",
+      "url": "https://openpdf.bennyhwang.me/.well-known/agent-skills/openpdf/SKILL.md",
+      "trustManifest": "https://openpdf.bennyhwang.me/.well-known/security.txt"
+    },
+    {
+      "identifier": "urn:air:openpdf.bennyhwang.me:api:agent-tools",
+      "displayName": "OpenPDF Client-Side Tool Schemas",
+      "description": "JSON Schema Draft 2020-12 catalog for all 17 OpenPDF in-browser tools and WebMCP definitions.",
+      "type": "application/json",
+      "mediaType": "application/json",
+      "url": "https://openpdf.bennyhwang.me/agent-tools.json",
+      "trustManifest": "https://openpdf.bennyhwang.me/.well-known/security.txt"
+    },
+    {
+      "identifier": "urn:air:openpdf.bennyhwang.me:openapi:openpdf",
+      "displayName": "OpenPDF Static Discovery OpenAPI 3.1",
+      "description": "OpenAPI 3.1.0 description for OpenPDF static agent discovery and client-side tool schemas.",
+      "type": "application/vnd.oai.openapi+json",
+      "mediaType": "application/vnd.oai.openapi+json",
+      "url": "https://openpdf.bennyhwang.me/openapi.json",
+      "trustManifest": "https://openpdf.bennyhwang.me/.well-known/security.txt"
+    },
+    {
+      "identifier": "urn:air:openpdf.bennyhwang.me:docs:llms-txt",
+      "displayName": "OpenPDF LLMs.txt Directory",
+      "description": "Concise llmstxt.org Markdown navigation index for OpenPDF tools, schemas, and documentation.",
+      "type": "text/markdown",
+      "mediaType": "text/markdown",
+      "url": "https://openpdf.bennyhwang.me/llms.txt",
+      "trustManifest": "https://openpdf.bennyhwang.me/.well-known/security.txt"
+    }
+  ]
+}

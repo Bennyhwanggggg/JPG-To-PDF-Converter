@@ -439,6 +439,8 @@ export function VisualCanvasWorkspace({
         <input
           ref={fileInputRef}
           type="file"
+          data-agent-input="file"
+          data-agent-file-input="primary"
           accept="application/pdf,.pdf"
           onChange={(e) => {
             const file = e.target.files?.[0];
@@ -499,6 +501,7 @@ export function VisualCanvasWorkspace({
               type="button"
               disabled={isLoadingSample}
               data-testid="visual-load-sample"
+              data-agent-action="load-sample"
               onClick={() => void handleLoadSamplePdf()}
               className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border border-slate-300 bg-slate-50 px-5 py-3 text-sm font-semibold text-slate-800 transition hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 sm:w-auto"
             >
@@ -524,6 +527,8 @@ export function VisualCanvasWorkspace({
       <input
         ref={fileInputRef}
         type="file"
+        data-agent-input="file"
+        data-agent-file-input="primary"
         accept="application/pdf,.pdf"
         onChange={(e) => {
           const file = e.target.files?.[0];
@@ -560,6 +565,7 @@ export function VisualCanvasWorkspace({
             type="button"
             disabled={isExporting}
             data-testid={`btn-export-${toolSlug}`}
+            data-agent-action="export"
             onClick={() => void handleExport()}
             className="hidden min-h-11 items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-50 lg:inline-flex"
           >
@@ -632,6 +638,7 @@ export function VisualCanvasWorkspace({
             type="button"
             disabled={isExporting}
             data-testid="btn-mobile-visual-export"
+            data-agent-action="export"
             onClick={() => void handleExport()}
             className="studio-mobile-dock-btn inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-indigo-600 px-3 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-50 sm:text-sm"
           >
