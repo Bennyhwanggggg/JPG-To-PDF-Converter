@@ -39,6 +39,7 @@ test.describe('Edit PDF Paragraph Reflow, Origin Masking, +Text Drag/Click & Sig
 
     // 1. Select `Full Name: Christopher Alexander` and shorten to `Full Name: Ben`
     const nameField = existingTexts.nth(1);
+    await nameField.scrollIntoViewIfNeeded();
     await nameField.click();
     const inlineInput = page.getByTestId('inline-pdf-text-input');
     await expect(inlineInput).toBeVisible();
@@ -57,6 +58,7 @@ test.describe('Edit PDF Paragraph Reflow, Origin Masking, +Text Drag/Click & Sig
 
     // 2. Select the 3-line paragraph and expand it to a 5+ line paragraph!
     const paraBox = paragraphBlocks.first();
+    await paraBox.scrollIntoViewIfNeeded();
     const origParaRect = await paraBox.boundingBox();
     expect(origParaRect).toBeTruthy();
 

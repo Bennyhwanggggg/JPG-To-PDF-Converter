@@ -378,14 +378,23 @@ export function VisualCanvasWorkspace({
   const controlsRef = useRef<HTMLDivElement | null>(null);
   const lastHandedOffIdRef = useRef<string | null>(initialPdf?.id ?? null);
 
+  // Avoid resetting active Studio state when `onSyncSharedPdf` echoes the exact PDF we just loaded locally
   useEffect(() => {
     if (!initialPdf) return;
-    if (!pdfBytes || initialPdf.id !== lastHandedOffIdRef.current) {
-      lastHandedOffIdRef.current = initialPdf.id;
-      setPdfBytes(initialPdf.bytes);
-      setPdfName(initialPdf.name);
+    if (initialPdf.id === lastHandedOffIdRef.current) return;
+    lastHandedOffIdRef.current = initialPdf.id;
+
+    if (
+      pdfBytes &&
+      initialPdf.name === pdfName &&
+      initialPdf.bytes.byteLength === pdfBytes.byteLength
+    ) {
+      return;
     }
-  }, [initialPdf, pdfBytes]);
+
+    setPdfBytes(initialPdf.bytes);
+    setPdfName(initialPdf.name);
+  }, [initialPdf, pdfBytes, pdfName]);
 
   const config = VISUAL_TOOL_CONFIG[toolSlug] ?? VISUAL_TOOL_CONFIG['edit-pdf'];
 

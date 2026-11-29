@@ -469,6 +469,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
   const replaceImageInputRef = useRef<HTMLInputElement | null>(null);
   const inlineInputRef = useRef<HTMLTextAreaElement | null>(null);
   const activeTextBoxRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const lastGestureMovedRef = useRef<boolean>(false);
 
   // Sync flat export annotations upward whenever state changes
   useEffect(() => {
@@ -1125,6 +1126,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
     }
 
     setSelectedId(params.itemId);
+    lastGestureMovedRef.current = false;
     if (editingTextId && editingTextId !== params.itemId) {
       exitInlineEditingAndPruneEmpty(null);
     }
@@ -1299,9 +1301,11 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
     itemGestureRef.current = null;
 
     if (g.moved) {
+      lastGestureMovedRef.current = true;
       syncTextBoxMeasuredHeight(g.itemId);
       commitFromSnapshot(g.beforeDocSnapshot, docStateRef.current);
     } else if (options.activateInlineTextOnClick) {
+      lastGestureMovedRef.current = false;
       setSelectedId(g.itemId);
       setEditingTextId(g.itemId);
     }
@@ -2232,7 +2236,14 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                   data-testid="existing-pdf-text"
                   data-is-paragraph={txt.isParagraph ? 'true' : 'false'}
                   data-pdf-y={txt.y.toFixed(3)}
-                  onClick={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (toolMode === 'select' && !lastGestureMovedRef.current) {
+                      setSelectedId(txt.id);
+                      setEditingTextId(txt.id);
+                    }
+                    lastGestureMovedRef.current = false;
+                  }}
                   onPointerDown={(e) =>
                     beginItemGesture(e, {
                       itemId: txt.id,
@@ -2291,6 +2302,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                       </div>
                       <textarea
                         ref={inlineInputRef}
+                        autoFocus
                         rows={1}
                         value={txt.text}
                         aria-label="Edit PDF text inline"
@@ -2388,7 +2400,14 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                   }}
                   data-editable-item="true"
                   data-testid="added-pdf-text"
-                  onClick={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (toolMode === 'select' && !lastGestureMovedRef.current) {
+                      setSelectedId(item.id);
+                      setEditingTextId(item.id);
+                    }
+                    lastGestureMovedRef.current = false;
+                  }}
                   onPointerDown={(e) =>
                     beginItemGesture(e, {
                       itemId: item.id,
@@ -2446,6 +2465,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                       </div>
                       <textarea
                         ref={inlineInputRef}
+                        autoFocus
                         rows={1}
                         value={item.text}
                         placeholder="Type text..."
