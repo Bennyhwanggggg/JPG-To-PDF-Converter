@@ -1,0 +1,349 @@
+#!/usr/bin/env python3
+"""Automated CI/CD workflow and documentation validation suite.
+
+Kept in `scripts/validate_ci_and_docs.py` to avoid path overlap with `tests/`
+owned by the parallel CLI feature branch. Executed on every CI run.
+"""
+
+from __future__ import annotations
+
+import re
+import sys
+import unittest
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+CI_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "ci.yml"
+PAGES_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "deploy-pages.yml"
+
+# Sibling parallel PR targets that may be linked before or after merge.
+SIBLING_PR_ALLOWLIST = {
+    (REPO_ROOT / "docs" / "CLI.md").resolve(),
+    (REPO_ROOT / "docs" / "WEB_STUDIO.md").resolve(),
+}
+
+EXPECTED_DOC_SECTIONS: dict[str, list[str]] = {
+    "README.md": [
+        "# JPG-To-PDF-Converter",
+        "## Key Capabilities",
+        "## Quickstart",
+        "## Documentation Index",
+    ],
+    "docs/COMPETITIVE_RESEARCH.md": [
+        "# Competitive Research",
+        "## 1. Executive Summary",
+        "## 3. Online Web Tools Landscape",
+        "## 4. CLI & Open-Source Library Landscape",
+        "## 6. Concrete Product Decisions Adopted for v2.0",
+    ],
+    "docs/PRD.md": [
+        "# Product Requirements Document",
+        "## 1. Product Vision & Objectives",
+        "## 2. Target User Personas",
+        "## 3. Supported Format Matrix",
+        "## 4. Core Functional Workflows & Requirements",
+    ],
+    "docs/ARCHITECTURE.md": [
+        "# System Architecture",
+        "## 1. High-Level System Overview",
+        "## 2. Python CLI Architecture",
+        "## 3. Static Client-Side Web Studio Architecture",
+        "## 4. CI/CD & GitHub Pages Hosting Pipeline",
+    ],
+    "docs/TESTING.md": [
+        "# Multi-Layer Testing & Quality Strategy",
+        "## 1. Testing Philosophy & Pyramid",
+        "## 3. Layer 2: Python CLI `pytest` Suite",
+        "## 4. Layer 3 & 4: Web Studio Test Suites",
+        "## 5. GitHub Actions CI Enforcement",
+    ],
+    "docs/CHANGELOG.md": [
+        "# Changelog",
+        "## [2.0.0]",
+        "## [1.0.0] - 2019-12-17",
+    ],
+}
+
+FENCED_CODE_BLOCK_RE = re.compile(r"```[\s\S]*?```", re.MULTILINE)
+INLINE_LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
+REF_LINK_DEF_RE = re.compile(r"^\s*\[[^\]]+\]:\s*(\S+)", re.MULTILINE)
+
+
+def load_workflow(path: Path) -> dict[Any, Any]:
+    with path.open("r", encoding="utf-8") as fh:
+        parsed = yaml.safe_load(fh)
+    if not isinstance(parsed, dict):
+        raise AssertionError(f"{path} did not parse into a YAML mapping")
+    return parsed
+
+
+def get_triggers(workflow: dict[Any, Any]) -> dict[str, Any]:
+    """Handle PyYAML's YAML 1.1 parsing where unquoted `on:` becomes `True`."""
+    triggers = workflow.get("on")
+    if triggers is None and True in workflow:
+        triggers = workflow[True]
+    if not isinstance(triggers, dict):
+        raise AssertionError(f"Expected mapping for workflow triggers, got: {triggers!r}")
+    return triggers
+
+
+def extract_markdown_links(markdown_text: str) -> list[str]:
+    stripped = FENCED_CODE_BLOCK_RE.sub("", markdown_text)
+    targets: list[str] = []
+    for raw in INLINE_LINK_RE.findall(stripped):
+        cleaned = raw.strip()
+        if cleaned.startswith("<") and cleaned.endswith(">"):
+            cleaned = cleaned[1:-1].strip()
+        else:
+            cleaned = cleaned.split()[0]
+        targets.append(cleaned)
+    for raw in REF_LINK_DEF_RE.findall(stripped):
+        targets.append(raw.strip().strip("<>"))
+    return targets
+
+
+class WorkflowValidationTests(unittest.TestCase):
+    """Validate `.github/workflows/ci.yml` and `.github/workflows/deploy-pages.yml`."""
+
+    def test_workflows_exist_and_parse_cleanly(self) -> None:
+        self.assertTrue(CI_WORKFLOW.is_file(), f"Missing {CI_WORKFLOW}")
+        self.assertTrue(PAGES_WORKFLOW.is_file(), f"Missing {PAGES_WORKFLOW}")
+        ci = load_workflow(CI_WORKFLOW)
+        pages = load_workflow(PAGES_WORKFLOW)
+        self.assertIn("jobs", ci)
+        self.assertIn("jobs", pages)
+
+    def test_ci_triggers_on_master_and_main_push_and_pr(self) -> None:
+        triggers = get_triggers(load_workflow(CI_WORKFLOW))
+        for event in ("push", "pull_request"):
+            self.assertIn(event, triggers, f"ci.yml missing `{event}` trigger")
+            branches = triggers[event].get("branches", [])
+            self.assertIn("master", branches, f"ci.yml `{event}` missing `master`")
+            self.assertIn("main", branches, f"ci.yml `{event}` missing `main`")
+
+    def test_pages_triggers_on_master_main_and_workflow_dispatch(self) -> None:
+        triggers = get_triggers(load_workflow(PAGES_WORKFLOW))
+        self.assertIn("push", triggers)
+        branches = triggers["push"].get("branches", [])
+        self.assertIn("master", branches)
+        self.assertIn("main", branches)
+        self.assertIn("workflow_dispatch", triggers)
+
+    def test_zero_job_level_if_expressions_use_hashfiles(self) -> None:
+        for wf_path in (CI_WORKFLOW, PAGES_WORKFLOW):
+            wf = load_workflow(wf_path)
+            for job_id, job_cfg in wf.get("jobs", {}).items():
+                job_if = str(job_cfg.get("if", ""))
+                self.assertNotIn(
+                    "hashFiles",
+                    job_if,
+                    f"{wf_path.name} job `{job_id}` uses disallowed job-level hashFiles(): {job_if}",
+                )
+
+    def test_ci_python_and_web_jobs_configuration(self) -> None:
+        ci = load_workflow(CI_WORKFLOW)
+        jobs = ci["jobs"]
+        self.assertIn("python-cli", jobs)
+        self.assertIn("web-studio", jobs)
+
+        py_steps = jobs["python-cli"]["steps"]
+        setup_py = next(
+            (s for s in py_steps if str(s.get("uses", "")).startswith("actions/setup-python@v5")),
+            None,
+        )
+        self.assertIsNotNone(setup_py, "python-cli missing actions/setup-python@v5")
+        assert setup_py is not None
+        self.assertEqual(str(setup_py["with"].get("python-version")), "3.12")
+        self.assertEqual(setup_py["with"].get("cache"), "pip")
+        self.assertEqual(setup_py["with"].get("cache-dependency-path"), "requirements.txt")
+
+        py_runs = "\n".join(str(s.get("run", "")) for s in py_steps)
+        self.assertIn("scripts/validate_ci_and_docs.py", py_runs)
+        self.assertIn("py_compile main.py", py_runs)
+        self.assertIn("pytest", py_runs)
+
+        web_steps = jobs["web-studio"]["steps"]
+        setup_node = next(
+            (s for s in web_steps if str(s.get("uses", "")).startswith("actions/setup-node@v4")),
+            None,
+        )
+        self.assertIsNotNone(setup_node, "web-studio missing actions/setup-node@v4")
+        assert setup_node is not None
+        self.assertEqual(str(setup_node["with"].get("node-version")), "22")
+
+        build_step = next(
+            (s for s in web_steps if "npm run build" in str(s.get("run", ""))),
+            None,
+        )
+        self.assertIsNotNone(build_step, "web-studio missing `npm run build` step")
+        assert build_step is not None
+        self.assertEqual(
+            build_step.get("env", {}).get("VITE_BASE_PATH"),
+            "/JPG-To-PDF-Converter/",
+        )
+
+        e2e_step = next(
+            (s for s in web_steps if "npm run test:e2e" in str(s.get("run", ""))),
+            None,
+        )
+        self.assertIsNotNone(e2e_step, "web-studio missing `npm run test:e2e` step")
+        assert e2e_step is not None
+        self.assertEqual(
+            str(e2e_step.get("env", {}).get("CI")).lower(),
+            "true",
+            "Playwright E2E step must explicitly set env.CI to 'true'",
+        )
+
+    def test_deploy_pages_permissions_concurrency_and_enablement(self) -> None:
+        pages = load_workflow(PAGES_WORKFLOW)
+        perms = pages.get("permissions", {})
+        self.assertEqual(perms.get("contents"), "read")
+        self.assertEqual(perms.get("pages"), "write")
+        self.assertEqual(perms.get("id-token"), "write")
+
+        concurrency = pages.get("concurrency", {})
+        self.assertEqual(concurrency.get("group"), "pages")
+        self.assertIs(concurrency.get("cancel-in-progress"), False)
+
+        build_steps = pages["jobs"]["build"]["steps"]
+        cfg_pages = next(
+            (
+                s
+                for s in build_steps
+                if str(s.get("uses", "")).startswith("actions/configure-pages@v5")
+            ),
+            None,
+        )
+        self.assertIsNotNone(cfg_pages, "deploy-pages.yml missing actions/configure-pages@v5")
+        assert cfg_pages is not None
+        self.assertIs(
+            cfg_pages.get("with", {}).get("enablement"),
+            True,
+            "actions/configure-pages@v5 must set `with.enablement: true` for first-deploy Pages provisioning",
+        )
+
+        upload_step = next(
+            (
+                s
+                for s in build_steps
+                if str(s.get("uses", "")).startswith("actions/upload-pages-artifact@v3")
+            ),
+            None,
+        )
+        self.assertIsNotNone(upload_step, "deploy-pages.yml missing actions/upload-pages-artifact@v3")
+
+        deploy_steps = pages["jobs"]["deploy"]["steps"]
+        deploy_step = next(
+            (
+                s
+                for s in deploy_steps
+                if str(s.get("uses", "")).startswith("actions/deploy-pages@v4")
+            ),
+            None,
+        )
+        self.assertIsNotNone(deploy_step, "deploy-pages.yml missing actions/deploy-pages@v4")
+
+
+class DocumentationValidationTests(unittest.TestCase):
+    """Validate required documentation files, sections, and relative Markdown links."""
+
+    def test_required_docs_exist_and_have_expected_sections(self) -> None:
+        for rel_path, expected_headings in EXPECTED_DOC_SECTIONS.items():
+            full_path = REPO_ROOT / rel_path
+            self.assertTrue(full_path.is_file(), f"Missing required doc: {rel_path}")
+            content = full_path.read_text(encoding="utf-8")
+            self.assertGreater(len(content.strip()), 200, f"Doc unexpectedly short: {rel_path}")
+            for heading in expected_headings:
+                self.assertIn(
+                    heading,
+                    content,
+                    f"Expected heading `{heading}` not found in {rel_path}",
+                )
+
+    def test_pm_and_architecture_alignment_contracts(self) -> None:
+        readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+        prd = (REPO_ROOT / "docs" / "PRD.md").read_text(encoding="utf-8")
+        arch = (REPO_ROOT / "docs" / "ARCHITECTURE.md").read_text(encoding="utf-8")
+        testing = (REPO_ROOT / "docs" / "TESTING.md").read_text(encoding="utf-8")
+
+        # HEIC/HEIF browser-dependency + CLI pillow-heif fallback clarity
+        for name, text in (("README.md", readme), ("docs/PRD.md", prd)):
+            self.assertIn("HEIC", text, f"{name} must clarify HEIC/HEIF behavior")
+            self.assertIn("pillow-heif", text, f"{name} must point to CLI pillow-heif fallback")
+
+        # CLI package structure alignment
+        for module_name in (
+            "__init__.py",
+            "cli.py",
+            "image_to_pdf.py",
+            "pdf_to_image.py",
+            "pdf_ops.py",
+            "utils.py",
+            "jpg2pdf",
+            "imgpdf",
+        ):
+            self.assertIn(module_name, arch, f"docs/ARCHITECTURE.md missing `{module_name}`")
+
+        # Corrupt/unsupported file error-feedback testing requirement
+        self.assertIn("corrupt", testing.lower())
+        self.assertIn("pillow-heif", testing)
+
+    def test_all_relative_markdown_links_resolve(self) -> None:
+        md_files = [REPO_ROOT / "README.md", *sorted((REPO_ROOT / "docs").glob("*.md"))]
+        broken_links: list[str] = []
+
+        for md_file in md_files:
+            text = md_file.read_text(encoding="utf-8")
+            for raw_target in extract_markdown_links(text):
+                if (
+                    not raw_target
+                    or raw_target.startswith(("#", "http://", "https://", "mailto:", "data:"))
+                ):
+                    continue
+                path_part = raw_target.split("#", 1)[0].split("?", 1)[0]
+                if not path_part:
+                    continue
+                resolved = (md_file.parent / path_part).resolve()
+                if resolved.exists() or resolved in SIBLING_PR_ALLOWLIST:
+                    continue
+                broken_links.append(
+                    f"{md_file.relative_to(REPO_ROOT)} -> {raw_target} (expected {resolved})"
+                )
+
+        self.assertEqual(
+            broken_links,
+            [],
+            "Broken relative Markdown links detected:\n  " + "\n  ".join(broken_links),
+        )
+
+
+class ValidatorHelperSelfTests(unittest.TestCase):
+    """Self-tests for PyYAML 1.1 `on:` handling and Markdown link extraction."""
+
+    def test_get_triggers_handles_yaml_1_1_boolean_true_key(self) -> None:
+        raw_yaml = "on:\n  push:\n    branches: [master, main]\njobs: {}\n"
+        parsed = yaml.safe_load(raw_yaml)
+        self.assertIn(True, parsed)
+        triggers = get_triggers(parsed)
+        self.assertEqual(triggers["push"]["branches"], ["master", "main"])
+
+    def test_extract_markdown_links_ignores_fenced_code_blocks(self) -> None:
+        sample = (
+            "See [PRD](./PRD.md#vision) and [Testing](<docs/TESTING.md>).\n"
+            "```markdown\n"
+            "[Ignored](nonexistent/inside-fence.md)\n"
+            "```\n"
+            "[ref]: ./ARCHITECTURE.md\n"
+        )
+        extracted = extract_markdown_links(sample)
+        self.assertEqual(extracted, ["./PRD.md#vision", "docs/TESTING.md", "./ARCHITECTURE.md"])
+
+
+if __name__ == "__main__":
+    suite = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])
+    runner = unittest.TextTestRunner(verbosity=2 if "-v" in sys.argv or "--verbose" in sys.argv else 1)
+    result = runner.run(suite)
+    sys.exit(0 if result.wasSuccessful() else 1)
