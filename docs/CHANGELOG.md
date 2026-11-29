@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [3.3.0] - 2026-11-29
+
+### Overview
+Full **100% Offline Progressive Web App (PWA) & Cross-Platform Native App Installation** release for **OpenPDF** ([https://openpdf.bennyhwang.me/](https://openpdf.bennyhwang.me/)) — ensuring all 17 client-side PDF tools (`merge-pdf` through `compare-pdf`) load and execute with zero internet connection via build-time Service Worker precaching (`sw.js` + `pdf.worker*.mjs`), paired with desktop OS `file_handlers`, Home Screen / Dock `shortcuts`, raster PNG icons, and platform-adaptive install UX ([`docs/PWA_OFFLINE.md`](./PWA_OFFLINE.md)).
+
+### Added
+- **Offline PWA & Native Install Specification (`docs/PWA_OFFLINE.md`):**
+  - Documented build-time Service Worker (`dist/sw.js`) precache manifest injection covering `/`, all 17 `/<slug>/` routes, hashed `/assets/*.js` & `/assets/*.css` bundles, and the hashed **`pdf.worker*.mjs`** Web Worker, using deterministic content-hashed `CACHE_NAME` versioning, Cache-First for immutable hashed assets, Network-First with instant Precached Shell fallback for HTML navigations, automatic stale cache cleanup on `activate`, and non-intrusive `SKIP_WAITING` update notifications.
+  - Documented cross-platform installability via `manifest.webmanifest` (`display: "standalone"`, `display_override: ["window-controls-overlay", "standalone", "minimal-ui"]`), separate `any` (`icon-192.png`, `icon-512.png`, `favicon.svg`) and `maskable` (`icon-maskable-512.png`) icons, `180×180` `apple-touch-icon.png` for iOS/iPadOS Home Screen, 4 jump-list `shortcuts` (`Merge PDF`, `Edit PDF`, `Sign PDF`, `Compress PDF`), and Desktop OS `file_handlers` (`window.launchQueue.setConsumer` opening `.pdf` and image files directly from Finder / Explorer into OpenPDF).
+  - Documented 1-click `beforeinstallprompt` native install on Chrome/Edge/Android, tailored visual **Add to Home Screen / Add to Dock** sheet on iOS/iPadOS Mobile Safari and macOS Safari, automatic hiding when running in `standalone` mode, Dynamic Island / notch safe-area insets, and live **Offline Ready / Offline Mode** (`navigator.onLine`) status indicators.
+- **Automated PWA Build & Spec Validation (`scripts/validate_ci_and_docs.py` & `docs/TESTING.md`):**
+  - Added `docs/PWA_OFFLINE.md` section, token, and relative link checks plus `test_built_pwa_artifacts_when_sw_present` (guarded on `web/dist/sw.js` for staged parallel PRs, with full `tempfile` self-tests) verifying `dist/sw.js` (`assets/` + `pdf.worker` + all 17 tool routes), valid `\x89PNG\r\n\x1a\n` PNG magic bytes & `IHDR` headers on `apple-touch-icon.png` / `icon-192.png` / `icon-512.png` / `icon-maskable-512.png`, and `dist/manifest.webmanifest` (`display == "standalone"`, `192x192` + `512x512` + `maskable` PNG icons, `shortcuts`, and `file_handlers`).
+
+### Changed
+- Updated [README (`../README.md`)](../README.md), [System Architecture (`docs/ARCHITECTURE.md`)](./ARCHITECTURE.md), [Product Requirements (`docs/PRD.md`)](./PRD.md), [Mobile Safari & Responsive UX (`docs/MOBILE_UX.md`)](./MOBILE_UX.md), and [Testing Strategy (`docs/TESTING.md`)](./TESTING.md) for v3.3 Offline PWA capabilities while keeping all live canonical URLs on `https://openpdf.bennyhwang.me/`.
+
+---
+
 ## [3.1.0] - 2026-11-29
 
 ### Overview
