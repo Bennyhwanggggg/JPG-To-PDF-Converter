@@ -95,9 +95,12 @@ jobs:
       - name: Build Web Studio for GitHub Pages
         if: steps.check_web.outputs.exists == 'true'
         working-directory: web
-        env:
-          VITE_BASE_PATH: /JPG-To-PDF-Converter/
-        run: npm run build
+        run: |
+          if [ -f public/CNAME ]; then
+            VITE_BASE_PATH=/ npm run build
+          else
+            VITE_BASE_PATH=/JPG-To-PDF-Converter/ npm run build
+          fi
 
       - name: Check Playwright E2E script
         id: check_e2e
@@ -120,4 +123,9 @@ jobs:
         working-directory: web
         env:
           CI: "true"
-        run: npm run test:e2e
+        run: |
+          if [ -f public/CNAME ]; then
+            VITE_BASE_PATH=/ npm run test:e2e
+          else
+            npm run test:e2e
+          fi

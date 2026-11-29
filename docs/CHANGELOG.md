@@ -6,10 +6,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [3.1.0] - 2026-11-29
+
+### Overview
+Custom domain migration of **OpenPDF** to **[https://openpdf.bennyhwang.me/](https://openpdf.bennyhwang.me/)** (`VITE_BASE_PATH=/`, `CNAME`, `.nojekyll`, `.well-known/**`) paired with OpenPDF's complete **Agent-First & `Is Agentic` Architecture ([`docs/AGENTIC_DESIGN.md`](./AGENTIC_DESIGN.md))**.
+
+### Added
+- **Agent-First & `Is Agentic` Architecture Specification (`docs/AGENTIC_DESIGN.md`):**
+  - Documented all `Is Agentic` (`is-agentic.com`) Essential (`80`-pt), Recommended (`20`-pt), and static-deployable Bonus (`+5`-pt) checks (`<meta name="is-agentic-site-type" content="app">`, `llms.txt`, `llms-full.txt`, `llms.md`, `agents.md`, `pricing.md`, `/index.md` + 17 `/<tool-slug>.md` Markdown twins with YAML frontmatter, `.well-known/agent-skills/index.json` v0.2.0 SHA-256 manifest, `.well-known/ard.json`, `.well-known/ai-catalog.json`, `.well-known/agent-card.json`, `.well-known/api-catalog`, `agent-tools.json` JSON Schema catalog, AI-crawler `robots.txt`, and `<lastmod>` `sitemap.xml`).
+  - Specified the `window.openpdf` global JavaScript SDK (`listTools()`, `inspectPdf()`, `run(toolSlug, input)`, `loadIntoUi()`, `exportCurrentUi()`), WebMCP (`document.modelContext` + `navigator.modelContext`) client-side tool registration, deterministic `data-agent-*` DOM contract, URL query deep-linking (`?sample=1`, `?level=extreme`, `?dpi=300`, `?mode=agent`), and companion Python CLI (`imgpdf`) parity.
+
+### Changed
+- **Custom Domain CI/CD & Documentation Migration (`.github/workflows/deploy-pages.yml`, `.github/workflows/ci.yml`, `README.md`, `docs/*.md`, `scripts/validate_ci_and_docs.py`):**
+  - Migrated GitHub Pages deployment to root `VITE_BASE_PATH=/` at `https://openpdf.bennyhwang.me/` (preserving `CNAME`, `.nojekyll`, and `.well-known/**` in `web/dist`, with `public/CNAME` transitional auto-detection in `ci.yml`).
+  - Updated all canonical live URLs across `README.md` and `docs/{SEO_STRATEGY,PRD,ARCHITECTURE,COMPETITIVE_RESEARCH,MOBILE_UX,TESTING,CHANGELOG}.md` to `https://openpdf.bennyhwang.me/`, and expanded `scripts/validate_ci_and_docs.py` to enforce custom-domain root workflows, `docs/AGENTIC_DESIGN.md`, zero stale `*.github.io` subpath links, and `CNAME`/`llms.txt`/`llms-full.txt` dist artifacts.
+
+---
+
 ## [3.0.0] - 2026-11-29
 
 ### Overview
-Major expansion and rebrand of the client-side web application to **OpenPDF** (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/`) — delivering **all 17 essential PDF tools 100% free, unlimited, ad-free, sign-up-free, watermark-free, and 100% client-side in browser memory (zero server uploads)**, paired with build-time **static route pre-rendering (`dist/<tool-slug>/index.html`)** and structured-data SEO for GitHub Pages.
+Major expansion and rebrand of the client-side web application to **OpenPDF** (`https://openpdf.bennyhwang.me/`) — delivering **all 17 essential PDF tools 100% free, unlimited, ad-free, sign-up-free, watermark-free, and 100% client-side in browser memory (zero server uploads)**, paired with build-time **static route pre-rendering (`dist/<tool-slug>/index.html`)** and structured-data SEO for GitHub Pages.
 
 ### Added
 - **OpenPDF 17-Tool Client-Side Suite Specification (`docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/COMPETITIVE_RESEARCH.md`, `README.md`):**
@@ -63,7 +80,7 @@ Mobile Safari & responsive desktop UX overhaul inspired by competitive teardowns
 ## [2.0.0] - 2026-11-29
 
 ### Overview
-Major architectural evolution transforming the repository from a hardcoded single-folder `.jpg` script into a **full multi-format Python CLI (`imgpdf` / `jpg2pdf`)** and a **100% client-side Static Web Studio** hosted on GitHub Pages (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/`), backed by automated CI/CD verification.
+Major architectural evolution transforming the repository from a hardcoded single-folder `.jpg` script into a **full multi-format Python CLI (`imgpdf` / `jpg2pdf`)** and a **100% client-side Static Web Studio** hosted on GitHub Pages (`https://openpdf.bennyhwang.me/`), backed by automated CI/CD verification.
 
 ### Added
 - **Competitive Research & Technical Documentation Suite (`docs/`):**

@@ -1,8 +1,8 @@
 # Multi-Layer Testing & Quality Strategy: OpenPDF v3.0 & CLI
 
-> **Document Status:** Approved (OpenPDF v3.0 — 17-Tool Verification, Permanent Redaction, Static SEO & WebKit CI)  
-> **Brand:** **OpenPDF** (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/`)  
-> **Related Docs:** [SEO Strategy (`SEO_STRATEGY.md`)](./SEO_STRATEGY.md) · [Mobile & Responsive UX (`MOBILE_UX.md`)](./MOBILE_UX.md) · [Product Requirements (`PRD.md`)](./PRD.md) · [Architecture (`ARCHITECTURE.md`)](./ARCHITECTURE.md) · [Competitive Research (`COMPETITIVE_RESEARCH.md`)](./COMPETITIVE_RESEARCH.md) · [Changelog (`CHANGELOG.md`)](./CHANGELOG.md)
+> **Document Status:** Approved (OpenPDF v3.1 — 17-Tool Verification, Agentic SDK, Custom Domain, Permanent Redaction, Static SEO & WebKit CI)  
+> **Brand:** **OpenPDF** (`https://openpdf.bennyhwang.me/`)  
+> **Related Docs:** [Agent-First Design (`AGENTIC_DESIGN.md`)](./AGENTIC_DESIGN.md) · [SEO Strategy (`SEO_STRATEGY.md`)](./SEO_STRATEGY.md) · [Mobile & Responsive UX (`MOBILE_UX.md`)](./MOBILE_UX.md) · [Product Requirements (`PRD.md`)](./PRD.md) · [Architecture (`ARCHITECTURE.md`)](./ARCHITECTURE.md) · [Competitive Research (`COMPETITIVE_RESEARCH.md`)](./COMPETITIVE_RESEARCH.md) · [Changelog (`CHANGELOG.md`)](./CHANGELOG.md)
 
 ---
 
@@ -33,8 +33,8 @@ PDF software fails most dangerously when it loses user content silently, leaks s
 Executed via `python3 scripts/validate_ci_and_docs.py -v` (and discoverable via `pytest`), this suite guards repository contracts:
 
 - **GitHub Actions Workflow Schema & Safety (when `.github/workflows/` is present):** Parses `ci.yml` and `deploy-pages.yml` cleanly (handling PyYAML 1.1 `on:` -> `True`), verifies `master` + `main` triggers, forbids job-level `hashFiles(...)` expressions, asserts GitHub Pages OIDC permissions + `actions/configure-pages@v5` (`enablement: true`), and verifies dual-engine `npx playwright install --with-deps chromium webkit`.
-- **OpenPDF Brand & 17-Tool Slug Completeness:** Verifies `README.md`, `docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/COMPETITIVE_RESEARCH.md`, and `docs/SEO_STRATEGY.md` document **OpenPDF**, its core guarantees (100% Free, Unlimited, No Sign-Ups, No Ads, No Watermarks, 100% Client-Side / Zero Server Uploads), and **all 17 canonical tool slugs** (`merge-pdf`, `split-pdf`, `organise-pdf`, `jpg-to-pdf`, `pdf-to-jpg`, `compress-pdf`, `unlock-pdf`, `pdf-scanner`, `edit-pdf`, `sign-pdf`, `page-numbers`, `watermark-pdf`, `crop-pdf`, `rotate-pdf`, `html-to-pdf`, `redact-pdf`, `compare-pdf`).
-- **SEO & Mobile Safari Specification Contracts:** Verifies [`docs/SEO_STRATEGY.md`](./SEO_STRATEGY.md) covers build-time static route pre-rendering (`dist/<tool-slug>/index.html`, `200 OK`), `<title>`, `<meta name="description">`, `rel="canonical"`, `og:*`, `twitter:*`, JSON-LD (`WebApplication` with `"price": "0"` + `FAQPage`), `sitemap.xml`, `robots.txt`, and `manifest.webmanifest`, alongside [`docs/MOBILE_UX.md`](./MOBILE_UX.md) contracts (`100dvh`, `safe-area-inset`, `>= 16px` inputs, `touch-action: none`, `navigator.share`).
+- **OpenPDF Brand, Custom Domain (`https://openpdf.bennyhwang.me/`) & 17-Tool Slug Completeness:** Verifies `README.md`, `docs/AGENTIC_DESIGN.md`, `docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/COMPETITIVE_RESEARCH.md`, and `docs/SEO_STRATEGY.md` document **OpenPDF**, its custom domain `https://openpdf.bennyhwang.me/`, its core guarantees (100% Free, Unlimited, No Sign-Ups, No Ads, No Watermarks, 100% Client-Side / Zero Server Uploads), and **all 17 canonical tool slugs** (`merge-pdf`, `split-pdf`, `organise-pdf`, `jpg-to-pdf`, `pdf-to-jpg`, `compress-pdf`, `unlock-pdf`, `pdf-scanner`, `edit-pdf`, `sign-pdf`, `page-numbers`, `watermark-pdf`, `crop-pdf`, `rotate-pdf`, `html-to-pdf`, `redact-pdf`, `compare-pdf`) with zero stale `*.github.io` subpath links.
+- **Agentic, SEO & Mobile Safari Specification Contracts:** Verifies [`docs/AGENTIC_DESIGN.md`](./AGENTIC_DESIGN.md) (`Is Agentic` checks, `llms.txt`, `llms-full.txt`, `.md` twins, `.well-known/`, `window.openpdf`, WebMCP, `data-agent-*`, URL deep-links) and [`docs/SEO_STRATEGY.md`](./SEO_STRATEGY.md) (`dist/<tool-slug>/index.html`, `200 OK`, `<title>`, `<meta name="description">`, `rel="canonical"`, `og:*`, `twitter:*`, JSON-LD `WebApplication` with `"price": "0"` + `FAQPage`, `sitemap.xml`, `robots.txt`, `manifest.webmanifest`) alongside [`docs/MOBILE_UX.md`](./MOBILE_UX.md) contracts (`100dvh`, `safe-area-inset`, `>= 16px` inputs, `touch-action: none`, `navigator.share`).
 - **Relative Markdown Link Resolution:** Verifies every relative Markdown link across `README.md` and `docs/*.md` resolves on disk (with allowlisted sibling-PR paths `docs/CLI.md` and `docs/WEB_STUDIO.md` prior to merge).
 
 ---
@@ -73,7 +73,7 @@ Programmatic temporary-directory fixtures verify the `imgpdf/` + `main.py` Pytho
 ### 4.2 Dual-Engine End-to-End Browser Suite (`Playwright` on Chromium & WebKit Mobile Safari)
 
 - **`chromium` (Desktop Chrome, `1280 × 800`) & `mobile-safari` (`webkit` iPhone `390 × 844`, `320 × 568`, `844 × 390`):**
-  1. **Direct Cold Route Navigation (`HTTP 200 OK`):** Navigate directly to `/JPG-To-PDF-Converter/merge-pdf/`, `/compress-pdf/`, `/redact-pdf/`, `/sign-pdf/`, `/compare-pdf/`, etc., verifying HTTP `200`, matching `<h1>` and `document.title`, and instant interactive workspace hydration.
+  1. **Direct Cold Route Navigation (`HTTP 200 OK`):** Navigate directly to `/merge-pdf/`, `/compress-pdf/`, `/redact-pdf/`, `/sign-pdf/`, `/compare-pdf/`, etc., verifying HTTP `200`, matching `<h1>` and `document.title`, `window.openpdf` SDK availability, and instant interactive workspace hydration.
   2. **End-to-End Tool Workflows:** Exercise representative end-to-end journeys across Merge/Organise, JPG<->PDF, Compress (verifying `%` saved badge), Sign/Edit, Permanent Redact, and Compare (downloading Comparison Report PDF).
   3. **Mobile Safari Ergonomics (`webkit`):** Assert zero horizontal overflow (`scrollWidth <= innerWidth`), `font-size >= 16px` on mobile inputs/selects/textareas, `>= 44×44px` touch targets, `< lg` sticky bottom dock + slide-up bottom sheet, Pointer-Event drag handles & signature pad drawing, and Undo/Redo recovery.
   4. **Strict Zero-Upload Privacy Guard:** Intercept all `page.on('request', ...)` events across the entire E2E run and assert **zero external network requests** outside `localhost` / `127.0.0.1` during file ingestion, decryption, redaction, preview, and export.
@@ -85,12 +85,12 @@ Programmatic temporary-directory fixtures verify the `imgpdf/` + `main.py` Pytho
 ### 5.1 CI Execution Configuration (`.github/workflows/ci.yml`)
 
 1. **`python-cli` (`ubuntu-latest`, Python `3.12`):** Runs `python scripts/validate_ci_and_docs.py -v`, `python -m py_compile main.py`, and `pytest -v`.
-2. **`web-studio` (`ubuntu-latest`, Node `22`):** Runs `npm ci`, `npm run typecheck`, `npm test`, `VITE_BASE_PATH=/JPG-To-PDF-Converter/ npm run build` (including static 17-route SEO pre-rendering), `npx playwright install --with-deps chromium webkit`, and `CI=true npm run test:e2e`.
+2. **`web-studio` (`ubuntu-latest`, Node `22`):** Runs `npm ci`, `npm run typecheck`, `npm test`, `VITE_BASE_PATH=/ npm run build` (auto-detecting `public/CNAME` for clean parallel-PR transition and pre-rendering all 17 SEO + Markdown twin routes), `npx playwright install --with-deps chromium webkit`, and `CI=true npm run test:e2e`.
 
 ### 5.2 Local Pre-Push Developer Checklist
 
 ```bash
-# 1. Validate CI/Pages workflows, OpenPDF 17-slug parity, SEO spec & Markdown links
+# 1. Validate CI/Pages workflows, OpenPDF 17-slug parity, Agentic/SEO specs & Markdown links
 python3 scripts/validate_ci_and_docs.py -v
 
 # 2. Run Python pytest verification
@@ -101,7 +101,7 @@ cd web
 npm ci
 npm run typecheck
 npm test
-VITE_BASE_PATH=/JPG-To-PDF-Converter/ npm run build
+VITE_BASE_PATH=/ npm run build
 npx playwright install --with-deps chromium webkit
 CI=true npm run test:e2e
 ```

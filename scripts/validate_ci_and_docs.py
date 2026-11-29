@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Automated CI/CD workflow, OpenPDF v3.0 17-tool parity, SEO spec, and docs validator.
+"""Automated CI/CD workflow, Custom Domain, Is Agentic spec, SEO, and docs validator.
 
 Kept in `scripts/validate_ci_and_docs.py` to avoid path overlap with `tests/`
 and `web/` owned by parallel feature branches. Executed on every CI run via
@@ -24,7 +24,15 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 CI_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "ci.yml"
 PAGES_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "deploy-pages.yml"
 WEB_DIST = REPO_ROOT / "web" / "dist"
-CANONICAL_BASE_URL = "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/"
+WEB_PUBLIC_CNAME = REPO_ROOT / "web" / "public" / "CNAME"
+
+CUSTOM_DOMAIN_HOST = "openpdf.bennyhwang.me"
+CANONICAL_BASE_URL = f"https://{CUSTOM_DOMAIN_HOST}/"
+LEGACY_GITHUB_IO_PREFIX = "bennyhwanggggg.github.io/JPG-To-PDF-Converter"
+TRANSITIONAL_BASE_URLS: tuple[str, ...] = (
+    CANONICAL_BASE_URL,
+    f"https://{LEGACY_GITHUB_IO_PREFIX}/",
+)
 
 # Sibling parallel PR targets that may be linked before or after merge into master.
 SIBLING_PR_ALLOWLIST = {
@@ -61,6 +69,17 @@ EXPECTED_DOC_SECTIONS: dict[str, list[str]] = {
         "## Key Capabilities",
         "## Quickstart",
         "## Documentation Index",
+    ],
+    "docs/AGENTIC_DESIGN.md": [
+        "# Agent-First Architecture & `Is Agentic` Specification",
+        "## 1. Executive Summary & Zero-Backend Agent-First Philosophy",
+        "## 2. `Is Agentic` Scoring Methodology & Static-Pages Signal Matrix",
+        "## 3. Static Discovery Artifacts (`llms.txt`, `.md` Twins, `.well-known/` & `agent-tools.json`)",
+        "## 4. `window.openpdf` Global JavaScript SDK",
+        "## 5. WebMCP (`document.modelContext` & `navigator.modelContext`)",
+        "## 6. Deterministic `data-agent-*` DOM Contract & URL Query Deep-Linking",
+        "## 7. Companion Python CLI (`imgpdf` / `jpg2pdf`) for Terminal-Only Agents",
+        "## 8. Verification, CI Guards & Live `Is Agentic` Audit Protocol",
     ],
     "docs/SEO_STRATEGY.md": [
         "# SEO & Static Route Pre-Rendering Architecture: OpenPDF v3.0",
@@ -121,6 +140,7 @@ EXPECTED_DOC_SECTIONS: dict[str, list[str]] = {
     ],
     "docs/CHANGELOG.md": [
         "# Changelog",
+        "## [3.1.0]",
         "## [3.0.0]",
         "## [2.1.0]",
         "## [2.0.0]",
@@ -133,6 +153,7 @@ JSON_FENCE_RE = re.compile(r"```json\s*\n([\s\S]*?)```", re.MULTILINE)
 INLINE_LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
 REF_LINK_DEF_RE = re.compile(r"^\s*\[[^\]]+\]:\s*(\S+)", re.MULTILINE)
 PLAYWRIGHT_INSTALL_RE = re.compile(r"npx\s+playwright\s+install\s+([^\n;&|]+)")
+FENCE_LINE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})", re.MULTILINE)
 
 
 class _SeoHtmlInspector(HTMLParser):
@@ -196,23 +217,87 @@ def _collect_schema_types(node: Any) -> set[str]:
     return found
 
 
+def has_balanced_code_fences(markdown_text: str) -> bool:
+    """Verify CommonMark code fences open and close cleanly."""
+    open_marker: str | None = None
+    for match in FENCE_LINE_RE.finditer(markdown_text):
+        fence = match.group(1)
+        if open_marker is None:
+            open_marker = fence
+        elif fence[0] == open_marker[0] and len(fence) >= len(open_marker):
+            open_marker = None
+    return open_marker is None
+
+
 def validate_built_seo_dist(dist_dir: Path, tc: unittest.TestCase) -> None:
-    """Validate built `web/dist` static SEO artifacts (`sitemap.xml`, `robots.txt`, 18 HTML routes)."""
+    """Validate built `web/dist` static SEO & Is Agentic artifacts.
+
+    Before the sibling `web/` custom-domain PR merges (`llms.txt` absent),
+    accepts either `https://openpdf.bennyhwang.me/` or the transitional build
+    base URL consistently across `sitemap.xml` and all 18 HTML routes.
+    Once `dist/llms.txt` is present, strictly enforces `CNAME`, `.nojekyll`,
+    `llms.txt`, `llms-full.txt`, and `https://openpdf.bennyhwang.me/` canonicals.
+    """
     sitemap_path = dist_dir / "sitemap.xml"
     robots_path = dist_dir / "robots.txt"
+    llms_path = dist_dir / "llms.txt"
     tc.assertTrue(sitemap_path.is_file(), f"Missing {sitemap_path}")
     tc.assertTrue(robots_path.is_file(), f"Missing {robots_path}")
 
-    # 1. Validate sitemap.xml covers root + all 17 canonical tool URLs
+    has_agentic_dist = llms_path.is_file()
+
+    # 1. Determine active canonical base URL (strictly custom domain once llms.txt exists)
     root_xml = ET.fromstring(sitemap_path.read_text(encoding="utf-8"))
     locs = {
         (elem.text or "").strip().rstrip("/") + "/"
         for elem in root_xml.iter()
         if elem.tag.endswith("loc") and (elem.text or "").strip()
     }
-    tc.assertIn(CANONICAL_BASE_URL, locs, "sitemap.xml missing root OpenPDF hub URL")
+
+    if has_agentic_dist:
+        expected_base = CANONICAL_BASE_URL
+        cname_path = dist_dir / "CNAME"
+        nojekyll_path = dist_dir / ".nojekyll"
+        llms_full_path = dist_dir / "llms-full.txt"
+
+        tc.assertTrue(cname_path.is_file(), f"Missing {cname_path} alongside llms.txt")
+        tc.assertEqual(
+            cname_path.read_text(encoding="utf-8").strip(),
+            CUSTOM_DOMAIN_HOST,
+            f"{cname_path} must equal `{CUSTOM_DOMAIN_HOST}`",
+        )
+        tc.assertTrue(
+            nojekyll_path.is_file(),
+            f"Missing {nojekyll_path} (required so GitHub Pages serves /.well-known/**)",
+        )
+        tc.assertTrue(llms_full_path.is_file(), f"Missing {llms_full_path}")
+
+        llms_text = llms_path.read_text(encoding="utf-8")
+        llms_full_text = llms_full_path.read_text(encoding="utf-8")
+        tc.assertGreaterEqual(len(llms_text.strip()), 100, "llms.txt must have >= 100 chars")
+        tc.assertGreaterEqual(
+            len(llms_full_text.strip()), 200, "llms-full.txt must have >= 200 chars"
+        )
+        tc.assertIn(CANONICAL_BASE_URL, llms_text, "llms.txt must reference openpdf.bennyhwang.me")
+        tc.assertNotIn(
+            LEGACY_GITHUB_IO_PREFIX,
+            llms_text,
+            "llms.txt must not contain stale github.io subpath URLs",
+        )
+        for slug in ALL_17_TOOL_SLUGS:
+            tc.assertIn(slug, llms_text, f"llms.txt missing tool slug `{slug}`")
+    else:
+        matched_base = next((b for b in TRANSITIONAL_BASE_URLS if b in locs), None)
+        tc.assertIsNotNone(
+            matched_base,
+            f"sitemap.xml missing root OpenPDF hub URL (expected `{CANONICAL_BASE_URL}` in {sorted(locs)[:5]})",
+        )
+        assert matched_base is not None
+        expected_base = matched_base
+
+    tc.assertIn(expected_base, locs, f"sitemap.xml missing root URL `{expected_base}`")
     for slug in ALL_17_TOOL_SLUGS:
-        expected_loc = f"{CANONICAL_BASE_URL}{slug}/"
+        expected_loc = f"{expected_base}{slug}/"
         tc.assertIn(expected_loc, locs, f"sitemap.xml missing tool URL `{expected_loc}`")
 
     # 2. Validate robots.txt
@@ -220,12 +305,18 @@ def validate_built_seo_dist(dist_dir: Path, tc: unittest.TestCase) -> None:
     tc.assertIn("User-agent:", robots_text, "robots.txt missing `User-agent:` directive")
     tc.assertIn("Allow:", robots_text, "robots.txt missing `Allow:` directive")
     tc.assertIn("sitemap.xml", robots_text, "robots.txt must reference `sitemap.xml`")
+    if has_agentic_dist:
+        tc.assertIn(
+            f"{CANONICAL_BASE_URL}sitemap.xml",
+            robots_text,
+            "robots.txt Sitemap directive must point to https://openpdf.bennyhwang.me/sitemap.xml",
+        )
 
     # 3. Validate root index.html + all 17 <slug>/index.html static pre-rendered pages
     routes: list[tuple[str, Path, str]] = [
-        ("root", dist_dir / "index.html", CANONICAL_BASE_URL),
+        ("root", dist_dir / "index.html", expected_base),
         *[
-            (slug, dist_dir / slug / "index.html", f"{CANONICAL_BASE_URL}{slug}/")
+            (slug, dist_dir / slug / "index.html", f"{expected_base}{slug}/")
             for slug in ALL_17_TOOL_SLUGS
         ],
     ]
@@ -246,7 +337,7 @@ def validate_built_seo_dist(dist_dir: Path, tc: unittest.TestCase) -> None:
         tc.assertGreaterEqual(
             len(inspector.canonical_hrefs),
             1,
-            f"Missing `<link rel=\"canonical\">` in {html_path}",
+            f'Missing `<link rel="canonical">` in {html_path}',
         )
         normalized_canonical = inspector.canonical_hrefs[0].rstrip("/") + "/"
         tc.assertEqual(
@@ -258,7 +349,7 @@ def validate_built_seo_dist(dist_dir: Path, tc: unittest.TestCase) -> None:
         tc.assertGreaterEqual(
             len(inspector.ld_json_blocks),
             1,
-            f"Missing `<script type=\"application/ld+json\">` in {html_path}",
+            f'Missing `<script type="application/ld+json">` in {html_path}',
         )
         page_schema_types: set[str] = set()
         for raw_ld in inspector.ld_json_blocks:
@@ -352,6 +443,62 @@ class WorkflowValidationTests(unittest.TestCase):
                     f"{wf_path.name} job `{job_id}` uses disallowed job-level hashFiles(): {job_if}",
                 )
 
+    def test_workflows_use_custom_domain_root_base_path(self) -> None:
+        """Require `VITE_BASE_PATH` `/` in `deploy-pages.yml` and `VITE_BASE_PATH=/` in `ci.yml`."""
+        pages = load_workflow(PAGES_WORKFLOW)
+        pages_steps = pages["jobs"]["build"]["steps"]
+        pages_build_step = next(
+            (s for s in pages_steps if "npm run build" in str(s.get("run", ""))),
+            None,
+        )
+        self.assertIsNotNone(pages_build_step, "deploy-pages.yml missing `npm run build` step")
+        assert pages_build_step is not None
+        self.assertEqual(
+            pages_build_step.get("env", {}).get("VITE_BASE_PATH"),
+            "/",
+            "deploy-pages.yml must strictly set `env.VITE_BASE_PATH: /` for openpdf.bennyhwang.me",
+        )
+        pages_run = str(pages_build_step.get("run", ""))
+        self.assertNotIn("/JPG-To-PDF-Converter/", pages_run)
+        self.assertIn("CNAME", pages_run, "deploy-pages.yml must preserve/verify dist/CNAME")
+        self.assertIn(".nojekyll", pages_run, "deploy-pages.yml must preserve dist/.nojekyll")
+        self.assertIn(".well-known", pages_run, "deploy-pages.yml must preserve dist/.well-known")
+
+        ci = load_workflow(CI_WORKFLOW)
+        ci_steps = ci["jobs"]["web-studio"]["steps"]
+        ci_build_step = next(
+            (s for s in ci_steps if "npm run build" in str(s.get("run", ""))),
+            None,
+        )
+        self.assertIsNotNone(ci_build_step, "ci.yml web-studio missing `npm run build` step")
+        assert ci_build_step is not None
+        ci_env_base = ci_build_step.get("env", {}).get("VITE_BASE_PATH")
+        ci_run = str(ci_build_step.get("run", ""))
+        has_root_base = ci_env_base == "/" or "VITE_BASE_PATH=/" in ci_run
+        self.assertTrue(
+            has_root_base,
+            f"ci.yml build step must build with `VITE_BASE_PATH=/` (got env={ci_env_base!r}, run={ci_run!r})",
+        )
+        if "/JPG-To-PDF-Converter/" in ci_run:
+            self.assertIn(
+                "public/CNAME",
+                ci_run,
+                "Any transitional `/JPG-To-PDF-Converter/` fallback in ci.yml must gate on `public/CNAME`",
+            )
+
+        ci_e2e_step = next(
+            (s for s in ci_steps if "npm run test:e2e" in str(s.get("run", ""))),
+            None,
+        )
+        self.assertIsNotNone(ci_e2e_step, "ci.yml web-studio missing `npm run test:e2e` step")
+        assert ci_e2e_step is not None
+        ci_e2e_env_base = ci_e2e_step.get("env", {}).get("VITE_BASE_PATH")
+        ci_e2e_run = str(ci_e2e_step.get("run", ""))
+        self.assertTrue(
+            ci_e2e_env_base == "/" or "VITE_BASE_PATH=/" in ci_e2e_run,
+            "ci.yml Playwright E2E step must propagate `VITE_BASE_PATH=/` when `public/CNAME` is present",
+        )
+
     def test_ci_python_and_web_jobs_configuration(self) -> None:
         ci = load_workflow(CI_WORKFLOW)
         jobs = ci["jobs"]
@@ -388,11 +535,6 @@ class WorkflowValidationTests(unittest.TestCase):
             None,
         )
         self.assertIsNotNone(build_step, "web-studio missing `npm run build` step")
-        assert build_step is not None
-        self.assertEqual(
-            build_step.get("env", {}).get("VITE_BASE_PATH"),
-            "/JPG-To-PDF-Converter/",
-        )
 
         e2e_step = next(
             (s for s in web_steps if "npm run test:e2e" in str(s.get("run", ""))),
@@ -474,6 +616,8 @@ class WorkflowValidationTests(unittest.TestCase):
             None,
         )
         self.assertIsNotNone(upload_step, "deploy-pages.yml missing actions/upload-pages-artifact@v3")
+        assert upload_step is not None
+        self.assertEqual(upload_step.get("with", {}).get("path"), "web/dist")
 
         deploy_steps = pages["jobs"]["deploy"]["steps"]
         deploy_step = next(
@@ -488,7 +632,7 @@ class WorkflowValidationTests(unittest.TestCase):
 
 
 class DocumentationValidationTests(unittest.TestCase):
-    """Validate OpenPDF v3.0 documentation, 17-tool parity, SEO spec, and relative links."""
+    """Validate OpenPDF custom domain URLs, Agentic spec, 17-tool parity, SEO spec, and links."""
 
     def test_required_docs_exist_and_have_expected_sections(self) -> None:
         for rel_path, expected_headings in EXPECTED_DOC_SECTIONS.items():
@@ -496,6 +640,10 @@ class DocumentationValidationTests(unittest.TestCase):
             self.assertTrue(full_path.is_file(), f"Missing required doc: {rel_path}")
             content = full_path.read_text(encoding="utf-8")
             self.assertGreater(len(content.strip()), 500, f"Doc unexpectedly short: {rel_path}")
+            self.assertTrue(
+                has_balanced_code_fences(content),
+                f"Unclosed fenced code block detected in {rel_path}",
+            )
             for heading in expected_headings:
                 self.assertIn(
                     heading,
@@ -503,12 +651,79 @@ class DocumentationValidationTests(unittest.TestCase):
                     f"Expected heading `{heading}` not found in {rel_path}",
                 )
 
+    def test_no_stale_github_io_links_and_custom_domain_canonicals(self) -> None:
+        """Ensure README.md and docs/*.md reference openpdf.bennyhwang.me with zero stale github.io links."""
+        md_files = [REPO_ROOT / "README.md", *sorted((REPO_ROOT / "docs").glob("*.md"))]
+        web_studio_doc = (REPO_ROOT / "docs" / "WEB_STUDIO.md").resolve()
+        cli_doc = (REPO_ROOT / "docs" / "CLI.md").resolve()
+
+        for md_file in md_files:
+            resolved = md_file.resolve()
+            # Sibling `web/` PR owns `docs/WEB_STUDIO.md` alongside `web/public/CNAME`
+            if resolved == web_studio_doc and not WEB_PUBLIC_CNAME.is_file():
+                continue
+            text = md_file.read_text(encoding="utf-8")
+            rel = md_file.relative_to(REPO_ROOT)
+            self.assertNotIn(
+                LEGACY_GITHUB_IO_PREFIX,
+                text,
+                f"{rel} still contains stale `{LEGACY_GITHUB_IO_PREFIX}` URL",
+            )
+            if resolved != cli_doc:
+                self.assertIn(
+                    CANONICAL_BASE_URL,
+                    text,
+                    f"{rel} must reference canonical custom domain `{CANONICAL_BASE_URL}`",
+                )
+
+    def test_agentic_design_spec_covers_is_agentic_sdk_webmcp_and_cli(self) -> None:
+        agentic = (REPO_ROOT / "docs" / "AGENTIC_DESIGN.md").read_text(encoding="utf-8")
+        required_agentic_tokens = (
+            "https://openpdf.bennyhwang.me/",
+            "is-agentic-site-type",
+            "llms.txt",
+            "llms-full.txt",
+            ".md",
+            ".nojekyll",
+            ".well-known/agent-skills/index.json",
+            ".well-known/ard.json",
+            ".well-known/ai-catalog.json",
+            "agent-tools.json",
+            "robots.txt",
+            "OAI-SearchBot",
+            "ChatGPT-User",
+            "Claude-User",
+            "PerplexityBot",
+            "sitemap.xml",
+            "lastmod",
+            "window.openpdf",
+            "listTools",
+            "inspectPdf",
+            "run(",
+            "loadIntoUi",
+            "exportCurrentUi",
+            "document.modelContext",
+            "navigator.modelContext",
+            "data-agent-",
+            "?sample=1",
+            "level=extreme",
+            "dpi=300",
+            "imgpdf",
+        )
+        for token in required_agentic_tokens:
+            self.assertIn(
+                token,
+                agentic,
+                f"docs/AGENTIC_DESIGN.md missing required agentic architecture token `{token}`",
+            )
+
     def test_openpdf_brand_guarantees_and_all_17_tool_slugs(self) -> None:
         self.assertEqual(len(ALL_17_TOOL_SLUGS), 17)
         self.assertEqual(len(set(ALL_17_TOOL_SLUGS)), 17)
 
         docs_requiring_all_17_slugs = (
             "README.md",
+            "docs/AGENTIC_DESIGN.md",
             "docs/PRD.md",
             "docs/ARCHITECTURE.md",
             "docs/COMPETITIVE_RESEARCH.md",
@@ -521,7 +736,7 @@ class DocumentationValidationTests(unittest.TestCase):
             self.assertIn(
                 CANONICAL_BASE_URL,
                 text,
-                f"{rel_path} must include the canonical OpenPDF GitHub Pages URL",
+                f"{rel_path} must include the canonical OpenPDF custom domain URL `{CANONICAL_BASE_URL}`",
             )
             for slug in ALL_17_TOOL_SLUGS:
                 self.assertIn(
@@ -530,7 +745,7 @@ class DocumentationValidationTests(unittest.TestCase):
                     f"{rel_path} is missing OpenPDF tool slug `{slug}`",
                 )
 
-        # Verify OpenPDF's 6 core guarantees appear explicitly in README.md and docs/PRD.md
+        # Verify OpenPDF's core guarantees appear explicitly in README, PRD, SEO_STRATEGY, and AGENTIC_DESIGN
         core_guarantees = (
             "100% Free Forever",
             "Unlimited Files & Pages",
@@ -540,7 +755,12 @@ class DocumentationValidationTests(unittest.TestCase):
             "100% Client-Side In-Browser Processing",
             "Zero Server Uploads",
         )
-        for rel_path in ("README.md", "docs/PRD.md", "docs/SEO_STRATEGY.md"):
+        for rel_path in (
+            "README.md",
+            "docs/PRD.md",
+            "docs/SEO_STRATEGY.md",
+            "docs/AGENTIC_DESIGN.md",
+        ):
             text = (REPO_ROOT / rel_path).read_text(encoding="utf-8")
             for guarantee in core_guarantees:
                 self.assertIn(
@@ -591,7 +811,7 @@ class DocumentationValidationTests(unittest.TestCase):
                 f"docs/SEO_STRATEGY.md missing required SEO architecture token `{token}`",
             )
 
-        # Ensure embedded JSON-LD sample block parses cleanly as valid JSON and encodes WebApplication + FAQPage
+        # Ensure embedded JSON-LD sample block parses cleanly and uses custom domain URLs
         json_blocks = JSON_FENCE_RE.findall(seo)
         self.assertGreaterEqual(
             len(json_blocks),
@@ -606,6 +826,10 @@ class DocumentationValidationTests(unittest.TestCase):
         self.assertIn("FAQPage", types)
         web_app = next(n for n in graph if n.get("@type") == "WebApplication")
         self.assertEqual(web_app.get("offers", {}).get("price"), "0")
+        self.assertTrue(
+            str(web_app.get("url", "")).startswith(CANONICAL_BASE_URL),
+            f"JSON-LD WebApplication.url must start with `{CANONICAL_BASE_URL}`",
+        )
 
     def test_built_seo_artifacts_when_dist_present(self) -> None:
         sitemap_path = WEB_DIST / "sitemap.xml"
@@ -639,7 +863,7 @@ class DocumentationValidationTests(unittest.TestCase):
         ):
             self.assertIn(module_name, arch, f"docs/ARCHITECTURE.md missing `{module_name}`")
 
-        # v3.0 critical client-side tool invariants in PRD & ARCHITECTURE
+        # v3.0+ critical client-side tool invariants in PRD & ARCHITECTURE
         for token in (
             "useObjectStreams",
             "getUserMedia",
@@ -707,6 +931,7 @@ class DocumentationValidationTests(unittest.TestCase):
     def test_v3_cross_doc_links_and_webkit_ci_alignment(self) -> None:
         for rel_path in (
             "README.md",
+            "docs/AGENTIC_DESIGN.md",
             "docs/COMPETITIVE_RESEARCH.md",
             "docs/PRD.md",
             "docs/ARCHITECTURE.md",
@@ -723,6 +948,24 @@ class DocumentationValidationTests(unittest.TestCase):
 
         for rel_path in (
             "README.md",
+            "docs/SEO_STRATEGY.md",
+            "docs/COMPETITIVE_RESEARCH.md",
+            "docs/PRD.md",
+            "docs/ARCHITECTURE.md",
+            "docs/MOBILE_UX.md",
+            "docs/TESTING.md",
+            "docs/CHANGELOG.md",
+        ):
+            text = (REPO_ROOT / rel_path).read_text(encoding="utf-8")
+            self.assertIn(
+                "AGENTIC_DESIGN.md",
+                text,
+                f"{rel_path} must cross-link to `AGENTIC_DESIGN.md`",
+            )
+
+        for rel_path in (
+            "README.md",
+            "docs/AGENTIC_DESIGN.md",
             "docs/SEO_STRATEGY.md",
             "docs/COMPETITIVE_RESEARCH.md",
             "docs/PRD.md",
@@ -781,7 +1024,7 @@ class DocumentationValidationTests(unittest.TestCase):
 
 
 class ValidatorHelperSelfTests(unittest.TestCase):
-    """Self-tests for PyYAML 1.1 `on:` handling, Playwright parsing, link extraction, and SEO dist validator."""
+    """Self-tests for PyYAML `on:`, Playwright args, code fences, link extraction, and SEO/Agentic dist."""
 
     def test_get_triggers_handles_yaml_1_1_boolean_true_key(self) -> None:
         raw_yaml = "on:\n  push:\n    branches: [master, main]\njobs: {}\n"
@@ -790,7 +1033,7 @@ class ValidatorHelperSelfTests(unittest.TestCase):
         triggers = get_triggers(parsed)
         self.assertEqual(triggers["push"]["branches"], ["master", "main"])
 
-    def test_extract_markdown_links_ignores_fenced_code_blocks(self) -> None:
+    def test_extract_markdown_links_and_balanced_fences(self) -> None:
         sample = (
             "See [PRD](./PRD.md#vision) and [Testing](<docs/TESTING.md>).\n"
             "```markdown\n"
@@ -800,6 +1043,8 @@ class ValidatorHelperSelfTests(unittest.TestCase):
         )
         extracted = extract_markdown_links(sample)
         self.assertEqual(extracted, ["./PRD.md#vision", "docs/TESTING.md", "./ARCHITECTURE.md"])
+        self.assertTrue(has_balanced_code_fences(sample))
+        self.assertFalse(has_balanced_code_fences("```js\nconst x = 1;\n"))
 
     def test_parse_playwright_install_args_distinguishes_single_vs_dual_browsers(self) -> None:
         deps_only_chromium, browsers_single = parse_playwright_install_args(
@@ -816,10 +1061,11 @@ class ValidatorHelperSelfTests(unittest.TestCase):
         self.assertEqual(browsers_dual, {"chromium", "webkit"})
 
     def test_validate_built_seo_dist_accepts_valid_and_rejects_broken_dist(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            dist = Path(tmp)
-            urls = [CANONICAL_BASE_URL, *(f"{CANONICAL_BASE_URL}{s}/" for s in ALL_17_TOOL_SLUGS)]
-            sitemap_entries = "\n".join(f"  <url><loc>{u}</loc></url>" for u in urls)
+        def populate_dist(dist: Path, base_url: str) -> None:
+            urls = [base_url, *(f"{base_url}{s}/" for s in ALL_17_TOOL_SLUGS)]
+            sitemap_entries = "\n".join(
+                f"  <url><loc>{u}</loc><lastmod>2026-11-29</lastmod></url>" for u in urls
+            )
             (dist / "sitemap.xml").write_text(
                 f'<?xml version="1.0" encoding="UTF-8"?>\n'
                 f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
@@ -827,7 +1073,7 @@ class ValidatorHelperSelfTests(unittest.TestCase):
                 encoding="utf-8",
             )
             (dist / "robots.txt").write_text(
-                f"User-agent: *\nAllow: /\nSitemap: {CANONICAL_BASE_URL}sitemap.xml\n",
+                f"User-agent: *\nAllow: /\nSitemap: {base_url}sitemap.xml\n",
                 encoding="utf-8",
             )
 
@@ -854,19 +1100,49 @@ class ValidatorHelperSelfTests(unittest.TestCase):
                 )
 
             (dist / "index.html").write_text(
-                render_route_html("OpenPDF — All 17 Free PDF Tools", CANONICAL_BASE_URL),
+                render_route_html("OpenPDF — All 17 Free PDF Tools", base_url),
                 encoding="utf-8",
             )
             for slug in ALL_17_TOOL_SLUGS:
                 slug_dir = dist / slug
                 slug_dir.mkdir(parents=True, exist_ok=True)
                 (slug_dir / "index.html").write_text(
-                    render_route_html(f"OpenPDF — {slug}", f"{CANONICAL_BASE_URL}{slug}/"),
+                    render_route_html(f"OpenPDF — {slug}", f"{base_url}{slug}/"),
                     encoding="utf-8",
                 )
 
-            # Valid 18-route dist passes cleanly
+        # 1. Transitional dist (before sibling web/ PR adds llms.txt & CNAME) passes cleanly
+        with tempfile.TemporaryDirectory() as tmp_trans:
+            trans_dist = Path(tmp_trans)
+            populate_dist(trans_dist, TRANSITIONAL_BASE_URLS[1])
+            validate_built_seo_dist(trans_dist, self)
+
+        # 2. Full custom-domain + agentic dist (with CNAME, .nojekyll, llms.txt, llms-full.txt)
+        with tempfile.TemporaryDirectory() as tmp:
+            dist = Path(tmp)
+            populate_dist(dist, CANONICAL_BASE_URL)
+            (dist / "CNAME").write_text(f"{CUSTOM_DOMAIN_HOST}\n", encoding="utf-8")
+            (dist / ".nojekyll").write_text("", encoding="utf-8")
+            slug_links = "\n".join(
+                f"- [{s}]({CANONICAL_BASE_URL}{s}/)" for s in ALL_17_TOOL_SLUGS
+            )
+            (dist / "llms.txt").write_text(
+                f"# OpenPDF\n\n17 free client-side PDF tools at {CANONICAL_BASE_URL}\n{slug_links}\n",
+                encoding="utf-8",
+            )
+            (dist / "llms-full.txt").write_text(
+                f"# OpenPDF Full Reference\n\nComplete programmatic reference for {CANONICAL_BASE_URL} "
+                + ("window.openpdf " * 20)
+                + f"\n{slug_links}\n",
+                encoding="utf-8",
+            )
             validate_built_seo_dist(dist, self)
+
+            # Missing CNAME when llms.txt exists is rejected
+            (dist / "CNAME").unlink()
+            with self.assertRaises(AssertionError):
+                validate_built_seo_dist(dist, self)
+            (dist / "CNAME").write_text(f"{CUSTOM_DOMAIN_HOST}\n", encoding="utf-8")
 
             # Corrupt JSON-LD in a tool route is caught
             (dist / "merge-pdf" / "index.html").write_text(

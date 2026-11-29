@@ -1,6 +1,6 @@
 # OpenPDF (v3.0) — Free, Private 17-Tool Client-Side PDF Suite & Multi-Format CLI
 
-**OpenPDF** ([https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/)) is a complete, privacy-first open-source PDF and image utility suite — combining **17 full-featured client-side browser PDF tools** hosted statically on GitHub Pages with a **fast, non-destructive Python CLI (`imgpdf` / `jpg2pdf`)**.
+**OpenPDF** ([https://openpdf.bennyhwang.me/](https://openpdf.bennyhwang.me/)) is a complete, privacy-first open-source PDF and image utility suite — combining **17 full-featured client-side browser PDF tools** hosted statically at `https://openpdf.bennyhwang.me/` with an **Agent-First browser SDK (`window.openpdf` + WebMCP + `llms.txt`)** and a **fast, non-destructive Python CLI (`imgpdf` / `jpg2pdf`)**.
 
 ### The OpenPDF Core Guarantees
 - **100% Free Forever:** Every tool and every preset (including Extreme Compression, Unlock, Sign, Permanent Redact, Camera Scanner, and Compare) is completely free — zero "Pro" tiers or locked features.
@@ -14,7 +14,7 @@
 
 ## All 17 Free Client-Side OpenPDF Tools
 
-Every tool is accessible directly from the unified **OpenPDF** workspace and has its own pre-rendered, bookmarkable, SEO-indexed static URL under `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/<tool-slug>/`:
+Every tool is accessible directly from the unified **OpenPDF** workspace and has its own pre-rendered, bookmarkable, SEO-indexed static URL under `https://openpdf.bennyhwang.me/<tool-slug>/` (plus Markdown twin `https://openpdf.bennyhwang.me/<tool-slug>.md`):
 
 | # | Tool | Route Slug | Client-Side Capabilities (100% In-Browser · Zero Uploads) |
 | :-: | :--- | :--- | :--- |
@@ -47,7 +47,7 @@ Every tool is accessible directly from the unified **OpenPDF** workspace and has
 | **PDF -> Image (`pdf-to-jpg`)** | High-DPI (`72` / `150` / `300` DPI) export to `JPG` (default), `PNG`, `WebP`, `BMP` + `.zip` | High-DPI export to `PNG`, `JPG`, `WebP`, `TIFF`, `BMP`, `GIF`, `ICO`, `AVIF` + folder/ZIP |
 | **Document Lifecycle** | All **17 PDF tools** (Merge, Split, Organise, Compress, Unlock, Scanner, Edit, Sign, Page Numbers, Watermark, Crop, Rotate, HTML->PDF, Permanent Redact, Compare) | Scriptable `img2pdf`/`convert`, `pdf2img`, `merge`, `split`, `rotate`, `watermark`/`stamp`, and `info` commands |
 | **Mobile Safari & Desktop UX** | `100dvh` responsive workspace, `< lg` sticky bottom dock + slide-up bottom sheet, `>= lg` inspector, `Undo`/`Redo`, & native iOS Share Sheet (`Save to Files` / `AirDrop`) | Batch folder/subfolder globbing, deterministic exit codes & natural filename sorting |
-| **SEO & Static Delivery** | Pre-rendered `dist/<tool-slug>/index.html` (`HTTP 200 OK`), JSON-LD (`WebApplication` + `FAQPage`), `sitemap.xml`, `robots.txt` & PWA manifest | Zero-dependency GitHub Actions CI & OIDC GitHub Pages deployment |
+| **SEO, Agentic & Static Delivery** | Pre-rendered `dist/<tool-slug>/index.html` (`HTTP 200 OK`), `llms.txt` / `llms-full.txt`, `.md` twins, `.well-known/` manifests, `window.openpdf` JS SDK, WebMCP, JSON-LD, `sitemap.xml` & `robots.txt` at `https://openpdf.bennyhwang.me/` | Zero-dependency GitHub Actions CI & custom-domain OIDC GitHub Pages deployment |
 
 > **Note on `HEIC` / `HEIF` Support:**  
 > Because HEVC/HEIC patent codecs are only enabled natively in select browsers (such as Mobile Safari on iOS/iPadOS and Safari on macOS) and omitted in standard desktop Chromium/Firefox builds, **`HEIC`/`HEIF` decoding in OpenPDF is browser-dependent**. When a browser cannot decode a `.heic`/`.heif` file natively, OpenPDF displays a clear fallback message recommending either exporting as JPG/PNG or running the local Python CLI with optional `pillow-heif` (`pip install pillow-heif`).
@@ -56,9 +56,9 @@ Every tool is accessible directly from the unified **OpenPDF** workspace and has
 
 ## Quickstart
 
-### 1. Use OpenPDF Instantly in Your Browser (Zero Install)
+### 1. Use OpenPDF Instantly in Your Browser or via AI Agent (Zero Install)
 
-Open **[https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/)** — pick any of the **17 free PDF tools** (or drop images and PDFs directly onto the hub), process everything locally in your browser with zero uploads, and download or share via your device's native Share Sheet.
+Open **[https://openpdf.bennyhwang.me/](https://openpdf.bennyhwang.me/)** — pick any of the **17 free PDF tools** (or drop images and PDFs directly onto the hub), process everything locally in your browser with zero uploads, and download or share via your device's native Share Sheet. AI agents can discover tools via **[https://openpdf.bennyhwang.me/llms.txt](https://openpdf.bennyhwang.me/llms.txt)** and execute 1-call workflows via `window.openpdf.run(...)` or WebMCP (see [`docs/AGENTIC_DESIGN.md`](docs/AGENTIC_DESIGN.md)).
 
 ### 2. Python CLI (`imgpdf` / `jpg2pdf` / `python main.py`)
 
@@ -109,10 +109,10 @@ npm ci
 # Start local Vite dev server
 npm run dev
 
-# Run typecheck, unit tests (Vitest), pre-rendered Pages build, and Playwright E2E (Chromium + WebKit Mobile Safari)
+# Run typecheck, unit tests (Vitest), pre-rendered custom-domain build, and Playwright E2E (Chromium + WebKit Mobile Safari)
 npm run typecheck
 npm test
-VITE_BASE_PATH=/JPG-To-PDF-Converter/ npm run build
+VITE_BASE_PATH=/ npm run build
 npx playwright install --with-deps chromium webkit
 CI=true npm run test:e2e
 ```
@@ -136,17 +136,18 @@ JPG-To-PDF-Converter/
 ├── web/                                 # OpenPDF: 17 client-side PDF tools + static pre-renderer
 ├── scripts/
 │   └── validate_ci_and_docs.py          # Automated YAML workflow, SEO spec, 17-slug & Markdown validator
-├── docs/                                # Product, SEO, mobile UX, architecture & QA documentation
+├── docs/                                # Product, agentic design, SEO, mobile UX, architecture & QA docs
 └── .github/workflows/
     ├── ci.yml                           # Multi-layer CI (docs/YAML, Python CLI, OpenPDF Web + E2E)
-    └── deploy-pages.yml                 # Automated GitHub Pages build & OIDC deployment
+    └── deploy-pages.yml                 # Automated custom-domain GitHub Pages build & OIDC deployment
 ```
 
 ---
 
 ## Documentation Index
 
-- **[SEO & Static Pre-Rendering Strategy (`docs/SEO_STRATEGY.md`)](docs/SEO_STRATEGY.md)** — Build-time `dist/<tool-slug>/index.html` pre-rendering (`HTTP 200 OK` across all 17 tools), semantic HTML5 landmarks, Open Graph / Twitter Cards, `WebApplication` + `FAQPage` JSON-LD, `sitemap.xml`, `robots.txt`, `manifest.webmanifest`, and Core Web Vitals.
+- **[Agent-First & `Is Agentic` Architecture (`docs/AGENTIC_DESIGN.md`)](docs/AGENTIC_DESIGN.md)** — Complete `Is Agentic` (`is-agentic.com`) signal matrix, `llms.txt` / `llms-full.txt`, `.md` Markdown twins, `.well-known/` manifests, `agent-tools.json`, `window.openpdf` global JS SDK, WebMCP registration, `data-agent-*` DOM contract, URL deep-linking, and `imgpdf` CLI parity.
+- **[SEO & Static Pre-Rendering Strategy (`docs/SEO_STRATEGY.md`)](docs/SEO_STRATEGY.md)** — Build-time `dist/<tool-slug>/index.html` pre-rendering (`HTTP 200 OK` across all 17 tools at `https://openpdf.bennyhwang.me/<tool-slug>/`), semantic HTML5 landmarks, Open Graph / Twitter Cards, `WebApplication` + `FAQPage` JSON-LD, `sitemap.xml`, `robots.txt`, `manifest.webmanifest`, and Core Web Vitals.
 - **[Competitive Research (`docs/COMPETITIVE_RESEARCH.md`)](docs/COMPETITIVE_RESEARCH.md)** — 17-tool feature, privacy, paywall, and mobile/desktop UX teardown of Smallpdf, iLovePDF, PDF24, Sejda, Adobe Acrobat Online, PDFCandy, and CLI ecosystems (`img2pdf`, `PyMuPDF`, `pypdf`, `qpdf`).
 - **[Product Requirements (`docs/PRD.md`)](docs/PRD.md)** — OpenPDF v3.0 brand guarantees, user personas, 9-format + PDF matrix, HEIC fallback policy, and complete product specifications for all 17 client-side PDF tools.
 - **[System Architecture (`docs/ARCHITECTURE.md`)](docs/ARCHITECTURE.md)** — Client-side browser engines for all 17 OpenPDF tools (`pdf-lib`, `pdfjs-dist`, camera enhancement, permanent bitmap redaction, pixel/text diffing), static route pre-rendering, Python `imgpdf/` architecture, and GitHub Pages pipeline.
