@@ -1,4 +1,4 @@
-/* OpenPDF Offline Service Worker (Development Template — Build Injects Hashed Precache Manifest) */
+/* OpenPDF Offline + Instant-Sync Service Worker (Build Injects Hashed Precache Manifest) */
 const CACHE_NAME = 'openpdf-v3.3-dev';
 const BASE_PATH = '/';
 const PRECACHE_URLS = [
@@ -10,10 +10,11 @@ const PRECACHE_URLS = [
   '/icon-512.png',
   '/icon-maskable-512.png',
   '/og-openpdf.svg',
+  '/llms.txt',
 ];
 
 const IMMUTABLE_ASSET_EXT_RE = /\.(?:png|svg|ico|webp|jpg|jpeg|gif|woff2?|ttf|wasm)$/i;
-const NAV_TIMEOUT_MS = 2500;
+const NAV_TIMEOUT_MS = 3000;
 
 function isViteDevRequest(url) {
   return (
@@ -42,10 +43,14 @@ function normalizeRoutePath(pathname, basePath) {
   return clean;
 }
 
-function fetchWithTimeout(request, timeoutMs) {
+function fetchFreshNavigationWithTimeout(urlString, timeoutMs) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
-  return fetch(request, { signal: controller.signal }).finally(() => clearTimeout(timer));
+  return fetch(urlString, {
+    cache: 'no-cache',
+    credentials: 'same-origin',
+    signal: controller.signal,
+  }).finally(() => clearTimeout(timer));
 }
 
 self.addEventListener('install', (event) => {
@@ -53,9 +58,7 @@ self.addEventListener('install', (event) => {
     (async () => {
       const cache = await caches.open(CACHE_NAME);
       await cache.addAll(PRECACHE_URLS);
-      if (!self.registration.active) {
-        await self.skipWaiting();
-      }
+      await self.skipWaiting();
     })(),
   );
 });
@@ -89,7 +92,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Strictly same-origin only — never cache external origins or opaque responses
   if (url.origin !== self.location.origin) return;
   if (url.pathname.endsWith('/sw.js')) return;
   if (isViteDevRequest(url)) return;
@@ -98,14 +100,14 @@ self.addEventListener('fetch', (event) => {
   const isImmutableAsset =
     url.pathname.startsWith(assetsPrefix) || IMMUTABLE_ASSET_EXT_RE.test(url.pathname);
 
-  // 1. HTML Navigations: Network-First with short timeout + Offline Precached Route / App-Shell Fallback
+  // 1. HTML Navigations: Network-First with `{ cache: 'no-cache' }` + Offline Precached Route / App-Shell Fallback
   if (request.mode === 'navigate' || request.destination === 'document') {
     event.respondWith(
       (async () => {
         const cache = await caches.open(CACHE_NAME);
         const canonicalRoute = normalizeRoutePath(url.pathname, BASE_PATH);
         try {
-          const netResp = await fetchWithTimeout(request, NAV_TIMEOUT_MS);
+          const netResp = await fetchFreshNavigationWithTimeout(request.url, NAV_TIMEOUT_MS);
           if (netResp && netResp.status === 200 && netResp.type === 'basic') {
             await cache.put(canonicalRoute, netResp.clone());
             return netResp;
@@ -161,7 +163,10 @@ self.addEventListener('fetch', (event) => {
         (await cache.match(url.pathname)) ||
         (await cache.match(request, { ignoreSearch: true }));
 
-      const revalidatePromise = fetch(request)
+      const revalidatePromise = fetch(request.url, {
+        cache: 'no-cache',
+        credentials: 'same-origin',
+      })
         .then(async (netResp) => {
           if (netResp && netResp.status === 200 && netResp.type === 'basic') {
             await cache.put(url.pathname, netResp.clone());

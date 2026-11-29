@@ -1100,8 +1100,7 @@ export function buildSemanticRootHtml({
         </nav>
       </header>`;
 
-  const footerHtml = `<footer>
-        <nav aria-label="Trust, Documentation &amp; Agent Discovery">
+  const footerHtml = `<nav aria-label="Trust, Documentation &amp; Agent Discovery">
           <a href="${escapeHtml(`${navBase}about/`)}">About</a>
           <a href="${escapeHtml(`${navBase}privacy/`)}">Privacy</a>
           <a href="${escapeHtml(`${navBase}contact/`)}">Contact</a>
@@ -1113,9 +1112,8 @@ export function buildSemanticRootHtml({
           <a href="${escapeHtml(`${navBase}agent-tools.json`)}">agent-tools.json</a>
           <a href="${escapeHtml(`${navBase}openapi.json`)}">openapi.json</a>
           <a href="${escapeHtml(GITHUB_REPO_URL)}">GitHub Source</a>
-        </nav>
-        <p>OpenPDF v${escapeHtml(OPENPDF_VERSION)} — 100% Free Forever, Zero Server Uploads, Client-Side Browser Execution at ${escapeHtml(fullBase)}</p>
-      </footer>`;
+          <p>OpenPDF v${escapeHtml(OPENPDF_VERSION)} — 100% Free Forever, Zero Server Uploads, Client-Side Browser Execution at ${escapeHtml(fullBase)}</p>
+        </nav>`;
 
   if (isNotFound) {
     return `${headerHtml}

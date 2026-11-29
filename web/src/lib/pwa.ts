@@ -32,10 +32,10 @@ interface WindowWithLaunchQueue extends Window {
   launchQueue?: LaunchQueueLike;
 }
 
-/**
- * Pure platform detector for tailoring PWA install instructions across
- * iPhone/iPad Safari, macOS Safari ("File -> Add to Dock..."), and Chromium desktop/Android.
- */
+export const SERVICE_WORKER_REGISTER_OPTIONS = {
+  updateViaCache: 'none' as ServiceWorkerUpdateViaCache,
+};
+
 export function detectInstallPlatform(
   userAgent?: string,
   maxTouchPoints?: number,
@@ -71,10 +71,6 @@ export function detectInstallPlatform(
   return 'other';
 }
 
-/**
- * Detects whether OpenPDF is currently running inside an installed OS app window
- * (`standalone`, `window-controls-overlay`, or iOS Home Screen `navigator.standalone`).
- */
 export function detectStandaloneMode(
   win: Window | undefined = typeof window !== 'undefined' ? window : undefined,
   nav: Navigator | undefined = typeof navigator !== 'undefined' ? navigator : undefined,
@@ -94,9 +90,6 @@ export function detectStandaloneMode(
   return false;
 }
 
-/**
- * Resolves the Service Worker script URL from Vite's `BASE_URL`.
- */
 export function resolveServiceWorkerUrl(baseUrl: string = '/'): string {
   const raw = String(baseUrl || '/').trim();
   if (!raw || raw === '/' || raw === '.' || raw === './') {
@@ -108,8 +101,42 @@ export function resolveServiceWorkerUrl(baseUrl: string = '/'): string {
 }
 
 /**
- * Converts OS-launched `FileSystemFileHandle` entries from `launchParams` into `File` objects.
+ * Unregisters any lingering localhost Service Workers and purges `openpdf-*` Cache Storage
+ * buckets during `vite dev` (`import.meta.env.DEV`) so local development never serves stale
+ * production assets.
  */
+export async function unregisterDevServiceWorkers(
+  nav: Pick<Navigator, 'serviceWorker'> | undefined =
+    typeof navigator !== 'undefined' ? navigator : undefined,
+  cacheStorage: CacheStorage | undefined =
+    typeof caches !== 'undefined' ? caches : undefined,
+): Promise<number> {
+  if (!nav || !('serviceWorker' in nav) || !nav.serviceWorker) {
+    return 0;
+  }
+  let unregisteredCount = 0;
+  try {
+    if (typeof nav.serviceWorker.getRegistrations === 'function') {
+      const registrations = await nav.serviceWorker.getRegistrations();
+      for (const reg of registrations) {
+        const ok = await reg.unregister();
+        if (ok) unregisteredCount += 1;
+      }
+    }
+    if (cacheStorage && typeof cacheStorage.keys === 'function') {
+      const keys = await cacheStorage.keys();
+      await Promise.all(
+        keys
+          .filter((key) => key.startsWith('openpdf-'))
+          .map((key) => cacheStorage.delete(key)),
+      );
+    }
+  } catch {
+    // Ignore restricted context errors
+  }
+  return unregisteredCount;
+}
+
 export async function extractFilesFromLaunchParams(
   launchParams: LaunchParamsLike | null | undefined,
 ): Promise<File[]> {
@@ -131,10 +158,6 @@ export async function extractFilesFromLaunchParams(
   return resolved;
 }
 
-/**
- * Wires `window.launchQueue.setConsumer` so double-clicking `.pdf`, `.jpg`, `.png`, or `.webp`
- * files on macOS/Windows/Linux opens them directly inside the installed OpenPDF PWA.
- */
 export function registerLaunchQueueFileConsumer(
   onFiles: (files: File[]) => void | Promise<void>,
   win: Window | undefined = typeof window !== 'undefined' ? window : undefined,
@@ -164,7 +187,11 @@ export interface PwaStateSnapshot {
   applySwUpdate: () => void;
 }
 
-export function usePwaStatus(options?: { enableSw?: boolean; baseUrl?: string }): PwaStateSnapshot {
+export function usePwaStatus(options?: {
+  enableSw?: boolean;
+  isDev?: boolean;
+  baseUrl?: string;
+}): PwaStateSnapshot {
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine !== false : true,
   );
@@ -178,9 +205,9 @@ export function usePwaStatus(options?: { enableSw?: boolean; baseUrl?: string })
   const [platform] = useState<InstallPlatform>(() => detectInstallPlatform());
 
   const waitingWorkerRef = useRef<ServiceWorker | null>(null);
+  const registrationRef = useRef<ServiceWorkerRegistration | null>(null);
   const reloadingOnUpdateRef = useRef<boolean>(false);
 
-  // 1. Track online / offline transitions
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const syncOnline = () => setIsOnline(navigator.onLine !== false);
@@ -196,7 +223,6 @@ export function usePwaStatus(options?: { enableSw?: boolean; baseUrl?: string })
     };
   }, []);
 
-  // 2. Track standalone / window-controls-overlay display-mode changes
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
     const standaloneMq = window.matchMedia('(display-mode: standalone)');
@@ -211,7 +237,6 @@ export function usePwaStatus(options?: { enableSw?: boolean; baseUrl?: string })
     };
   }, []);
 
-  // 3. Capture `beforeinstallprompt` & `appinstalled`
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const onBeforeInstallPrompt = (event: Event) => {
@@ -231,45 +256,73 @@ export function usePwaStatus(options?: { enableSw?: boolean; baseUrl?: string })
     };
   }, []);
 
-  // 4. Register `/sw.js` cleanly in production / preview builds
   const baseUrl = options?.baseUrl ?? import.meta.env.BASE_URL ?? '/';
-  const shouldEnableSw = options?.enableSw ?? Boolean(import.meta.env.PROD);
+  const isProdEnv = Boolean(import.meta.env.PROD);
+  const isDevEnv = options?.isDev ?? Boolean(import.meta.env.DEV);
+  const shouldEnableSw = options?.enableSw ?? isProdEnv;
 
   useEffect(() => {
-    if (!shouldEnableSw) return;
     if (typeof window === 'undefined' || typeof navigator === 'undefined') return;
     if (!('serviceWorker' in navigator)) return;
 
+    if (!shouldEnableSw) {
+      if (isDevEnv) {
+        void unregisterDevServiceWorkers();
+      }
+      return;
+    }
+
     let cancelled = false;
-    const hadInitialController = Boolean(navigator.serviceWorker.controller);
-    if (hadInitialController) {
+    if (navigator.serviceWorker.controller) {
       setOfflineReady(true);
     }
 
     const onControllerChange = () => {
       if (cancelled) return;
       setOfflineReady(true);
+      setUpdateAvailable(false);
       if (reloadingOnUpdateRef.current) {
         reloadingOnUpdateRef.current = false;
         window.location.reload();
       }
     };
+
+    const checkSwUpdateNow = () => {
+      if (cancelled || navigator.onLine === false) return;
+      const reg = registrationRef.current;
+      if (reg && typeof reg.update === 'function') {
+        void reg.update().catch(() => {});
+      }
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        checkSwUpdateNow();
+      }
+    };
+
     navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('online', checkSwUpdateNow);
 
     const registerSw = async () => {
       try {
         const swUrl = resolveServiceWorkerUrl(baseUrl);
         const scope = swUrl.slice(0, -'sw.js'.length) || '/';
-        const registration = await navigator.serviceWorker.register(swUrl, { scope });
+        const registration = await navigator.serviceWorker.register(swUrl, {
+          scope,
+          ...SERVICE_WORKER_REGISTER_OPTIONS,
+        });
         if (cancelled) return;
+        registrationRef.current = registration;
 
         if (registration.active || navigator.serviceWorker.controller) {
           setOfflineReady(true);
         }
 
-        if (registration.waiting && navigator.serviceWorker.controller) {
+        if (registration.waiting) {
           waitingWorkerRef.current = registration.waiting;
-          setUpdateAvailable(true);
+          registration.waiting.postMessage({ type: 'SKIP_WAITING' });
         }
 
         const trackInstallingWorker = (worker: ServiceWorker | null) => {
@@ -277,14 +330,14 @@ export function usePwaStatus(options?: { enableSw?: boolean; baseUrl?: string })
           worker.addEventListener('statechange', () => {
             if (cancelled) return;
             if (worker.state === 'installed') {
-              if (navigator.serviceWorker.controller && hadInitialController) {
-                waitingWorkerRef.current = worker;
-                setUpdateAvailable(true);
-              } else {
-                setOfflineReady(true);
+              if (registration.waiting) {
+                waitingWorkerRef.current = registration.waiting;
+                registration.waiting.postMessage({ type: 'SKIP_WAITING' });
               }
+              setOfflineReady(true);
             } else if (worker.state === 'activated') {
               setOfflineReady(true);
+              setUpdateAvailable(false);
             }
           });
         };
@@ -294,6 +347,10 @@ export function usePwaStatus(options?: { enableSw?: boolean; baseUrl?: string })
           trackInstallingWorker(registration.installing);
         });
 
+        if (navigator.onLine !== false && typeof registration.update === 'function') {
+          void registration.update().catch(() => {});
+        }
+
         navigator.serviceWorker.ready
           .then((readyReg) => {
             if (!cancelled && readyReg.active) {
@@ -302,7 +359,7 @@ export function usePwaStatus(options?: { enableSw?: boolean; baseUrl?: string })
           })
           .catch(() => {});
       } catch {
-        // Degrade gracefully when Service Workers are blocked (e.g. restricted private iframe)
+        // Degrade gracefully when Service Workers are blocked
       }
     };
 
@@ -315,25 +372,38 @@ export function usePwaStatus(options?: { enableSw?: boolean; baseUrl?: string })
     return () => {
       cancelled = true;
       navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('online', checkSwUpdateNow);
       window.removeEventListener('load', registerSw);
     };
-  }, [shouldEnableSw, baseUrl]);
+  }, [shouldEnableSw, isDevEnv, baseUrl]);
 
   const triggerInstallPrompt = useCallback(async (): Promise<
     'accepted' | 'dismissed' | 'unavailable'
   > => {
-    if (!deferredPrompt) {
-      return 'unavailable';
+    if (deferredPrompt) {
+      const promptEvent = deferredPrompt;
+      setDeferredPrompt(null);
+      try {
+        await promptEvent.prompt();
+        const choice = await promptEvent.userChoice;
+        return choice.outcome === 'accepted' ? 'accepted' : 'dismissed';
+      } catch {
+        return 'dismissed';
+      }
     }
-    const promptEvent = deferredPrompt;
-    setDeferredPrompt(null);
-    try {
-      await promptEvent.prompt();
-      const choice = await promptEvent.userChoice;
-      return choice.outcome === 'accepted' ? 'accepted' : 'dismissed';
-    } catch {
-      return 'unavailable';
+
+    const nav = typeof navigator !== 'undefined' ? (navigator as NavigatorWithStandalone) : null;
+    if (nav && typeof nav.install === 'function') {
+      try {
+        await nav.install();
+        return 'accepted';
+      } catch {
+        return 'dismissed';
+      }
     }
+
+    return 'unavailable';
   }, [deferredPrompt]);
 
   const applySwUpdate = useCallback(() => {
@@ -344,12 +414,16 @@ export function usePwaStatus(options?: { enableSw?: boolean; baseUrl?: string })
     waiting.postMessage({ type: 'SKIP_WAITING' });
   }, []);
 
+  const supportsWebInstall =
+    typeof navigator !== 'undefined' &&
+    typeof (navigator as NavigatorWithStandalone).install === 'function';
+
   return {
     isOnline,
     isStandalone,
     offlineReady,
     updateAvailable,
-    canPromptInstall: Boolean(deferredPrompt),
+    canPromptInstall: Boolean(deferredPrompt) || supportsWebInstall,
     platform,
     triggerInstallPrompt,
     applySwUpdate,

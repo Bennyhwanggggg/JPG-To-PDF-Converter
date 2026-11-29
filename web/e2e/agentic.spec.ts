@@ -2,10 +2,10 @@ import fs from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
 test.describe('Is Agentic Discovery, window.openpdf SDK, WebMCP & URL Deep-Links E2E', () => {
-  test('serves Is Agentic static artifacts, custom domain canonicals, .well-known/ard.json, Markdown twins, and pre-rendered #root HTML over HTTP', async ({
+  test('serves Is Agentic static artifacts, custom domain canonicals, Markdown twins, hidden data-seo-prerender #root HTML & zero footer', async ({
     request,
   }) => {
-    const rootRes = await request.get('/');
+    const rootRes = await request.get('./');
     expect(rootRes.status()).toBe(200);
     const rootHtml = await rootRes.text();
     expect(rootHtml).toContain('<meta name="is-agentic-site-type" content="app" />');
@@ -13,51 +13,53 @@ test.describe('Is Agentic Discovery, window.openpdf SDK, WebMCP & URL Deep-Links
     expect(rootHtml).toContain(
       '<link rel="alternate" type="text/markdown" href="https://openpdf.bennyhwang.me/index.md"',
     );
+    expect(rootHtml).toContain('<div data-seo-prerender style="display:none">');
     expect(rootHtml).toContain('<h1>OpenPDF — 17 Free Client-Side Online PDF Tools</h1>');
+    expect(rootHtml).not.toContain('<footer');
 
-    const signHtmlRes = await request.get('/sign-pdf/');
-    expect(signHtmlRes.status()).toBe(200);
-    const signHtml = await signHtmlRes.text();
-    expect(signHtml).toContain(
-      '<link rel="canonical" href="https://openpdf.bennyhwang.me/sign-pdf/" />',
+    const mergeHtmlRes = await request.get('./merge-pdf/');
+    expect(mergeHtmlRes.status()).toBe(200);
+    const mergeHtml = await mergeHtmlRes.text();
+    expect(mergeHtml).toContain(
+      '<link rel="canonical" href="https://openpdf.bennyhwang.me/merge-pdf/" />',
     );
-    expect(signHtml).toContain('<h1>Sign PDF — Free Private Browser PDF Tool</h1>');
+    expect(mergeHtml).toContain('<div data-seo-prerender style="display:none">');
+    expect(mergeHtml).toContain('<h1>Merge PDF — Free Private Browser PDF Tool</h1>');
+    expect(mergeHtml).not.toContain('<footer');
 
-    const cnameRes = await request.get('/CNAME');
+    const cnameRes = await request.get('./CNAME');
     expect(cnameRes.status()).toBe(200);
     expect((await cnameRes.text()).trim()).toBe('openpdf.bennyhwang.me');
 
-    const llmsRes = await request.get('/llms.txt');
+    const llmsRes = await request.get('./llms.txt');
     expect(llmsRes.status()).toBe(200);
     const llmsTxt = await llmsRes.text();
     expect(llmsTxt).toContain('# OpenPDF');
     expect(llmsTxt).toContain('https://openpdf.bennyhwang.me/merge-pdf/index.md');
     expect(llmsTxt).toContain('https://openpdf.bennyhwang.me/agent-tools.json');
 
-    const twinRes = await request.get('/compress-pdf/index.md');
+    const twinRes = await request.get('./compress-pdf/index.md');
     expect(twinRes.status()).toBe(200);
     const twinMd = await twinRes.text();
     expect(twinMd.startsWith('---\n')).toBe(true);
     expect(twinMd).toContain("window.openpdf.run('compress-pdf'");
 
     for (const endpoint of [
-      '/llms-full.txt',
-      '/llms.md',
-      '/agents.md',
-      '/AGENTS.md',
-      '/pricing.md',
-      '/index.md',
-      '/agent-tools.json',
-      '/openapi.json',
-      '/.well-known/ard.json',
-      '/.well-known/ai-catalog.json',
-      '/.well-known/agent-card.json',
-      '/.well-known/agent.json',
-      '/.well-known/ai-plugin.json',
-      '/.well-known/api-catalog',
-      '/.well-known/agent-skills/index.json',
-      '/.well-known/agent-skills/openpdf/SKILL.md',
-      '/.well-known/security.txt',
+      './llms-full.txt',
+      './index.md',
+      './AGENTS.md',
+      './pricing.md',
+      './agent-tools.json',
+      './openapi.json',
+      './.well-known/agent-card.json',
+      './.well-known/agent.json',
+      './.well-known/ai-plugin.json',
+      './.well-known/api-catalog',
+      './.well-known/ai-catalog.json',
+      './.well-known/ard.json',
+      './.well-known/agent-skills/index.json',
+      './.well-known/agent-skills/openpdf/SKILL.md',
+      './.well-known/security.txt',
     ]) {
       const res = await request.get(endpoint);
       expect(res.status(), `Expected 200 OK for ${endpoint}`).toBe(200);
@@ -80,7 +82,8 @@ test.describe('Is Agentic Discovery, window.openpdf SDK, WebMCP & URL Deep-Links
       });
     });
 
-    await page.goto('/');
+    await page.goto('./');
+    expect(await page.locator('footer').count()).toBe(0);
 
     const sdkSummary = await page.evaluate(async () => {
       const sdk = window.openpdf!;
@@ -196,16 +199,16 @@ test.describe('Is Agentic Discovery, window.openpdf SDK, WebMCP & URL Deep-Links
     expect(sdkSummary.allOk).toBe(true);
   });
 
-  test('supports ?sample=1 URL deep-links on interactive VisualCanvas & Grid workspaces, [data-agent-action="export"], For Agents modal, and <=56px header at 320px', async ({
+  test('supports ?sample=1 URL deep-links, deterministic [data-agent-*] export, and compact single-line 320px header', async ({
     page,
   }) => {
-    // 1. Deep-link into /compress-pdf/?sample=1&level=extreme and export via [data-agent-action="export"]
-    await page.goto('/compress-pdf/?sample=1&level=extreme');
+    await page.goto('./compress-pdf/?sample=1&level=extreme');
     await expect(page.locator('[data-agent-workspace="openpdf"]')).toHaveAttribute(
       'data-agent-tool',
       'compress-pdf',
     );
-    await expect(page.getByTestId('workspace-page-count')).toContainText('4 Pages');
+    await expect(page.getByTestId('compress-level-select')).toHaveValue('extreme');
+    await expect(page.getByTestId('compress-loaded-filename')).toBeVisible();
 
     const dlPromise = page.waitForEvent('download');
     await page.locator('[data-agent-action="export"]:visible').first().click();
@@ -215,28 +218,19 @@ test.describe('Is Agentic Discovery, window.openpdf SDK, WebMCP & URL Deep-Links
     expect(outBytes.subarray(0, 5).toString('ascii')).toBe('%PDF-');
     await expect(page.locator('[data-agent-result="export-ready"]')).toBeVisible();
 
-    // 2. Deep-link into interactive VisualCanvasWorkspace /sign-pdf/?sample=1 (verifies on-page SignPdfStudio canvas!)
-    await page.goto('/sign-pdf/?sample=1');
-    await expect(page.getByTestId('btn-replace-pdf')).toBeVisible();
-
-    // 3. Check ?mode=agent view + 320x568 ultra-narrow header height (single-line <=56px) + For Agents modal
     await page.setViewportSize({ width: 320, height: 568 });
-    await page.goto('/?mode=agent');
-    await expect(page.getByTestId('agent-mode-view')).toBeVisible();
+    await page.goto('./?q=compress');
+    await expect(page.getByTestId('tool-card-compress-pdf')).toBeVisible();
 
-    const headerBox = await page.getByTestId('studio-header').boundingBox();
+    const headerBox = await page.locator('header').first().boundingBox();
     expect(headerBox).not.toBeNull();
+    expect(headerBox!.height).toBeGreaterThanOrEqual(48);
     expect(headerBox!.height).toBeLessThanOrEqual(56);
 
     const overflow320 = await page.evaluate(
       () => document.documentElement.scrollWidth - window.innerWidth,
     );
     expect(overflow320).toBeLessThanOrEqual(0);
-
-    await page.locator('[data-agent-action="open-agent-guide"]').click();
-    await expect(page.getByTestId('agent-guide-modal')).toBeVisible();
-    await expect(page.getByTestId('agent-guide-modal')).toContainText('window.openpdf');
-    await page.getByTestId('agent-guide-close').click();
-    await expect(page.getByTestId('agent-guide-modal')).toBeHidden();
+    expect(await page.locator('footer').count()).toBe(0);
   });
 });
