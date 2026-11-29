@@ -2,13 +2,19 @@ import * as UTIF from 'utif';
 import { PDFDocument } from 'pdf-lib';
 import { describe, expect, it } from 'vitest';
 import { decodeBmpToRgba, encodeRgbaToBmp } from '../src/lib/bmpCodec';
-import { StudioFileError } from '../src/lib/errors';
+import {
+  StudioFileError,
+  isEncryptedPdfError,
+  translatePdfError,
+  translateStudioFileError,
+} from '../src/lib/errors';
 import { getExifOrientedDimensions, readJpegExifOrientation } from '../src/lib/exif';
 import {
   decodeImageFile,
   extractLargestIcoEntry,
   flattenRgbaWithBackground,
   normalizeSvgBytes,
+  revokeUnusedPageBlobUrls,
   rotateRgbaBuffer,
 } from '../src/lib/imageCodecs';
 import { encodeRgbaToPngFallback } from '../src/lib/pngFallback';
@@ -263,6 +269,54 @@ describe('EXIF, BMP, PNG, TIFF, ICO, SVG & Error Translation', () => {
       expect(err).toBeInstanceOf(StudioFileError);
       expect((err as StudioFileError).code).toBe('unsupported-heic');
       expect((err as Error).message).toMatch(/pillow-heif/);
+    }
+  });
+
+  it('maps PasswordException and EncryptedPDFError to StudioFileError code encrypted-pdf', () => {
+    const pwErr = Object.assign(new Error('Password required'), { name: 'PasswordException' });
+    expect(isEncryptedPdfError(pwErr)).toBe(true);
+    const mapped = translatePdfError(pwErr, 'bank-statement.pdf');
+    expect(mapped).toBeInstanceOf(StudioFileError);
+    expect(mapped.code).toBe('encrypted-pdf');
+    expect(mapped.message).toBe(
+      'bank-statement.pdf is password-protected. Please unlock or decrypt it before uploading.',
+    );
+
+    const encErr = Object.assign(new Error('Document is encrypted'), {
+      name: 'EncryptedPDFError',
+    });
+    const studioMapped = translateStudioFileError(encErr, 'payroll.pdf', 'pdf');
+    expect(studioMapped.code).toBe('encrypted-pdf');
+    expect(studioMapped.message).toContain('payroll.pdf is password-protected.');
+  });
+
+  it('revokes unreferenced blob: URLs when pages are deleted while preserving shared duplicate URLs', () => {
+    const revoked: string[] = [];
+    const origRevoke = URL.revokeObjectURL;
+    URL.revokeObjectURL = (u: string) => {
+      revoked.push(u);
+    };
+    try {
+      const prev = [
+        { thumbnailUrl: 'blob:page-1-thumb', previewUrl: 'blob:page-1-full' },
+        { thumbnailUrl: 'blob:page-1-thumb', previewUrl: 'blob:page-1-full' }, // duplicated card
+        { thumbnailUrl: 'blob:page-2-thumb', previewUrl: 'blob:page-2-full' },
+      ];
+      // Deleting page 2 + one copy of page 1 should revoke ONLY page 2's URLs
+      const remaining = [{ thumbnailUrl: 'blob:page-1-thumb', previewUrl: 'blob:page-1-full' }];
+      revokeUnusedPageBlobUrls(prev, remaining);
+      expect(revoked).toEqual(['blob:page-2-thumb', 'blob:page-2-full']);
+
+      // Clearing all remaining pages revokes page 1's URLs
+      revokeUnusedPageBlobUrls(remaining, []);
+      expect(revoked).toEqual([
+        'blob:page-2-thumb',
+        'blob:page-2-full',
+        'blob:page-1-thumb',
+        'blob:page-1-full',
+      ]);
+    } finally {
+      URL.revokeObjectURL = origRevoke;
     }
   });
 });

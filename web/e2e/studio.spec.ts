@@ -156,6 +156,18 @@ test.describe('PDF & Image Studio — End-to-End Browser Verification', () => {
       '02-Alpine-Horizon.jpg',
     );
 
+    // Keyboard accessibility reorder: Alt+ArrowRight moves card #1 -> #2, Alt+ArrowLeft moves it back #2 -> #1
+    await cards.nth(0).focus();
+    await page.keyboard.press('Alt+ArrowRight');
+    await expect(cards.nth(1).getByTestId('page-card-title')).toHaveText(
+      '02-Alpine-Horizon.jpg',
+    );
+    await cards.nth(1).focus();
+    await page.keyboard.press('Alt+ArrowLeft');
+    await expect(cards.nth(0).getByTestId('page-card-title')).toHaveText(
+      '02-Alpine-Horizon.jpg',
+    );
+
     // Rotate card #1 90° clockwise
     await cards.nth(0).getByTestId('btn-rotate-cw').click();
     await expect(cards.nth(0).getByTestId('rotation-badge')).toHaveText('90°');

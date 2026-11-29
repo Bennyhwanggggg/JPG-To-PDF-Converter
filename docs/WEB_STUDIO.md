@@ -113,8 +113,10 @@ Static sites hosted on GitHub Pages project repositories live under a subpath (`
   - **Page View**: Allows arbitrary cross-document interleaving (e.g., placing a PNG receipt between Page 1 and Page 2 of a PDF contract), HTML5 drag-and-drop (`application/x-studio-card-index`), and `Alt + ArrowLeft / ArrowRight` keyboard reordering.
   - **Document View**: Displays one card per uploaded file (`reorderDocumentsAndPages`) and warns when custom cross-document page interleaving is active.
 
-### 5.2 Worker Lifecycle & High-DPI Canvas Safety
+### 5.2 Worker Lifecycle, Bounded Heap Memory & High-DPI Canvas Safety
 - **`PDFDocumentProxy` Cleanup**: Every `pdfjs.getDocument(...)` call in `inspectPdfDocument`, `renderHighResPdfPreview`, and `exportPagesToImages` wraps execution in `try { ... } finally { await pdfJsDoc.destroy(); await loadingTask.destroy(); }`, preventing Web Worker memory accumulation across large multi-file sessions.
+- **Zero Persistent Full-Res RGBA Buffers & `URL.revokeObjectURL` Hygiene**: In browsers, `decodeImageFile` never retains uncompressed `width × height × 4` RGBA pixel arrays on `StudioPageItem`, zeros out temporary `<canvas>` backing stores (`canvas.width = 0; canvas.height = 0;`) immediately after encoding, and uses browser-managed `blob:` URLs that are deterministically freed via `revokeUnusedPageBlobUrls` when pages/documents are deleted, cleared, or unmounted (safely keeping Mobile Safari well inside its Jetsam memory budget).
+- **`WinAnsi` Watermark & Stamp Sanitization (`sanitizeTextForPdfFont`)**: Before measuring or drawing watermark/page-number strings with `StandardFonts.HelveticaBold` / `Helvetica`, unsupported code points (emojis, symbols like `✓`/`→`, or CJK characters) are transliterated or mapped against `font.getCharacterSet()` so non-ASCII watermarks never trigger `WinAnsi` encoding crashes.
 - **High-DPI Canvas Pixel Budget (`clampCanvasViewportScale`)**: Before allocating an `<canvas>` for `300 DPI` exports of oversized architectural/poster PDFs, `clampCanvasViewportScale` bounds scale so `width <= 8,192 px`, `height <= 8,192 px`, and `width * height <= 16,777,216 px` (`4096 × 4096`), preventing silent blank canvases or browser GPU context crashes.
 
 ### 5.3 Friendly Error Translation (`errors.ts`)
@@ -140,7 +142,7 @@ npm run dev
 # Strict TypeScript verification (zero emit)
 npm run typecheck
 
-# Single-run Vitest unit & component suite (26 tests across 4 test files)
+# Single-run Vitest unit & component suite (29 tests across 4 test files)
 npm test
 
 # Production static build (defaults to './', or set VITE_BASE_PATH for GitHub Pages)

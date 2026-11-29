@@ -1,6 +1,7 @@
 import JSZip from 'jszip';
 import {
   PDFDocument,
+  type PDFFont,
   StandardFonts,
   clip,
   closePath,
@@ -35,6 +36,7 @@ import {
   canvasToEncodedBytes,
   parseHexColor,
   prepareImageForPdfEmbed,
+  releaseCanvasMemory,
 } from './imageCodecs';
 import {
   buildBurstGroups,
@@ -155,6 +157,65 @@ export function formatPageNumberLabel(
     case 'n-of-total':
       return `${pageNumber} / ${totalPages}`;
   }
+}
+
+const SYMBOL_TRANSLITERATIONS: Record<string, string> = {
+  '✓': 'OK',
+  '✔': 'OK',
+  '✗': 'X',
+  '✘': 'X',
+  '→': '->',
+  '←': '<-',
+  '↔': '<->',
+  '⇒': '=>',
+  '−': '-',
+  '–': '-',
+  '—': '--',
+  '\u00a0': ' ',
+};
+
+/**
+ * Filters and transliterates arbitrary Unicode text so it encodes safely in a `pdf-lib`
+ * standard `WinAnsi` font without throwing `WinAnsi cannot encode "..."` on emojis, symbols, or CJK text.
+ */
+export function sanitizeTextForPdfFont(text: string, font: PDFFont): string {
+  const supported = new Set<number>(font.getCharacterSet());
+  let out = '';
+
+  for (const ch of text) {
+    const cp = ch.codePointAt(0);
+    if (cp !== undefined && supported.has(cp)) {
+      out += ch;
+      continue;
+    }
+
+    const mapped = SYMBOL_TRANSLITERATIONS[ch];
+    if (mapped) {
+      for (const mCh of mapped) {
+        const mCp = mCh.codePointAt(0);
+        if (mCp !== undefined && supported.has(mCp)) {
+          out += mCh;
+        }
+      }
+      continue;
+    }
+
+    // Attempt NFKD base-character decomposition (e.g. accented Latin characters)
+    const decomposed = ch.normalize('NFKD');
+    let keptAny = false;
+    for (const dCh of decomposed) {
+      const dCp = dCh.codePointAt(0);
+      if (dCp !== undefined && supported.has(dCp)) {
+        out += dCh;
+        keptAny = true;
+      }
+    }
+    if (!keptAny && supported.has(0x3f)) {
+      out += '?';
+    }
+  }
+
+  return out.replace(/\s+/g, ' ').trim();
 }
 
 /**
@@ -344,22 +405,26 @@ export async function inspectPdfDocument(
       const canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.round(viewport.width));
       canvas.height = Math.max(1, Math.round(viewport.height));
-      const ctx = canvas.getContext('2d')!;
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      try {
+        const ctx = canvas.getContext('2d')!;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      await pdfPage.render({
-        canvasContext: ctx,
-        viewport,
-      }).promise;
+        await pdfPage.render({
+          canvasContext: ctx,
+          viewport,
+        }).promise;
 
-      pages.push({
-        pageIndex: i,
-        width: Math.round(baseViewport.width * 100) / 100,
-        height: Math.round(baseViewport.height * 100) / 100,
-        thumbnailUrl: canvas.toDataURL('image/webp', 0.85),
-      });
-      pdfPage.cleanup();
+        pages.push({
+          pageIndex: i,
+          width: Math.round(baseViewport.width * 100) / 100,
+          height: Math.round(baseViewport.height * 100) / 100,
+          thumbnailUrl: canvas.toDataURL('image/webp', 0.85),
+        });
+      } finally {
+        releaseCanvasMemory(canvas);
+        pdfPage.cleanup();
+      }
       onProgress?.(i + 1, pageCount);
     }
 
@@ -408,12 +473,16 @@ export async function renderHighResPdfPreview(
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(viewport.width));
     canvas.height = Math.max(1, Math.round(viewport.height));
-    const ctx = canvas.getContext('2d')!;
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    await page.render({ canvasContext: ctx, viewport }).promise;
-    page.cleanup();
-    return canvas.toDataURL('image/png');
+    try {
+      const ctx = canvas.getContext('2d')!;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      await page.render({ canvasContext: ctx, viewport }).promise;
+      return canvas.toDataURL('image/png');
+    } finally {
+      releaseCanvasMemory(canvas);
+      page.cleanup();
+    }
   } catch (err) {
     throw translatePdfError(err, filename);
   } finally {
@@ -497,10 +566,14 @@ export async function buildPdfFromPages(params: {
           const c = document.createElement('canvas');
           c.width = bmp.width;
           c.height = bmp.height;
-          const ctx = c.getContext('2d')!;
-          ctx.drawImage(bmp, 0, 0);
-          rgbaForEmbed = new Uint8Array(ctx.getImageData(0, 0, c.width, c.height).data);
-          bmp.close();
+          try {
+            const ctx = c.getContext('2d')!;
+            ctx.drawImage(bmp, 0, 0);
+            rgbaForEmbed = new Uint8Array(ctx.getImageData(0, 0, c.width, c.height).data);
+          } finally {
+            releaseCanvasMemory(c);
+            bmp.close();
+          }
         } catch {
           rgbaForEmbed = undefined;
         }
@@ -606,25 +679,29 @@ export async function buildPdfFromPages(params: {
       const { width, height } = page.getSize();
 
       if (hasWatermark && boldFont) {
-        const minSide = Math.min(width, height);
-        const wmSize = Math.max(18, Math.min(68, minSide * 0.085));
-        const textWidth = boldFont.widthOfTextAtSize(watermarkText, wmSize);
-        const angleRad = (35 * Math.PI) / 180;
-        const x = width / 2 - (textWidth * Math.cos(angleRad)) / 2;
-        const y = height / 2 - (textWidth * Math.sin(angleRad)) / 2;
-        page.drawText(watermarkText, {
-          x,
-          y,
-          size: wmSize,
-          font: boldFont,
-          color: rgb(0.35, 0.38, 0.46),
-          opacity: Math.max(0.04, Math.min(0.75, settings.watermarkOpacity)),
-          rotate: degrees(35),
-        });
+        const safeWatermark = sanitizeTextForPdfFont(watermarkText, boldFont);
+        if (safeWatermark.length > 0) {
+          const minSide = Math.min(width, height);
+          const wmSize = Math.max(18, Math.min(68, minSide * 0.085));
+          const textWidth = boldFont.widthOfTextAtSize(safeWatermark, wmSize);
+          const angleRad = (35 * Math.PI) / 180;
+          const x = width / 2 - (textWidth * Math.cos(angleRad)) / 2;
+          const y = height / 2 - (textWidth * Math.sin(angleRad)) / 2;
+          page.drawText(safeWatermark, {
+            x,
+            y,
+            size: wmSize,
+            font: boldFont,
+            color: rgb(0.35, 0.38, 0.46),
+            opacity: Math.max(0.04, Math.min(0.75, settings.watermarkOpacity)),
+            rotate: degrees(35),
+          });
+        }
       }
 
       if (hasPageNumbers && regularFont) {
-        const label = formatPageNumberLabel(idx + 1, totalOutPages, settings.pageNumberFormat);
+        const rawLabel = formatPageNumberLabel(idx + 1, totalOutPages, settings.pageNumberFormat);
+        const label = sanitizeTextForPdfFont(rawLabel, regularFont);
         const fontSize = 10;
         const labelWidth = regularFont.widthOfTextAtSize(label, fontSize);
         const pad = 22;
@@ -794,19 +871,27 @@ export async function exportPagesToImages(params: {
         ctx.fillRect(0, 0, canvas.width, canvas.height);
       }
 
-      const encodedBytes = await canvasToEncodedBytes(canvas, format, quality, '#ffffff');
-      const previewUrl =
-        format === 'bmp'
-          ? canvas.toDataURL('image/png')
-          : bytesToDataUrl(encodedBytes, mimeType);
+      const outWidth = canvas.width;
+      const outHeight = canvas.height;
+      let encodedBytes: Uint8Array;
+      let previewUrl: string;
+      try {
+        encodedBytes = await canvasToEncodedBytes(canvas, format, quality, '#ffffff');
+        previewUrl =
+          format === 'bmp'
+            ? canvas.toDataURL('image/png')
+            : bytesToDataUrl(encodedBytes, mimeType);
+      } finally {
+        releaseCanvasMemory(canvas);
+      }
 
       outputs.push({
         id: `${item.id}_${format}_${dpi}_${i}`,
         filename,
         format,
         mimeType,
-        width: canvas.width,
-        height: canvas.height,
+        width: outWidth,
+        height: outHeight,
         dpi,
         sizeBytes: encodedBytes.byteLength,
         bytes: encodedBytes,

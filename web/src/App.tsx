@@ -15,7 +15,11 @@ import { ToastStack } from './components/ToastStack';
 import { WorkspaceToolbar } from './components/WorkspaceToolbar';
 import { triggerBrowserDownload } from './lib/download';
 import { translateStudioFileError } from './lib/errors';
-import { decodeImageFile, isPdfBytes } from './lib/imageCodecs';
+import {
+  decodeImageFile,
+  isPdfBytes,
+  revokeUnusedPageBlobUrls,
+} from './lib/imageCodecs';
 import { formatIndicesAsRange, parseSelectionRange } from './lib/pageRanges';
 import {
   buildPdfFromPages,
@@ -96,6 +100,14 @@ export default function App() {
 
   const [documents, setDocuments] = useState<StudioDocument[]>([]);
   const [pages, setPages] = useState<StudioPageItem[]>([]);
+  const latestPagesRef = useRef<StudioPageItem[]>([]);
+  latestPagesRef.current = pages;
+
+  useEffect(() => {
+    return () => {
+      revokeUnusedPageBlobUrls(latestPagesRef.current, []);
+    };
+  }, []);
   const [imagesOnlyInImgMode, setImagesOnlyInImgMode] = useState<boolean>(true);
 
   const [pdfSettings, setPdfSettings] = useState<PdfExportSettings>({
@@ -400,7 +412,13 @@ export default function App() {
       } else if (e.key === 'Delete' || e.key === 'Backspace') {
         if (selectedCount > 0) {
           e.preventDefault();
-          setPages((prev) => prev.filter((p) => !p.selected));
+          setPages((prev) => {
+            const next = prev.filter((p) => !p.selected);
+            revokeUnusedPageBlobUrls(prev, next);
+            const remainingDocIds = new Set(next.map((p) => p.docId));
+            setDocuments((docs) => docs.filter((d) => remainingDocIds.has(d.id)));
+            return next;
+          });
         }
       } else if (e.key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
@@ -503,6 +521,7 @@ export default function App() {
     (pageId: string) => {
       setPages((prev) => {
         const next = prev.filter((p) => p.id !== pageId);
+        revokeUnusedPageBlobUrls(prev, next);
         const remainingDocIds = new Set(next.map((p) => p.docId));
         setDocuments((docs) => docs.filter((d) => remainingDocIds.has(d.id)));
         syncImgRangeFromPages(next);
@@ -517,6 +536,7 @@ export default function App() {
       setDocuments((prev) => prev.filter((d) => d.id !== docId));
       setPages((prev) => {
         const next = prev.filter((p) => p.docId !== docId);
+        revokeUnusedPageBlobUrls(prev, next);
         syncImgRangeFromPages(next);
         return next;
       });
@@ -551,6 +571,7 @@ export default function App() {
   const handleDeleteSelected = useCallback(() => {
     setPages((prev) => {
       const next = prev.filter((p) => !p.selected);
+      revokeUnusedPageBlobUrls(prev, next);
       const remainingDocIds = new Set(next.map((p) => p.docId));
       setDocuments((docs) => docs.filter((d) => remainingDocIds.has(d.id)));
       syncImgRangeFromPages(next);
@@ -559,8 +580,11 @@ export default function App() {
   }, [syncImgRangeFromPages]);
 
   const handleClearAll = useCallback(() => {
+    setPages((prev) => {
+      revokeUnusedPageBlobUrls(prev, []);
+      return [];
+    });
     setDocuments([]);
-    setPages([]);
     setRenderedImages([]);
     setSplitOutputs({ outputs: [] });
     setLightboxIndex(null);

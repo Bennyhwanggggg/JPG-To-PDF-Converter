@@ -11,6 +11,7 @@ import {
   computePageAndImageBox,
   exportPagesToImages,
   inspectPdfDocument,
+  sanitizeTextForPdfFont,
   splitWorkspacePages,
 } from '../src/lib/pdfEngine';
 import { encodeRgbaToPngFallback } from '../src/lib/pngFallback';
@@ -325,5 +326,67 @@ describe('pdfEngine geometry, canvas clamping, PDF assembly, split & error trans
     expect(translated2.message).toBe(
       'encrypted.pdf is password-protected. Please unlock or decrypt it before uploading.',
     );
+  });
+
+  it('exports PDFs safely when watermarkText contains non-WinAnsi emojis, symbols, or CJK characters', async () => {
+    const srcPdfBytes = await createSamplePdfBytes(1);
+    const docEntry: StudioDocument = {
+      id: 'doc_wm',
+      name: 'unicode-watermark.pdf',
+      kind: 'pdf',
+      formatLabel: 'PDF',
+      mimeType: 'application/pdf',
+      sizeBytes: srcPdfBytes.byteLength,
+      rawBytes: srcPdfBytes,
+      pageCount: 1,
+      addedAt: 1,
+    };
+    const docsById = new Map([['doc_wm', docEntry]]);
+    const pages: StudioPageItem[] = [
+      {
+        id: 'p_wm',
+        docId: 'doc_wm',
+        docName: 'unicode-watermark.pdf',
+        kind: 'pdf-page',
+        formatLabel: 'PDF',
+        sourcePageIndex: 0,
+        width: 595.28,
+        height: 841.89,
+        rotation: 0,
+        thumbnailUrl: '',
+        selected: true,
+      },
+    ];
+
+    const outBytes = await buildPdfFromPages({
+      pages,
+      documentsById: docsById,
+      settings: {
+        ...DEFAULT_SETTINGS,
+        watermarkText: 'CONFIDENTIAL 🔒 ✓ 草稿 → REVIEW',
+      },
+    });
+
+    const loaded = await PDFDocument.load(outBytes);
+    expect(loaded.getPageCount()).toBe(1);
+
+    // Also verify pure CJK watermark text succeeds without throwing
+    const cjkOnlyBytes = await buildPdfFromPages({
+      pages,
+      documentsById: docsById,
+      settings: {
+        ...DEFAULT_SETTINGS,
+        watermarkText: '草稿机密',
+      },
+    });
+    expect((await PDFDocument.load(cjkOnlyBytes)).getPageCount()).toBe(1);
+
+    const fontDoc = await PDFDocument.create();
+    const font = await fontDoc.embedFont('Helvetica-Bold');
+    const sanitized = sanitizeTextForPdfFont('CONFIDENTIAL 🔒 ✓ 草稿 →', font);
+    expect(sanitized).toContain('CONFIDENTIAL');
+    expect(sanitized).toContain('OK');
+    expect(sanitized).toContain('->');
+    expect(() => font.widthOfTextAtSize(sanitized, 24)).not.toThrow();
   });
 });

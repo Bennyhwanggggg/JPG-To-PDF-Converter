@@ -334,6 +334,44 @@ export function bytesToDataUrl(bytes: Uint8Array, mimeType: string): string {
   return `data:${mimeType};base64,${btoa(binary)}`;
 }
 
+export function releaseCanvasMemory(canvas: HTMLCanvasElement): void {
+  canvas.width = 0;
+  canvas.height = 0;
+}
+
+/**
+ * Revokes any `blob:` object URLs held by removed pages that are no longer referenced
+ * by any remaining page (preserving shared URLs across duplicated page cards).
+ */
+export function revokeUnusedPageBlobUrls(
+  previousPages: ReadonlyArray<{ thumbnailUrl?: string; previewUrl?: string }>,
+  remainingPages: ReadonlyArray<{ thumbnailUrl?: string; previewUrl?: string }>,
+): void {
+  if (typeof URL === 'undefined' || typeof URL.revokeObjectURL !== 'function') {
+    return;
+  }
+  const activeUrls = new Set<string>();
+  for (const p of remainingPages) {
+    if (p.thumbnailUrl?.startsWith('blob:')) activeUrls.add(p.thumbnailUrl);
+    if (p.previewUrl?.startsWith('blob:')) activeUrls.add(p.previewUrl);
+  }
+
+  const revoked = new Set<string>();
+  for (const p of previousPages) {
+    for (const candidate of [p.thumbnailUrl, p.previewUrl]) {
+      if (
+        candidate &&
+        candidate.startsWith('blob:') &&
+        !activeUrls.has(candidate) &&
+        !revoked.has(candidate)
+      ) {
+        revoked.add(candidate);
+        URL.revokeObjectURL(candidate);
+      }
+    }
+  }
+}
+
 function hasUsableCanvas2D(): boolean {
   if (typeof document === 'undefined') return false;
   if (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent)) return false;
@@ -512,17 +550,17 @@ export function normalizeSvgBytes(bytes: Uint8Array): {
   };
 }
 
-function rgbaToCanvasUrlsAndPng(
+async function rgbaToCanvasUrlsAndPng(
   rgba: Uint8Array,
   width: number,
   height: number,
-): {
+): Promise<{
   thumbnailUrl: string;
   previewUrl: string;
   pngBytes: Uint8Array;
-} {
-  const pngBytes = encodeRgbaToPngFallback(rgba, width, height);
+}> {
   if (!hasUsableCanvas2D()) {
+    const pngBytes = encodeRgbaToPngFallback(rgba, width, height);
     const dataUrl = bytesToDataUrl(pngBytes, 'image/png');
     return { thumbnailUrl: dataUrl, previewUrl: dataUrl, pngBytes };
   }
@@ -530,25 +568,37 @@ function rgbaToCanvasUrlsAndPng(
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
-  const ctx = canvas.getContext('2d')!;
-  const imgData = ctx.createImageData(width, height);
-  imgData.data.set(rgba);
-  ctx.putImageData(imgData, 0, 0);
-  const previewUrl = canvas.toDataURL('image/png');
+  try {
+    const ctx = canvas.getContext('2d')!;
+    const imgData = ctx.createImageData(width, height);
+    imgData.data.set(rgba);
+    ctx.putImageData(imgData, 0, 0);
 
-  const maxThumb = 360;
-  let thumbnailUrl = previewUrl;
-  if (width > maxThumb || height > maxThumb) {
-    const scale = Math.min(maxThumb / width, maxThumb / height);
-    const thumbCanvas = document.createElement('canvas');
-    thumbCanvas.width = Math.max(1, Math.round(width * scale));
-    thumbCanvas.height = Math.max(1, Math.round(height * scale));
-    const tCtx = thumbCanvas.getContext('2d')!;
-    tCtx.drawImage(canvas, 0, 0, thumbCanvas.width, thumbCanvas.height);
-    thumbnailUrl = thumbCanvas.toDataURL('image/webp', 0.82);
+    const pngBytes = await canvasToEncodedBytes(canvas, 'png', 1);
+    const previewUrl = URL.createObjectURL(
+      new Blob([pngBytes.slice()], { type: 'image/png' }),
+    );
+
+    const maxThumb = 360;
+    let thumbnailUrl = previewUrl;
+    if (width > maxThumb || height > maxThumb) {
+      const scale = Math.min(maxThumb / width, maxThumb / height);
+      const thumbCanvas = document.createElement('canvas');
+      thumbCanvas.width = Math.max(1, Math.round(width * scale));
+      thumbCanvas.height = Math.max(1, Math.round(height * scale));
+      try {
+        const tCtx = thumbCanvas.getContext('2d')!;
+        tCtx.drawImage(canvas, 0, 0, thumbCanvas.width, thumbCanvas.height);
+        thumbnailUrl = thumbCanvas.toDataURL('image/webp', 0.82);
+      } finally {
+        releaseCanvasMemory(thumbCanvas);
+      }
+    }
+
+    return { thumbnailUrl, previewUrl, pngBytes };
+  } finally {
+    releaseCanvasMemory(canvas);
   }
-
-  return { thumbnailUrl, previewUrl, pngBytes };
 }
 
 async function loadBrowserImageElement(blobUrl: string): Promise<HTMLImageElement> {
@@ -638,26 +688,33 @@ export async function decodeImageFile(
       const canvas = document.createElement('canvas');
       canvas.width = bitmap.width;
       canvas.height = bitmap.height;
-      const ctx = canvas.getContext('2d')!;
-      ctx.drawImage(bitmap, 0, 0);
-      bitmap.close();
-      const rgba = new Uint8Array(ctx.getImageData(0, 0, canvas.width, canvas.height).data);
-      const pngBytes = await canvasToEncodedBytes(canvas, 'png', 1);
-      const previewUrl = canvas.toDataURL('image/jpeg', 0.92);
-      return [
-        {
-          width: canvas.width,
-          height: canvas.height,
-          format: 'avif',
-          formatLabel: 'HEIC',
-          hasAlpha: detectAlphaInRgba(rgba),
-          exifOrientation: 1,
-          thumbnailUrl: previewUrl,
-          previewUrl,
-          normalizedPngBytes: pngBytes,
-          rgba,
-        },
-      ];
+      try {
+        const w = canvas.width;
+        const h = canvas.height;
+        const ctx = canvas.getContext('2d')!;
+        ctx.drawImage(bitmap, 0, 0);
+        bitmap.close();
+        const hasAlpha = detectAlphaInRgba(ctx.getImageData(0, 0, w, h).data);
+        const pngBytes = await canvasToEncodedBytes(canvas, 'png', 1);
+        const previewUrl = URL.createObjectURL(
+          new Blob([pngBytes.slice()], { type: 'image/png' }),
+        );
+        return [
+          {
+            width: w,
+            height: h,
+            format: 'avif',
+            formatLabel: 'HEIC',
+            hasAlpha,
+            exifOrientation: 1,
+            thumbnailUrl: previewUrl,
+            previewUrl,
+            normalizedPngBytes: pngBytes,
+          },
+        ];
+      } finally {
+        releaseCanvasMemory(canvas);
+      }
     } catch {
       throw createHeicUnsupportedError(filename);
     }
@@ -686,13 +743,14 @@ export async function decodeImageFile(
       if (!ifds || ifds.length === 0) {
         throw new Error(`Could not decode TIFF image "${filename}".`);
       }
+      const keepHeadlessRgba = !hasUsableCanvas2D();
       const frames: DecodedFrame[] = [];
       for (const ifd of ifds) {
         UTIF.decodeImage(bufferCopy, ifd);
         if (!ifd.width || !ifd.height) continue;
         const rgba = new Uint8Array(UTIF.toRGBA8(ifd));
         const hasAlpha = detectAlphaInRgba(rgba);
-        const { thumbnailUrl, previewUrl, pngBytes } = rgbaToCanvasUrlsAndPng(
+        const { thumbnailUrl, previewUrl, pngBytes } = await rgbaToCanvasUrlsAndPng(
           rgba,
           ifd.width,
           ifd.height,
@@ -707,7 +765,7 @@ export async function decodeImageFile(
           thumbnailUrl,
           previewUrl,
           normalizedPngBytes: pngBytes,
-          rgba,
+          rgba: keepHeadlessRgba ? rgba : undefined,
         });
       }
       if (frames.length === 0) {
@@ -721,7 +779,8 @@ export async function decodeImageFile(
       const parsed = extractLargestIcoEntry(bytes);
       if (parsed.kind === 'rgba' && parsed.rgba) {
         const hasAlpha = detectAlphaInRgba(parsed.rgba);
-        const { thumbnailUrl, previewUrl, pngBytes } = rgbaToCanvasUrlsAndPng(
+        const keepHeadlessRgba = !hasUsableCanvas2D();
+        const { thumbnailUrl, previewUrl, pngBytes } = await rgbaToCanvasUrlsAndPng(
           parsed.rgba,
           parsed.width,
           parsed.height,
@@ -737,7 +796,7 @@ export async function decodeImageFile(
             thumbnailUrl,
             previewUrl,
             normalizedPngBytes: pngBytes,
-            rgba: parsed.rgba,
+            rgba: keepHeadlessRgba ? parsed.rgba : undefined,
           },
         ];
       }
@@ -756,7 +815,11 @@ export async function decodeImageFile(
     if (format === 'bmp' && !hasUsableCanvas2D()) {
       const { width, height, rgba } = decodeBmpToRgba(bytes);
       const hasAlpha = detectAlphaInRgba(rgba);
-      const { thumbnailUrl, previewUrl, pngBytes } = rgbaToCanvasUrlsAndPng(rgba, width, height);
+      const { thumbnailUrl, previewUrl, pngBytes } = await rgbaToCanvasUrlsAndPng(
+        rgba,
+        width,
+        height,
+      );
       return [
         {
           width,
@@ -881,44 +944,78 @@ export async function decodeImageFile(
       }
     }
 
-    const ctx = canvas.getContext('2d')!;
-    const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    const rgba = new Uint8Array(imgData.data);
-    const hasAlpha = format === 'jpeg' ? false : detectAlphaInRgba(rgba);
+    const finalWidth = canvas.width;
+    const finalHeight = canvas.height;
+    try {
+      const maxThumb = 360;
+      const thumbScale =
+        finalWidth > maxThumb || finalHeight > maxThumb
+          ? Math.min(maxThumb / finalWidth, maxThumb / finalHeight)
+          : 1;
 
-    const previewUrl = canvas.toDataURL(hasAlpha ? 'image/png' : 'image/jpeg', 0.92);
-
-    const maxThumb = 360;
-    let thumbnailUrl = previewUrl;
-    if (canvas.width > maxThumb || canvas.height > maxThumb) {
-      const scale = Math.min(maxThumb / canvas.width, maxThumb / canvas.height);
       const thumbCanvas = document.createElement('canvas');
-      thumbCanvas.width = Math.max(1, Math.round(canvas.width * scale));
-      thumbCanvas.height = Math.max(1, Math.round(heightScale(canvas.height, scale)));
-      const tCtx = thumbCanvas.getContext('2d')!;
-      tCtx.drawImage(canvas, 0, 0, thumbCanvas.width, thumbCanvas.height);
-      thumbnailUrl = thumbCanvas.toDataURL('image/webp', 0.82);
+      thumbCanvas.width = Math.max(1, Math.round(finalWidth * thumbScale));
+      thumbCanvas.height = Math.max(1, Math.round(heightScale(finalHeight, thumbScale)));
+
+      let hasAlpha = false;
+      let thumbnailUrl: string;
+      try {
+        const tCtx = thumbCanvas.getContext('2d')!;
+        tCtx.drawImage(canvas, 0, 0, thumbCanvas.width, thumbCanvas.height);
+        if (format !== 'jpeg') {
+          const sampleData = tCtx.getImageData(0, 0, thumbCanvas.width, thumbCanvas.height).data;
+          hasAlpha = detectAlphaInRgba(sampleData);
+        }
+        thumbnailUrl = thumbCanvas.toDataURL('image/webp', 0.82);
+      } finally {
+        releaseCanvasMemory(thumbCanvas);
+      }
+
+      const normalizedPngBytes =
+        format !== 'jpeg' && format !== 'png'
+          ? await canvasToEncodedBytes(canvas, 'png', 1)
+          : undefined;
+
+      // Use browser-managed Blob Object URL for full-res preview (revoked on delete/clear)
+      // rather than retaining an uncompressed 48 MB RGBA heap buffer per photo.
+      let previewUrl: string;
+      if (format === 'jpeg' && exifOrientation === 1) {
+        previewUrl = URL.createObjectURL(new Blob([bytes.slice()], { type: 'image/jpeg' }));
+      } else if (format === 'png') {
+        previewUrl = URL.createObjectURL(new Blob([bytes.slice()], { type: 'image/png' }));
+      } else if (normalizedPngBytes) {
+        previewUrl = URL.createObjectURL(
+          new Blob([normalizedPngBytes.slice()], { type: 'image/png' }),
+        );
+      } else {
+        const encodedPreview = await canvasToEncodedBytes(
+          canvas,
+          hasAlpha ? 'png' : 'jpeg',
+          0.92,
+        );
+        previewUrl = URL.createObjectURL(
+          new Blob([encodedPreview.slice()], {
+            type: hasAlpha ? 'image/png' : 'image/jpeg',
+          }),
+        );
+      }
+
+      return [
+        {
+          width: finalWidth,
+          height: finalHeight,
+          format,
+          formatLabel,
+          hasAlpha,
+          exifOrientation,
+          thumbnailUrl,
+          previewUrl,
+          normalizedPngBytes,
+        },
+      ];
+    } finally {
+      releaseCanvasMemory(canvas);
     }
-
-    const normalizedPngBytes =
-      format !== 'jpeg' && format !== 'png'
-        ? await canvasToEncodedBytes(canvas, 'png', 1)
-        : undefined;
-
-    return [
-      {
-        width: canvas.width,
-        height: canvas.height,
-        format,
-        formatLabel,
-        hasAlpha,
-        exifOrientation,
-        thumbnailUrl,
-        previewUrl,
-        normalizedPngBytes,
-        rgba,
-      },
-    ];
   } catch (err) {
     throw translateImageError(err, filename);
   }
@@ -952,36 +1049,43 @@ export async function canvasToEncodedBytes(
   }
 
   let targetCanvas = canvas;
+  let tempFlatCanvas: HTMLCanvasElement | null = null;
   if (format === 'jpeg' && ctx) {
-    const flatCanvas = document.createElement('canvas');
-    flatCanvas.width = canvas.width;
-    flatCanvas.height = canvas.height;
-    const fCtx = flatCanvas.getContext('2d')!;
+    tempFlatCanvas = document.createElement('canvas');
+    tempFlatCanvas.width = canvas.width;
+    tempFlatCanvas.height = canvas.height;
+    const fCtx = tempFlatCanvas.getContext('2d')!;
     fCtx.fillStyle = backgroundHex;
-    fCtx.fillRect(0, 0, flatCanvas.width, flatCanvas.height);
+    fCtx.fillRect(0, 0, tempFlatCanvas.width, tempFlatCanvas.height);
     fCtx.drawImage(canvas, 0, 0);
-    targetCanvas = flatCanvas;
+    targetCanvas = tempFlatCanvas;
   }
 
   const mime =
     format === 'png' ? 'image/png' : format === 'jpeg' ? 'image/jpeg' : 'image/webp';
 
-  if (typeof targetCanvas.toBlob === 'function' && hasUsableCanvas2D()) {
-    const blob = await new Promise<Blob | null>((resolve) =>
-      targetCanvas.toBlob(resolve, mime, quality),
-    );
-    if (blob) {
-      return new Uint8Array(await blob.arrayBuffer());
+  try {
+    if (typeof targetCanvas.toBlob === 'function' && hasUsableCanvas2D()) {
+      const blob = await new Promise<Blob | null>((resolve) =>
+        targetCanvas.toBlob(resolve, mime, quality),
+      );
+      if (blob) {
+        return new Uint8Array(await blob.arrayBuffer());
+      }
     }
-  }
 
-  if (ctx) {
-    const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    const data =
-      format === 'jpeg'
-        ? flattenRgbaWithBackground(imgData.data, backgroundHex)
-        : new Uint8Array(imgData.data);
-    return encodeRgbaToPngFallback(data, canvas.width, canvas.height);
+    if (ctx) {
+      const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const data =
+        format === 'jpeg'
+          ? flattenRgbaWithBackground(imgData.data, backgroundHex)
+          : new Uint8Array(imgData.data);
+      return encodeRgbaToPngFallback(data, canvas.width, canvas.height);
+    }
+  } finally {
+    if (tempFlatCanvas) {
+      releaseCanvasMemory(tempFlatCanvas);
+    }
   }
 
   throw new Error(`Unable to encode canvas to ${format}.`);
@@ -1050,29 +1154,33 @@ export async function prepareImageForPdfEmbed(params: {
       const canvas = document.createElement('canvas');
       canvas.width = rotated.width;
       canvas.height = rotated.height;
-      const ctx = canvas.getContext('2d')!;
-      const imgData = ctx.createImageData(rotated.width, rotated.height);
-      imgData.data.set(flattened);
-      ctx.putImageData(imgData, 0, 0);
+      try {
+        const ctx = canvas.getContext('2d')!;
+        const imgData = ctx.createImageData(rotated.width, rotated.height);
+        imgData.data.set(flattened);
+        ctx.putImageData(imgData, 0, 0);
 
-      if (compressImages || isRawJpeg || jpegQuality < 0.99) {
-        const jpgBytes = await canvasToEncodedBytes(canvas, 'jpeg', jpegQuality, backgroundColor);
-        if (jpgBytes[0] === 0xff && jpgBytes[1] === 0xd8) {
-          return {
-            bytes: jpgBytes,
-            embedKind: 'jpg',
-            width: rotated.width,
-            height: rotated.height,
-          };
+        if (compressImages || isRawJpeg || jpegQuality < 0.99) {
+          const jpgBytes = await canvasToEncodedBytes(canvas, 'jpeg', jpegQuality, backgroundColor);
+          if (jpgBytes[0] === 0xff && jpgBytes[1] === 0xd8) {
+            return {
+              bytes: jpgBytes,
+              embedKind: 'jpg',
+              width: rotated.width,
+              height: rotated.height,
+            };
+          }
         }
+        const pngBytes = await canvasToEncodedBytes(canvas, 'png', 1, backgroundColor);
+        return {
+          bytes: pngBytes,
+          embedKind: 'png',
+          width: rotated.width,
+          height: rotated.height,
+        };
+      } finally {
+        releaseCanvasMemory(canvas);
       }
-      const pngBytes = await canvasToEncodedBytes(canvas, 'png', 1, backgroundColor);
-      return {
-        bytes: pngBytes,
-        embedKind: 'png',
-        width: rotated.width,
-        height: rotated.height,
-      };
     }
 
     const pngBytes = encodeRgbaToPngFallback(flattened, rotated.width, rotated.height);
