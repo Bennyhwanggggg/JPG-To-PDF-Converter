@@ -1,8 +1,8 @@
 # Mobile Safari & Responsive Web UX Architecture: OpenPDF v3.0
 
-> **Document Status:** Approved (OpenPDF v3.0 Mobile Safari & Touch Canvas UX Specification)  
-> **Brand:** **OpenPDF** (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/`)  
-> **Related Docs:** [SEO Strategy (`SEO_STRATEGY.md`)](./SEO_STRATEGY.md) · [Competitive Research (`COMPETITIVE_RESEARCH.md`)](./COMPETITIVE_RESEARCH.md) · [Product Requirements (`PRD.md`)](./PRD.md) · [System Architecture (`ARCHITECTURE.md`)](./ARCHITECTURE.md) · [Testing Strategy (`TESTING.md`)](./TESTING.md) · [Changelog (`CHANGELOG.md`)](./CHANGELOG.md)
+> **Document Status:** Approved (OpenPDF v3.1 Mobile Safari & Touch Canvas UX Specification)  
+> **Brand:** **OpenPDF** (`https://openpdf.bennyhwang.me/`)  
+> **Related Docs:** [Agent-First Design (`AGENTIC_DESIGN.md`)](./AGENTIC_DESIGN.md) · [SEO Strategy (`SEO_STRATEGY.md`)](./SEO_STRATEGY.md) · [Competitive Research (`COMPETITIVE_RESEARCH.md`)](./COMPETITIVE_RESEARCH.md) · [Product Requirements (`PRD.md`)](./PRD.md) · [System Architecture (`ARCHITECTURE.md`)](./ARCHITECTURE.md) · [Testing Strategy (`TESTING.md`)](./TESTING.md) · [Changelog (`CHANGELOG.md`)](./CHANGELOG.md)
 
 ---
 
@@ -29,7 +29,7 @@ Drawing on our teardown of **Smallpdf**, **iLovePDF**, **PDF24 Tools**, **Sejda*
 
 | Pattern | Desktop (`>= lg` / `>= 1024px`) | Mobile & Tablet (`< lg` / `< 1024px`) | UX Problem Solved |
 | :--- | :--- | :--- | :--- |
-| **Color-Coded 17-Tool Hub & Direct URLs** | Categorized 17-tool launcher cards (`<a href="/JPG-To-PDF-Converter/<slug>/">`) + instant dropzone | Scannable 1–2 column touch cards (`>= 44px` rows) + native Camera Roll / Files picker | Combines zero-reload tool switching with crawlable `HTTP 200` SEO tool pages ([`SEO_STRATEGY.md`](./SEO_STRATEGY.md)) |
+| **Color-Coded 17-Tool Hub & Direct URLs** | Categorized 17-tool launcher cards (`<a href="/<slug>/">`) + instant dropzone | Scannable 1–2 column touch cards (`>= 44px` rows) + native Camera Roll / Files picker | Combines zero-reload tool switching with crawlable `HTTP 200` SEO tool pages ([`SEO_STRATEGY.md`](./SEO_STRATEGY.md)) |
 | **Primary Action Placement** | Top workspace header + persistent right-hand inspector CTA | **Sticky bottom action dock** (`+ Add`, `Settings`, primary tool CTA) in the 1-handed thumb zone | Prevents scrolling past 40+ thumbnails just to configure options or tap Export |
 | **Configuration Controls** | **Persistent right-hand inspector** (`320–360px` width) alongside the workspace canvas | **Slide-up bottom-sheet drawer** (`max-h-[85dvh]`) invoked from the bottom dock | Gives mobile page grids and interactive canvases 100% of screen width |
 | **Page Reordering (`merge-pdf`, `organise-pdf`, `jpg-to-pdf`)** | Pointer drag-and-drop on handle + hover quick actions + keyboard arrows | Dedicated `touch-action: none` drag handle per card + explicit Move Left/Right buttons | Smooth touch reordering on iOS Safari without breaking 1-finger vertical scrolling |

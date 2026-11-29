@@ -48,12 +48,22 @@ jobs:
         if: steps.check_web.outputs.exists == 'true'
         working-directory: web
         env:
-          VITE_BASE_PATH: /JPG-To-PDF-Converter/
+          VITE_BASE_PATH: /
         run: |
           npm ci
           npm run build
-          cp dist/index.html dist/404.html
+          if [ ! -f dist/404.html ]; then
+            cp dist/index.html dist/404.html
+          fi
+          if [ ! -f dist/CNAME ]; then
+            printf 'openpdf.bennyhwang.me\n' > dist/CNAME
+          fi
           touch dist/.nojekyll
+          if [ -d public/.well-known ] && [ ! -d dist/.well-known ]; then
+            cp -R public/.well-known dist/.well-known
+          fi
+          test -f dist/CNAME
+          test -f dist/.nojekyll
 
       - name: Generate fallback landing page from README.md
         if: steps.check_web.outputs.exists != 'true'
@@ -72,7 +82,8 @@ jobs:
           <head>
             <meta charset="utf-8" />
             <meta name="viewport" content="width=device-width, initial-scale=1" />
-            <title>JPG-To-PDF-Converter — Web Studio &amp; CLI</title>
+            <link rel="canonical" href="https://openpdf.bennyhwang.me/" />
+            <title>OpenPDF — Free Client-Side PDF Suite &amp; CLI</title>
             <style>
               :root {{ color-scheme: light dark; font-family: system-ui, -apple-system, sans-serif; }}
               body {{ max-width: 880px; margin: 2.5rem auto; padding: 0 1.25rem; line-height: 1.6; }}
@@ -85,8 +96,8 @@ jobs:
           <body>
             <header>
               <span class="badge">100% Client-Side Privacy Architecture</span>
-              <h1>JPG-To-PDF-Converter</h1>
-              <p>Multi-format Image &harr; PDF CLI &amp; Static Web Studio. View source on <a href="https://github.com/Bennyhwanggggg/JPG-To-PDF-Converter">GitHub</a>.</p>
+              <h1>OpenPDF</h1>
+              <p>17 Free Client-Side PDF Tools at <a href="https://openpdf.bennyhwang.me/">openpdf.bennyhwang.me</a> &amp; Python CLI. View source on <a href="https://github.com/Bennyhwanggggg/JPG-To-PDF-Converter">GitHub</a>.</p>
             </header>
             <main>
               <pre>{escaped}</pre>
@@ -96,6 +107,7 @@ jobs:
           """
           (out_dir / "index.html").write_text(page, encoding="utf-8")
           (out_dir / "404.html").write_text(page, encoding="utf-8")
+          (out_dir / "CNAME").write_text("openpdf.bennyhwang.me\n", encoding="utf-8")
           (out_dir / ".nojekyll").write_text("", encoding="utf-8")
           PY
 
