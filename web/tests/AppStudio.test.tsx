@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import App from '../src/App';
 import { encodeRgbaToPng } from '../src/lib/pngCodec';
 
@@ -10,14 +10,25 @@ function makeValidPngFile(name = 'valid-badge.png'): File {
   return new File([copy], name, { type: 'image/png' });
 }
 
-describe('App Studio component resilience, Undo/Redo, and Mobile Safari locks', () => {
-  it('renders Smallpdf-style hub and loads sample files cleanly', async () => {
+describe('OpenPDF v3.0 App Studio component resilience, 17-tool Hub, Undo/Redo, and Mobile Safari locks', () => {
+  beforeEach(() => {
+    window.__OPENPDF_INITIAL_TOOL__ = undefined;
+    window.history.replaceState({}, '', '/');
+  });
+
+  it('renders OpenPDF 17-tool Hub, filters tools, and loads sample files cleanly into Organise workspace', async () => {
     render(<App />);
     expect(screen.getByTestId('brand-title')).toHaveTextContent('OpenPDF');
-    expect(screen.getByTestId('hub-card-organize')).toBeInTheDocument();
-    expect(screen.getByTestId('hub-card-img2pdf')).toBeInTheDocument();
-    expect(screen.getByTestId('hub-card-pdf2img')).toBeInTheDocument();
-    expect(screen.getByTestId('hub-card-split')).toBeInTheDocument();
+    expect(screen.getByTestId('tool-card-merge-pdf')).toBeInTheDocument();
+    expect(screen.getByTestId('tool-card-sign-pdf')).toBeInTheDocument();
+    expect(screen.getByTestId('tool-card-redact-pdf')).toBeInTheDocument();
+    expect(screen.getByTestId('tool-card-compare-pdf')).toBeInTheDocument();
+
+    const search = screen.getByTestId('hub-tool-search');
+    fireEvent.change(search, { target: { value: 'scanner' } });
+    expect(screen.getByTestId('tool-card-pdf-scanner')).toBeInTheDocument();
+    expect(screen.queryByTestId('tool-card-merge-pdf')).not.toBeInTheDocument();
+    fireEvent.change(search, { target: { value: '' } });
 
     fireEvent.click(screen.getByTestId('load-sample-cta'));
 
@@ -73,7 +84,6 @@ describe('App Studio component resilience, Undo/Redo, and Mobile Safari locks', 
       expect(screen.getByTestId('workspace-page-count')).toHaveTextContent('4 Pages');
     });
 
-    // Delete page 1 and restore via toast Undo button
     fireEvent.click(screen.getByTestId('page-delete-0'));
     expect(screen.getByTestId('workspace-page-count')).toHaveTextContent('3 Pages');
 
@@ -81,7 +91,6 @@ describe('App Studio component resilience, Undo/Redo, and Mobile Safari locks', 
     fireEvent.click(toastUndo);
     expect(screen.getByTestId('workspace-page-count')).toHaveTextContent('4 Pages');
 
-    // Add 1 more file, select it, then Undo the addition -> selectedIds must prune cleanly!
     const input = screen.getByTestId('studio-file-input') as HTMLInputElement;
     fireEvent.change(input, { target: { files: [makeValidPngFile('extra-page.png')] } });
 
@@ -97,7 +106,7 @@ describe('App Studio component resilience, Undo/Redo, and Mobile Safari locks', 
     expect(screen.queryByTestId('selected-count-badge')).not.toBeInTheDocument();
   });
 
-  it('locks body scroll when mobile sheet or preview modal opens, restores on close, and closes sheet on >=1024px resize', async () => {
+  it('locks body scroll when mobile sheet, tool switcher, or preview modal opens, restores on close, and closes sheet on >=1024px resize', async () => {
     Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 390 });
     render(<App />);
     fireEvent.click(screen.getByTestId('load-sample-cta'));
@@ -108,12 +117,10 @@ describe('App Studio component resilience, Undo/Redo, and Mobile Safari locks', 
 
     expect(document.body.style.overflow).toBe('');
 
-    // Open mobile bottom sheet -> body overflow locked
     fireEvent.click(screen.getByTestId('mobile-options-trigger'));
     expect(screen.getByTestId('mobile-options-sheet')).toBeInTheDocument();
     expect(document.body.style.overflow).toBe('hidden');
 
-    // Resize to desktop (>= 1024) -> mobile sheet auto-closes and body overflow restores
     Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 1280 });
     fireEvent(window, new Event('resize'));
 
@@ -122,7 +129,6 @@ describe('App Studio component resilience, Undo/Redo, and Mobile Safari locks', 
     });
     expect(document.body.style.overflow).toBe('');
 
-    // Open Lightbox preview modal -> body overflow locked, close -> restored
     fireEvent.click(screen.getByTestId('page-preview-trigger-0'));
     expect(screen.getByTestId('lightbox-modal')).toBeInTheDocument();
     expect(document.body.style.overflow).toBe('hidden');
@@ -150,7 +156,6 @@ describe('App Studio component resilience, Undo/Redo, and Mobile Safari locks', 
     });
     expect(document.documentElement.classList.contains('is-pointer-dragging')).toBe(true);
 
-    // Simulate iOS Control Center / App Switcher blur interrupting touch stream without pointercancel
     fireEvent(window, new Event('blur'));
     expect(document.documentElement.classList.contains('is-pointer-dragging')).toBe(false);
   });

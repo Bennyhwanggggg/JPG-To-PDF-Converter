@@ -18,6 +18,9 @@ import {
 } from '../src/lib/openpdfCatalog';
 interface SeoGeneratorModule {
   SEO_TOOL_CATALOG: Array<{ slug: string }>;
+  DEFAULT_SITE_ORIGIN: string;
+  resolveDefaultSiteOrigin: (basePath?: string) => string;
+  rewriteRelativeSubdirAssetUrls: (html: string) => string;
   generateSeoPages: (
     distDir: string,
     siteOrigin?: string,
@@ -281,5 +284,24 @@ describe('openpdfCatalog — 17-tool canonical metadata, URL routing & WinAnsi s
     ]);
     expect(fs.existsSync(path.join(cliDist, 'merge-pdf', 'index.html'))).toBe(true);
     expect(fs.existsSync(path.join(cliDist, 'sitemap.xml'))).toBe(true);
+  });
+
+  it('rewrites manifest.webmanifest on subdir routes and resolves custom-domain vs subpath site origin cleanly', async () => {
+    const {
+      DEFAULT_SITE_ORIGIN,
+      resolveDefaultSiteOrigin,
+      rewriteRelativeSubdirAssetUrls,
+    } = await loadSeoGenerator();
+
+    expect(resolveDefaultSiteOrigin('/')).toBe(DEFAULT_SITE_ORIGIN);
+    expect(resolveDefaultSiteOrigin('/JPG-To-PDF-Converter/')).toBe(
+      'https://bennyhwanggggg.github.io',
+    );
+
+    const rewritten = rewriteRelativeSubdirAssetUrls(
+      '<link rel="manifest" href="./manifest.webmanifest" /><script src="./assets/app.js"></script>',
+    );
+    expect(rewritten).toContain('href="../manifest.webmanifest"');
+    expect(rewritten).not.toContain('href="./manifest.webmanifest"');
   });
 });
