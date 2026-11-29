@@ -1,7 +1,7 @@
 # Competitive Research: Image & PDF Conversion Ecosystem
 
-> **Document Status:** Accepted (v2.0 Product & Architecture Discovery)  
-> **Related Docs:** [Product Requirements (`PRD.md`)](./PRD.md) · [Architecture (`ARCHITECTURE.md`)](./ARCHITECTURE.md) · [Testing Strategy (`TESTING.md`)](./TESTING.md) · [Changelog (`CHANGELOG.md`)](./CHANGELOG.md)
+> **Document Status:** Accepted (v2.1 Product, Mobile UX & Architecture Discovery)  
+> **Related Docs:** [Mobile & Responsive UX (`MOBILE_UX.md`)](./MOBILE_UX.md) · [Product Requirements (`PRD.md`)](./PRD.md) · [Architecture (`ARCHITECTURE.md`)](./ARCHITECTURE.md) · [Testing Strategy (`TESTING.md`)](./TESTING.md) · [Changelog (`CHANGELOG.md`)](./CHANGELOG.md)
 
 ---
 
@@ -100,6 +100,55 @@ We evaluated six leading web platforms and five CLI/library ecosystems across se
 
 ---
 
+### 3.3 Mobile Web & Responsive Desktop UX Teardown
+
+Because camera-roll document scanning (receipts, IDs, signed forms, whiteboards) makes smartphone browsers — especially **Mobile Safari on iOS** — a primary entry point for PDF converters, we audited how **Smallpdf**, **iLovePDF**, **PDF24 Tools**, and **Adobe Acrobat Online** structure their mobile web and responsive desktop interfaces:
+
+#### 1. Color-Coded Empty-State Tool Cards & Progressive Disclosure
+- **Smallpdf & iLovePDF:** Anchor their landing and workspace empty states around **color-coded intent cards** (e.g., coral/red *Images to PDF*, purple *Merge & Organize*, amber/yellow *Split PDF*, sky-blue *PDF to Images*, teal *Watermark / Page Numbers*). Users immediately recognize their goal visually without parsing a dense 20-control toolbar before uploading a single file.
+- **PDF24 Tools:** Presents 30+ uniform grid tiles mixed with display ad slots; each tile navigates to an isolated single-purpose page rather than pre-configuring a unified workspace.
+- **Adobe Acrobat Online:** Clean hero dropzone on desktop, but aggressively funnels mobile visitors toward signing into Adobe Cloud or installing the native Acrobat iOS/Android app.
+- **Our v2.1 Pattern:** Combine Smallpdf/iLovePDF's **color-coded quick-start workflow cards** directly inside a single zero-reload empty state — clicking a card pre-selects the workflow mode and opens the file picker (or accepts drag-and-drop) while keeping every tool inside one unified session.
+
+#### 2. Sticky Bottom Action Docks vs. Scroll-Trapped CTAs
+- **iLovePDF & Smallpdf:** On mobile viewports (`< 768px / < 1024px`), once pages are added, primary actions (`+ Add Files`, `Options / Settings` gear, and the high-contrast `Convert / Export` button) pin to a **sticky bottom action dock** inside the one-handed thumb zone, respecting bottom viewport chrome.
+- **PDF24 Tools:** Places configuration inputs and the primary `Create PDF` button below the uploaded file list — forcing mobile users who upload 30+ photos to scroll all the way past every thumbnail to trigger conversion.
+- **Our v2.1 Pattern:** Render a `100dvh`-aware **sticky bottom action dock** (`+ Add`, `Settings` summary trigger, `Export`) padded with `env(safe-area-inset-bottom)` on `< lg`, paired with a persistent top bar + right-hand inspector on `>= lg`.
+
+#### 3. Slide-Up Bottom-Sheet Configuration Drawers (`< lg`) vs. Desktop Inspector (`>= lg`)
+- **Smallpdf & iLovePDF:** Keep a persistent `~320px` right-hand settings sidebar on desktop (`>= 1024px`), where horizontal space is abundant, and collapse those exact controls into a **modal slide-up bottom sheet** on mobile so the 2-column thumbnail grid gets 100% of screen width.
+- **Adobe Acrobat Online:** Uses clean contextual drawers on tablet/desktop, though advanced organize/export options sit behind Pro upgrade gates on mobile web.
+- **Our v2.1 Pattern:** Mirror the exact `< lg` **slide-up bottom-sheet drawer** (`role="dialog"`, `max-h-[85dvh]`, backdrop/Escape dismiss, `>= 16px` mobile inputs to prevent iOS Safari focus auto-zoom) vs. `>= lg` **persistent right-hand inspector** architecture.
+
+#### 4. Touch Drag-and-Drop vs. 1-Finger Scroll Disambiguation
+- **The Mobile Safari Trap:** Standard HTML5 `draggable="true"` does not fire on iOS Safari touch screens. Conversely, naive touch listeners that attach `touch-action: none` or `touchmove.preventDefault()` to entire thumbnail cards block normal 1-finger vertical scrolling across multi-page grids.
+- **Smallpdf / iLovePDF / Adobe:** Either restrict free mobile web reordering (upselling native mobile apps) or require explicit drag handles / long-press activation so scrolling through 20+ pages stays natural.
+- **Our v2.1 Pattern:** Implement unified **W3C Pointer Events** (`pointerdown` / `pointermove` / `pointerup` + `setPointerCapture`) with `touch-action: none` scoped **exclusively to `>= 44×44px` drag handles** (`[data-drag-handle]`), preserving native 1-finger `pan-y` scrolling across thumbnail bodies plus accessible Move Previous/Next buttons.
+
+#### 5. Mistake Recovery: Undo Toasts & Workspace History
+- **Adobe Online & Modern SaaS Editors:** When a user taps `Delete` on a page card on a narrow phone screen, a floating non-blocking **Undo toast** (`"Page removed — Undo"`) and `Undo/Redo` history stack allow instant 1-tap recovery.
+- **Legacy Converters (PDF24 / Free Web Utilities):** Deleting a page or mis-ordering a batch requires manually re-uploading from the camera roll and re-sorting from scratch.
+- **Our v2.1 Pattern:** Maintain a bounded **Undo / Redo snapshot stack** (`Cmd/Ctrl+Z`, `Cmd/Ctrl+Shift+Z`, header buttons, and reference-safe `ObjectURL` retention) plus a non-blocking bottom **Undo toast** positioned above the mobile sticky dock.
+
+#### 6. iOS Safari Download Friction vs. Native Share Sheet (`navigator.share({ files })`)
+- **Incumbent Friction:** Standard `<a download>` links in Mobile Safari quietly place PDFs into Safari's small URL-bar downloads popover rather than Photos, iCloud Drive, or AirDrop — a friction point Smallpdf, iLovePDF, and Adobe exploit to push native iOS App Store downloads with recurring subscription prompts.
+- **Our v2.1 Pattern:** Use **Web Share API Level 2** (`navigator.canShare({ files })` + `navigator.share({ files })`) directly from the static Web Studio so iPhone/iPad users get the native iOS **Share Sheet** (*Save to Files*, *AirDrop*, *Mail*, *Books*, *WhatsApp*) in one tap — alongside standard `<a download>` saving — with zero app installation and zero cloud upload.
+
+| Mobile & Responsive UX Criterion | Smallpdf | iLovePDF | PDF24 Tools | Adobe Online | **Our Web Studio (v2.1)** |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Color-Coded Empty-State Cards** | Yes | Yes | 30+ Separate Pages | Partial + Upsell | **Yes (Unified Zero-Reload Workspace)** |
+| **Mobile Sticky Bottom Action Dock** | Yes | Yes | No (Bottom Scroll) | App Upsell | **Yes (`100dvh` + `safe-area-inset`)** |
+| **Slide-Up Bottom-Sheet Settings (`< lg`)** | Yes | Yes | Inline Stack | Partial (Gated) | **Yes (`< lg` Sheet / `>= lg` Inspector)** |
+| **iOS Touch Reorder + Smooth Scroll** | Paid / Native App | Handle / Long-Press | Clunky on iOS | Paid / Sign-In | **Yes (Pointer Events + Handle Scope)** |
+| **Swipeable Full-Screen Page Preview** | Viewer Mode | Limited | Separate Preview | Yes (Cloud) | **Yes (`100dvh` Lightbox + Rotate)** |
+| **Undo / Redo + Delete Undo Toast** | Partial | Limited | No | Yes | **Yes (Full Stack + Toast + `Cmd+Z`)** |
+| **Native iOS Share Sheet (`files`)** | Pushes iOS App | Pushes iOS App | `<a download>` Only | Pushes iOS App | **Yes (`navigator.share` + Download)** |
+| **Zero iOS Input Focus Auto-Zoom** | Yes | Mostly | Mixed (`<16px`) | Yes | **Enforced (`>= 16px` Verified in WebKit CI)** |
+
+*(See [`docs/MOBILE_UX.md`](./MOBILE_UX.md) for the complete Mobile Safari & responsive engineering specification.)*
+
+---
+
 ## 4. CLI & Open-Source Library Landscape
 
 ### 4.1 Ecosystem Comparison
@@ -140,3 +189,9 @@ Every finding from our competitive research directly shaped the v2.0 product and
 | **D5** | Extracting pages from PDFs as images requires Pro plans or produces tedious 50-tab single downloads. | **High-DPI `PDF -> Image` + One-Click ZIP Archive:** Render PDF pages at selectable DPI/scale (`72`, `150`, `300` DPI) to `PNG`, `JPG`, or `WebP`, with individual page download or bundled `.zip` export (`jszip` in browser, folder/ZIP in CLI). | Web Studio & CLI |
 | **D6** | Browser memory spikes when users drop 50+ high-res phone photos at once. | **Bounded Thumbnail Pipeline & Object URL Lifecycle:** Render lightweight preview thumbnails lazily for the drag-and-drop grid while retaining full-resolution source blobs only during final PDF/ZIP synthesis, revoking `URL.createObjectURL` handles on cleanup. | Web Studio |
 | **D7** | Parallel CLI and Web codebases regress without automated round-trip verification. | **Multi-Layer CI Gate + Automatic GitHub Pages CD:** Gate every push/PR on Python `pytest` round-trip format checks + Node `Vitest` + `Playwright` E2E browser workflows, and auto-publish static builds to GitHub Pages on `master`/`main`. | CI/CD |
+| **D8** | Mobile Safari's collapsible URL/tab bars and Home Indicator clip `100vh` toolbars, and `< 16px` inputs trigger disorienting viewport auto-zoom. | **Mobile Safari Viewport & Typography Contract:** Enforce `viewport-fit=cover` (without disabling pinch-zoom), `100dvh`/`svh` shells, `env(safe-area-inset-*)` padding, `>= 44×44px` Apple HIG touch targets, and `>= 16px` mobile form typography ([`MOBILE_UX.md`](./MOBILE_UX.md)). | Web Studio |
+| **D9** | Desktop-only HTML5 `draggable` fails on iOS Safari, while full-card `touch-action: none` breaks 1-finger page scrolling. | **Scoped Pointer-Event Drag-and-Drop:** Use W3C Pointer Events + `setPointerCapture` with `touch-action: none` strictly scoped to dedicated card drag handles, preserving native 1-finger `pan-y` grid scrolling plus Move Left/Right & keyboard controls. | Web Studio |
+| **D10** | Inline settings sidebars crowd narrow mobile screens or push the Export button below dozens of thumbnails. | **Responsive Dock + Slide-Up Bottom Sheet (`< lg`):** Pair color-coded empty-state quick-start cards with a thumb-zone sticky bottom dock and slide-up bottom-sheet drawer on `< lg`, and a persistent right-hand inspector on `>= lg`. | Web Studio |
+| **D11** | Accidental single-tap page deletions or mis-rotations on small screens force tedious re-uploads, and tiny thumbnails hide upside-down text. | **Bounded Undo/Redo Stack + Swipeable Preview Lightbox:** Provide full `Undo`/`Redo` (`Cmd/Ctrl+Z`, toolbar buttons, undo-safe `ObjectURL` retention), floating delete **Undo toasts**, and a `100dvh` swipeable page preview modal. | Web Studio |
+| **D12** | Mobile Safari's `<a download>` hides exported PDFs behind a tiny URL-bar icon, whereas competitors upsell native App Store installs. | **Native iOS Share Sheet (`navigator.share({ files })`):** Progressive-enhance mobile exports with Web Share API Level 2 for 1-tap *Save to Files* / *AirDrop* / *Mail* alongside WebKit-safe delayed-revocation Blob downloads. | Web Studio |
+| **D13** | Chromium-only E2E tests miss real WebKit layout, touch, and font-zoom regressions. | **Dual-Engine Chromium + WebKit Mobile Safari CI:** Install both `chromium` and `webkit` in `.github/workflows/ci.yml` (`npx playwright install --with-deps chromium webkit`) to verify Desktop Chrome and Mobile Safari (`iPhone`) viewports on every PR. | CI/CD |

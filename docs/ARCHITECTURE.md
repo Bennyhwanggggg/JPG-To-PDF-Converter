@@ -1,7 +1,7 @@
 # System Architecture: CLI Engine, Static Web Studio & CI/CD
 
-> **Document Status:** Approved (v2.0 Architecture)  
-> **Related Docs:** [Competitive Research (`COMPETITIVE_RESEARCH.md`)](./COMPETITIVE_RESEARCH.md) · [Product Requirements (`PRD.md`)](./PRD.md) · [Testing Strategy (`TESTING.md`)](./TESTING.md) · [Changelog (`CHANGELOG.md`)](./CHANGELOG.md)
+> **Document Status:** Approved (v2.1 Architecture — Mobile Safari & WebKit CI)  
+> **Related Docs:** [Competitive Research (`COMPETITIVE_RESEARCH.md`)](./COMPETITIVE_RESEARCH.md) · [Mobile & Responsive UX (`MOBILE_UX.md`)](./MOBILE_UX.md) · [Product Requirements (`PRD.md`)](./PRD.md) · [Testing Strategy (`TESTING.md`)](./TESTING.md) · [Changelog (`CHANGELOG.md`)](./CHANGELOG.md)
 
 ---
 
@@ -106,8 +106,8 @@ sequenceDiagram
 
 | Layer | Choice | Architectural Rationale |
 | :--- | :--- | :--- |
-| **Build & Bundler** | **Vite + TypeScript** | Fast HMR, native Web Worker bundling (`new URL(..., import.meta.url)`), and clean `base` path injection via `VITE_BASE_PATH`. |
-| **UI Framework** | **React + Tailwind CSS** | Declarative state for page-grid ordering, accessible modal/drawer controls, and responsive layout across desktop and mobile. |
+| **Build & Bundler** | **Vite + TypeScript** | Fast HMR, explicit Vite `?url` Web Worker asset bundling (`pdf.worker.min.mjs?url`), and clean `base` path injection via `VITE_BASE_PATH`. |
+| **UI & Responsive Shell** | **React + Tailwind CSS (`100dvh` + Safe Areas)** | Declarative Undo/Redo workspace store, Pointer-Event touch drag-and-drop (`touch-action: none` handles), `< lg` sticky bottom dock + slide-up bottom sheet, and `>= lg` persistent inspector (see [`MOBILE_UX.md`](./MOBILE_UX.md)). |
 | **PDF Assembly & Stamping** | **`pdf-lib`** | Pure TypeScript/JS engine capable of creating PDFs, copying pages across existing PDFs (`copyPages`), embedding PNG/JPEG streams, rotating pages, and drawing rotated/translucent text watermarks & page numbers entirely in-browser. |
 | **PDF Rendering Engine** | **`pdfjs-dist`** | Mozilla PDF.js running via local bundled worker to render crisp PDF page thumbnails for the Organize grid and high-DPI `<canvas>` bitmaps for `PDF -> Image` export. |
 | **Image Format Normalization** | **Browser `createImageBitmap` / `<canvas>` + Format Decoders (e.g., TIFF decoder)** | Because `pdf-lib` natively embeds JPEG and PNG streams, `JPG` bytes can be embedded directly (fast path!) while `PNG` (with optional background flatten), `WebP`, `GIF`, `BMP`, `SVG`, `AVIF`, `ICO`, and `TIFF` are normalized via `<canvas>` / pure-JS TIFF frame decoding into lossless PNG (or user-configured JPEG) buffers. |
@@ -133,21 +133,24 @@ flowchart LR
     GRID -->|"Export as PDF"| PDFLIB_OUT["pdf-lib Synthesizer<br/>Layout (A4/Letter/Fit) + Margins + Rotate + Watermark + Page #"]
     GRID -->|"Export PDF -> Images"| RASTER_OUT["pdfjs-dist High-DPI Render (72/150/300 DPI)<br/>canvas.toBlob(png/jpeg/webp)"]
 
-    PDFLIB_OUT --> DL_PDF["Browser Blob Download (.pdf / .zip)"]
+    PDFLIB_OUT --> DL_PDF["Web Share API (`navigator.share({ files })`)<br/>or Delayed-Revoke Blob Download (.pdf / .zip)"]
     RASTER_OUT --> JSZIP_OUT["Single Image or JSZip (.zip)"] --> DL_PDF
 ```
 
-### 3.3 Memory, Canvas & Security Guardrails
+### 3.3 Mobile Safari, Undo/Redo, Canvas & Security Guardrails
 
-1. **Two-Tier Resolution Strategy (Thumbnails vs. Export):**
-   - Rendering 50 full-resolution 4000×3000px canvases simultaneously in the DOM would consume gigabytes of GPU/tab memory.
-   - Instead, on file ingestion, the Web Studio generates lightweight downscaled preview thumbnails (`max ~320–400px` edge) stored as revocable `blob:` URLs (`URL.createObjectURL`), while holding the compact compressed `File` / `ArrayBuffer` reference.
-   - Full-resolution decoding (`150`/`300` DPI canvas rendering or `pdf-lib` page embedding) executes **sequentially page-by-page during export**, immediately releasing intermediate canvas dimensions (`canvas.width = 0; canvas.height = 0`) for garbage collection.
-2. **ObjectURL Lifecycle Hygiene:**
-   - Removing a page card or clicking "Clear Workspace" explicitly invokes `URL.revokeObjectURL(thumbUrl)` for every evicted item to prevent browser memory leaks.
-3. **SVG Sanitization & Intrinsic Sizing:**
+1. **Two-Tier Resolution & WebKit `16.7 MP` Canvas Ceiling:**
+   - Rendering 50 full-resolution 4000×3000px canvases simultaneously in the DOM would consume gigabytes of GPU/tab memory — and Mobile Safari enforces a hard `16,777,216`-pixel (`4096 × 4096`) maximum area per `<canvas>`.
+   - On file ingestion, the Web Studio generates lightweight downscaled preview thumbnails (`max ~320–400px` edge) stored as `blob:` URLs (`URL.createObjectURL`) while holding only the compact compressed `File` / `ArrayBuffer` reference.
+   - Full-resolution decoding (`150`/`300` DPI canvas rendering or `pdf-lib` page embedding) clamps canvas dimensions safely under `16.7 MP` and executes **sequentially page-by-page during export**, immediately releasing intermediate canvas dimensions (`canvas.width = 0; canvas.height = 0`) for garbage collection.
+2. **Undo-Safe `ObjectURL` Lifecycle Hygiene:**
+   - Workspace mutations (reorder, rotate, delete, duplicate, clear) push lightweight `PageItem[]` snapshots onto a bounded **Undo / Redo history stack** (`Cmd/Ctrl+Z`, `Cmd/Ctrl+Shift+Z`, and non-blocking delete **Undo toast**).
+   - Source assets (`thumbUrl`, `previewUrl`, `pdfDoc`) are retained while referenced by any reachable `past`, `present`, or `future` snapshot so clicking **Undo** restores thumbnails instantaneously without dead `blob:` URLs, and are explicitly revoked (`URL.revokeObjectURL` + `pdfDoc.destroy()`) once evicted from all history branches or upon session reset.
+3. **Mobile Safari UX & Web Share API (`navigator.share({ files })`):**
+   - Uses `viewport-fit=cover`, `100dvh`/`svh` shells, `env(safe-area-inset-*)` padding, `>= 16px` mobile form inputs (preventing WebKit focus auto-zoom), `>= 44×44px` touch targets, Pointer-Event drag handles (`touch-action: none` scoped to `[data-drag-handle]`), a swipeable `100dvh` page preview modal, and native `navigator.canShare` / `navigator.share({ files })` ("Save to Files" / AirDrop) alongside delayed-revocation `<a download>` links (full spec in [`MOBILE_UX.md`](./MOBILE_UX.md)).
+4. **SVG Sanitization & Intrinsic Sizing:**
    - `SVG` inputs are rendered via an isolated `<img>` / `Blob('image/svg+xml')` onto an HTML5 `<canvas>` (rather than injecting raw `<svg>` markup into the live DOM), preventing embedded `<script>` execution (XSS) while accurately rasterizing vector paths at target print DPI.
-4. **Zero-Egress Guarantee:**
+5. **Zero-Egress Guarantee:**
    - All JS chunks, CSS, fonts, and the `pdfjs-dist` worker script are bundled into `web/dist/` at build time — zero CDN script fetches or API uploads occur at runtime.
 
 ---
@@ -167,7 +170,7 @@ Furthermore, because v2.0 is developed across parallel feature PRs (`docs + CI/C
 | Job | Runner & Runtime | Executed Verification Gates |
 | :--- | :--- | :--- |
 | **`python-cli`** | `ubuntu-latest`, Python `3.12` (`cache: 'pip'` on `requirements.txt`) | 1. Installs `requirements.txt`, `pytest`, and `pyyaml`.<br/>2. Runs `python scripts/validate_ci_and_docs.py -v` (enforcing workflow YAML schema, Pages permissions/enablement, Markdown link integrity, and doc structure).<br/>3. Compiles `python -m py_compile main.py` (plus `imgpdf/` when present).<br/>4. Runs `pytest -v` whenever `tests/` exists. |
-| **`web-studio`** | `ubuntu-latest`, Node `22` | When `web/package.json` is present:<br/>1. `npm ci`<br/>2. `npm run typecheck`<br/>3. `npm test` (Vitest unit/component suite)<br/>4. `VITE_BASE_PATH=/JPG-To-PDF-Converter/ npm run build`<br/>5. `npx playwright install --with-deps chromium` + `CI=true npm run test:e2e` (when `test:e2e` script is configured). |
+| **`web-studio`** | `ubuntu-latest`, Node `22` | When `web/package.json` is present:<br/>1. `npm ci`<br/>2. `npm run typecheck`<br/>3. `npm test` (Vitest unit/component suite)<br/>4. `VITE_BASE_PATH=/JPG-To-PDF-Converter/ npm run build`<br/>5. `npx playwright install --with-deps chromium webkit` + `CI=true npm run test:e2e` (verifying both Desktop Chromium and Mobile Safari WebKit when `test:e2e` is configured). |
 
 ### 4.3 Continuous Deployment to GitHub Pages (`.github/workflows/deploy-pages.yml`)
 

@@ -1,9 +1,9 @@
-# Product Requirements Document (PRD): Image & PDF Converter Suite v2.0
+# Product Requirements Document (PRD): Image & PDF Converter Suite v2.1
 
-> **Document Status:** Approved (v2.0 Specification)  
+> **Document Status:** Approved (v2.1 Specification — Mobile & Desktop UX Overhaul)  
 > **Repository:** `Bennyhwanggggg/JPG-To-PDF-Converter`  
 > **Live Web Studio Target:** `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/`  
-> **Related Docs:** [Competitive Research (`COMPETITIVE_RESEARCH.md`)](./COMPETITIVE_RESEARCH.md) · [Architecture (`ARCHITECTURE.md`)](./ARCHITECTURE.md) · [Testing Strategy (`TESTING.md`)](./TESTING.md) · [Changelog (`CHANGELOG.md`)](./CHANGELOG.md)
+> **Related Docs:** [Competitive Research (`COMPETITIVE_RESEARCH.md`)](./COMPETITIVE_RESEARCH.md) · [Mobile & Responsive UX (`MOBILE_UX.md`)](./MOBILE_UX.md) · [Architecture (`ARCHITECTURE.md`)](./ARCHITECTURE.md) · [Testing Strategy (`TESTING.md`)](./TESTING.md) · [Changelog (`CHANGELOG.md`)](./CHANGELOG.md)
 
 ---
 
@@ -24,7 +24,7 @@ Transform `JPG-To-PDF-Converter` from a single-purpose 2019 local `.jpg` script 
 
 | Persona | Typical Context & Pain Point | Primary Surface | Key Success Metric |
 | :--- | :--- | :--- | :--- |
-| **1. Privacy-Conscious Everyday User ("Alex")** | Assembling visa applications, police checks, signed leases, and ID scans into a clean A4 PDF. Refuses to upload passport/ID scans to unknown cloud servers. | **Web Studio** (GitHub Pages) | Drops mixed `JPG` + `PNG` + `PDF` files, reorders/rotates pages visually, exports clean A4 PDF in < 15 seconds with zero network uploads. |
+| **1. Privacy-Conscious Everyday & Mobile User ("Alex")** | Photographing IDs, tax receipts, signed leases, and police checks on an iPhone (`Mobile Safari`) or desktop browser into a clean A4 PDF. Refuses to upload sensitive scans to unknown cloud servers or install paywalled mobile apps. | **Web Studio** (Mobile Safari & Desktop) | Selects photos/PDFs from Camera Roll or desktop, reorders via touch drag handles, checks orientation in full-screen preview, and saves via native iOS **Share / Save to Files** or download in < 15 seconds with zero network uploads. |
 | **2. Designer / Knowledge Worker ("Sam")** | Exporting slide decks or design PDFs to crisp `PNG`/`WebP` assets, or packaging mixed `SVG`, `WebP`, `AVIF`, and `PNG` mockups into a numbered review deck with a `DRAFT` watermark. | **Web Studio** & **CLI** | Preserves transparency (clean background fill), aspect ratios, and 150–300 DPI sharpness; downloads multi-page image exports as a single `.zip`. |
 | **3. Developer / Automation Engineer ("Jordan")** | Batch-converting folders of scanned receipts, `TIFF` faxes, or CI visual-regression screenshots into PDFs, or splitting/merging PDFs inside shell scripts. | **Python CLI** (`imgpdf` / `jpg2pdf` / `python main.py`) | Deterministic exit codes, glob/directory input support, natural filename sorting (`page2.jpg` before `page10.jpg`), and scriptable flags. |
 
@@ -49,11 +49,11 @@ Both the Python CLI and the Static Web Studio support bidirectional conversion a
 | **ICO** | `.ico` | `image/x-icon`, `image/vnd.microsoft.icon` | Yes (CLI + Web) | Yes (CLI) | Select highest-resolution embedded icon directory entry and composite alpha cleanly. |
 | **PDF** | `.pdf` | `application/pdf` | Yes (Merge/Organize) | Source Format | Ingest single- and multi-page PDFs for merging, splitting, rotating, stamping, or rasterizing to images. |
 
-### 3.2 Extended / Optional Format: HEIC / HEIF (`heic`, `heif`)
+### 3.2 Extended Formats: HEIC / HEIF (`heic`, `heif`) & CLI Netpbm (`ppm`, `pgm`, `pbm`)
 
 Apple mobile photos frequently arrive as `.heic` / `.heif` (`image/heic`, `image/heif`):
-- **Python CLI (`imgpdf`):** Supported natively when the optional `pillow-heif` dependency is installed (`pip install pillow-heif`). If a user supplies a `.heic`/`.heif` file without `pillow-heif` installed, the CLI exits with a clear, actionable error instructing how to install `pillow-heif`.
-- **Web Studio (Browser-Dependent with Actionable Fallback):** Because royalty-bearing HEVC/HEIC decoding is only natively enabled in certain browsers/OS combinations (e.g., Safari on macOS/iOS) and absent in standard desktop Chromium/Firefox builds, HEIC/HEIF support in the Web Studio is **explicitly browser-dependent**. Whenever browser decoding fails on a `.heic`/`.heif` file, the Web Studio **must never fail silently or crash** — it must surface a clear, user-friendly error banner explaining browser codec limitations and recommending either exporting as JPEG/PNG or using the local CLI with `pillow-heif`.
+- **Python CLI (`imgpdf`):** Supports `.heic`/`.heif` natively when the optional `pillow-heif` dependency is installed (`pip install pillow-heif`), plus Netpbm (`PPM`, `PGM`, `PBM`, `PNM`) scientific/scanner bitmaps via `Pillow`. If a user supplies a `.heic`/`.heif` file without `pillow-heif` installed, the CLI exits with a clear, actionable error instructing how to install `pillow-heif`.
+- **Web Studio (Browser-Dependent with Native Safari Support & Actionable Fallback):** Because royalty-bearing HEVC/HEIC decoding is natively enabled on Apple platforms (**Mobile Safari on iOS/iPadOS** and Safari on macOS) and absent in standard desktop Chromium/Firefox builds, HEIC/HEIF support in the Web Studio is **explicitly browser-dependent**. Mobile Safari users can select `.heic` camera-roll photos seamlessly; whenever browser decoding fails on Chromium/Firefox, the Web Studio **must never fail silently or crash** — it must surface a clear, user-friendly error banner explaining browser codec limitations and recommending either exporting as JPEG/PNG or using the local CLI with `pillow-heif`.
 
 ---
 
@@ -79,12 +79,15 @@ Apple mobile photos frequently arrive as `.heic` / `.heif` (`image/heic`, `image
   - Multi-page export in Web Studio offers both individual page downloads and a **one-click bundled `.zip` archive** (`jszip`); CLI writes deterministically named files into an output directory (or `.zip` archive).
 
 ### Workflow 3: Unified Merge & Page-Level Drag-and-Drop Organize
-- **Mixed-Source Ingestion:** Users can drop multiple PDFs *and* multiple images into the same workspace. Multi-page PDFs expand into individual page cards alongside image cards.
-- **Interactive Page Operations (Web Studio):**
-  - Drag-and-drop reordering across the responsive thumbnail grid (with keyboard move-left / move-right accessibility controls).
-  - Per-page rotate `90° CW` / `90° CCW` (and bulk "Rotate All") with live visual preview.
-  - Per-page delete / remove and duplicate / add-more-files without losing current workspace state.
-- **CLI Equivalent:** `imgpdf merge` combines multiple PDFs and/or images in exact argument order into a single output PDF.
+- **Color-Coded Empty-State Quick-Start Cards:** When the workspace is empty, scannable color-coded workflow cards (*Images -> PDF*, *Merge & Organize*, *PDF -> Images*, *Split & Extract*, *Watermark & Page Numbers*) pair with a unified dropzone/picker to pre-select defaults without splitting into separate URLs.
+- **Mixed-Source Ingestion:** Users can drop multiple PDFs *and* multiple images into the same workspace (and batch-convert subfolders cleanly in the CLI, addressing [Issue #1](https://github.com/Bennyhwanggggg/JPG-To-PDF-Converter/issues/1)). Multi-page PDFs expand into individual page cards alongside image cards.
+- **Interactive Page Operations (Web Studio — Desktop & Mobile Safari):**
+  - **Pointer-Event Touch & Mouse Reordering:** Drag-and-drop reordering across the responsive thumbnail grid via dedicated `touch-action: none` card drag handles so iOS Mobile Safari reordering works natively without blocking 1-finger vertical scrolling, paired with explicit Move Left/Right buttons and keyboard arrow controls.
+  - **Swipeable Full-Screen Page Preview Modal:** Tapping a page opens a `100dvh` high-res lightbox with `Page N of Total` status, horizontal swipe + button + arrow-key navigation, live `90°` rotation, and delete controls.
+  - **Per-Page Rotate, Delete & Duplicate:** Live `90° CW` / `90° CCW` rotation (plus bulk "Rotate All"), delete, duplicate, and `+ Add Files` without losing workspace state.
+  - **Undo / Redo History & Undo Toasts:** Bounded workspace history (`Cmd/Ctrl+Z`, `Cmd/Ctrl+Shift+Z`, header Undo/Redo buttons) across reorder, rotate, delete, duplicate, and clear actions, plus a non-blocking **Undo toast** after page deletion.
+  - **Native Mobile Share Sheet & Blob Download:** On iOS/Android browsers supporting `navigator.canShare({ files })`, surface one-tap **Share / Save to Files** (`navigator.share({ files })` for iCloud Drive, AirDrop, Mail, Books) alongside standard `.pdf` / `.zip` file download.
+- **CLI Equivalent:** `imgpdf merge` combines multiple PDFs and/or images (including inline page slices like `report.pdf:1-3,5`) in exact argument order into a single output PDF.
 
 ### Workflow 4: PDF Split & Page-Range Extraction
 - **Range Syntax:** Human-friendly 1-based inclusive range expressions: `1`, `1-3`, `1-3, 5, 8-10`.
@@ -111,7 +114,8 @@ Apple mobile photos frequently arrive as `.heic` / `.heif` (`image/heic`, `image
 | **Privacy & Security** | Zero network requests carrying file names or document contents in Web Studio; strict Content-Security-Policy compatibility; no analytics trackers inspecting files. |
 | **Error Handling & Resilience** | Corrupt files, zero-byte files, truncated headers, password-encrypted PDFs, and unsupported browser codecs (e.g., `.heic` on Chromium) must display clear, actionable error messages without crashing the UI or corrupting sibling files in a batch. |
 | **Performance & Memory** | Generate bounded-resolution preview thumbnails in the browser grid and revoke `ObjectURL` / canvas bitmaps on removal so 50+ page sessions remain responsive without exhausting tab memory. |
-| **Accessibility (a11y)** | Semantic landmarks, visible focus rings, keyboard page-reordering/rotation controls, ARIA labels on icon buttons, and WCAG AA contrast ratios. |
+| **Accessibility (a11y)** | Semantic landmarks, visible focus rings, keyboard page-reordering/rotation controls, ARIA labels on icon buttons, WCAG AA contrast ratios, `>= 44×44px` Apple HIG touch targets, and preserved pinch-to-zoom (`no user-scalable=no`). |
+| **Mobile Safari & Responsive UX** | Dynamic viewport sizing (`100dvh`/`svh`), `viewport-fit=cover` + `env(safe-area-inset-*)`, `>= 16px` mobile form typography (preventing iOS Safari auto-zoom on focus), `< lg` sticky bottom dock + slide-up bottom-sheet settings drawer vs. `>= lg` persistent right-hand inspector, and real WebKit (`Mobile Safari`) Playwright E2E verification (see [`MOBILE_UX.md`](./MOBILE_UX.md)). |
 | **Static Hosting Portability** | Build cleanly under configurable subpath `VITE_BASE_PATH=/JPG-To-PDF-Converter/` so all assets, web workers (`pdf.worker`), and icons resolve on GitHub Pages without broken root-relative `/assets/...` paths. |
 
 ---
