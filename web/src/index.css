@@ -59,11 +59,23 @@
   min-height: 100dvh;
 }
 
-/* Safe-area aware chrome helpers for iOS notch, Dynamic Island & Home Indicator */
+/* Safe-area & standalone titlebar-area aware chrome helpers */
 .safe-header {
-  padding-top: env(safe-area-inset-top, 0px);
+  padding-top: max(env(safe-area-inset-top, 0px), env(titlebar-area-height, 0px));
   padding-left: max(0.625rem, env(safe-area-inset-left, 0px));
   padding-right: max(0.625rem, env(safe-area-inset-right, 0px));
+}
+
+.app-chrome-noselect {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+@media (display-mode: standalone), (display-mode: window-controls-overlay) {
+  html,
+  body {
+    overscroll-behavior-y: none;
+  }
 }
 
 @media (min-width: 640px) {

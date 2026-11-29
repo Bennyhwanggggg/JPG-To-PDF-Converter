@@ -13,7 +13,7 @@ function makeValidPngFile(name = 'valid-badge.png'): File {
 describe('App Studio component resilience, Undo/Redo, and Mobile Safari locks', () => {
   it('renders Smallpdf-style hub and loads sample files cleanly', async () => {
     render(<App />);
-    expect(screen.getByTestId('brand-title')).toHaveTextContent('PDF Studio');
+    expect(screen.getByTestId('brand-title')).toHaveTextContent('OpenPDF');
     expect(screen.getByTestId('hub-card-organize')).toBeInTheDocument();
     expect(screen.getByTestId('hub-card-img2pdf')).toBeInTheDocument();
     expect(screen.getByTestId('hub-card-pdf2img')).toBeInTheDocument();

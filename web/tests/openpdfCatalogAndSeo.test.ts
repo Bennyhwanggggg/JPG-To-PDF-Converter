@@ -154,13 +154,14 @@ describe('openpdfCatalog — 17-tool canonical metadata, URL routing & WinAnsi s
     expect(ogSvg).toContain('width="1200"');
     expect(ogSvg).toContain('height="630"');
     expect(ogSvg).toContain('OpenPDF');
-    expect(manifest.name).toBe('OpenPDF — Free Client-Side PDF Studio');
+    expect(manifest.name).toBe('OpenPDF — Free Offline Client-Side PDF Studio');
     expect(manifest.short_name).toBe('OpenPDF');
     expect(manifest.display).toBe('standalone');
-    expect(manifest.icons.map((ic: { purpose: string }) => ic.purpose)).toEqual([
-      'any',
-      'maskable',
-    ]);
+    expect(manifest.icons.some((ic: { purpose: string }) => ic.purpose === 'any')).toBe(true);
+    expect(manifest.icons.some((ic: { purpose: string }) => ic.purpose === 'maskable')).toBe(true);
+    expect(
+      manifest.icons.every((ic: { purpose: string }) => !ic.purpose.includes(' ')),
+    ).toBe(true);
   });
 
   it('enriches root index.html + 404.html and generates 17 static SEO routes, sitemap.xml, and robots.txt', async () => {

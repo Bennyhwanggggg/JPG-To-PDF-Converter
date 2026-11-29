@@ -5,3 +5,6 @@ playwright-report/
 test-results/
 .vite/
 *.tsbuildinfo
+!src/
+!src/lib/
+!src/lib/**

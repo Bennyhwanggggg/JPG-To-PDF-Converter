@@ -1,121 +1,128 @@
-# Client-Side Web Studio (`web/`): Mobile Safari & Responsive UX Architecture
+# Client-Side Web Studio (`web/`): Offline PWA, Native Install & Mobile Safari UX Architecture
 
-> **Surface:** 100% Client-Side Static Single-Page Application (`web/`)  
-> **Live Target:** `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/`  
-> **Related Docs:** [README](../README.md) · [Product Requirements (`PRD.md`)](./PRD.md) · [System Architecture (`ARCHITECTURE.md`)](./ARCHITECTURE.md) · [Testing Strategy (`TESTING.md`)](./TESTING.md) · [CLI Reference (`CLI.md`)](./CLI.md) · `docs/MOBILE_UX.md`
+> **Surface:** 100% Offline Progressive Web App & Static Multi-Route SPA (`web/`)  
+> **Live Target:** `https://openpdf.bennyhwang.me/`  
+> **Related Docs:** [README](../README.md) · [Product Requirements (`PRD.md`)](./PRD.md) · [System Architecture (`ARCHITECTURE.md`)](./ARCHITECTURE.md) · [Testing Strategy (`TESTING.md`)](./TESTING.md) · [CLI Reference (`CLI.md`)](./CLI.md) · [Mobile Safari UX (`MOBILE_UX.md`)](./MOBILE_UX.md) · [Offline PWA Architecture (`PWA_OFFLINE.md`)](./PWA_OFFLINE.md)
 
 ---
 
 ## 1. Architectural Overview & Privacy Guarantee
 
-The **PDF & Image Web Studio** (`web/`) is a zero-backend React 19 + TypeScript + Tailwind CSS v4 + Vite 6 application engineered for **100% on-device execution**. Every file dropped or selected from an iPhone Camera Roll, Apple Files, or desktop folder is decoded, previewed, reordered, rotated, stamped, and synthesized strictly inside browser memory:
+**OpenPDF** (`web/`) is a zero-backend React 19 + TypeScript + Tailwind CSS v4 + Vite 6 Progressive Web App engineered for **100% offline, on-device execution**. Every PDF or image dropped, selected from an iPhone Camera Roll / Apple Files, or double-clicked via OS file association is decoded, previewed, reordered, rotated, annotated, and synthesized strictly inside browser memory:
 
-- **Zero Network Egress:** No document bytes, filenames, or telemetry ever leave the browser sandbox. The `pdfjs-dist` worker is bundled locally at build time via Vite `?url` asset emission (`import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'`), honoring `VITE_BASE_PATH=/JPG-To-PDF-Converter/` on GitHub Pages with zero external CDN requests.
+- **Zero Network Egress & 100% Offline Execution:** No document bytes, filenames, passwords, or telemetry ever leave the browser sandbox. Both Vite's hashed application bundles and `pdfjs-dist`'s worker (`assets/pdf.worker.min-*.mjs`) are bundled locally and precached on first visit by the Service Worker (`sw.js`), so opening, rendering, editing, merging, splitting, and exporting PDFs works **100% offline** in airplane mode.
 - **Two-Tier Memory Pipeline:** Importing files creates lightweight downscaled preview thumbnails (`<= 420px` edge) backed by `ObjectURL` references while holding each source file's compressed `Uint8Array` once per `SourceDocument`. High-resolution rasterization executes sequentially page-by-page only during export, immediately releasing intermediate `<canvas>` backing stores (`canvas.width = 0; canvas.height = 0`).
 
 ```text
 web/
-├── index.html                        # viewport-fit=cover, dynamic theme-color, apple-mobile-web-app-capable
-├── package.json                      # dev, typecheck, test, build, preview, pretest:e2e, test:e2e
+├── index.html                        # viewport-fit=cover, apple-touch-icon (180x180), manifest link
+├── package.json                      # dev, typecheck, test, build (tsc + vite + SEO/SW), preview, test:e2e
 ├── playwright.config.ts              # chromium-desktop (1440x900) + webkit-mobile-safari (iPhone 14)
-├── vite.config.ts                    # VITE_BASE_PATH subpath support + Vitest jsdom config
+├── vite.config.ts                    # VITE_BASE_PATH support + Vitest jsdom config
+├── public/
+│   ├── manifest.webmanifest          # Native-grade PWA manifest (standalone, shortcuts, file_handlers)
+│   ├── sw.js                         # Service Worker template (injected into dist/sw.js at build time)
+│   ├── apple-touch-icon.png          # 180x180 opaque RGBA PNG for iOS/iPadOS Safari Home Screen
+│   ├── icon-192.png                  # 192x192 RGBA PNG (purpose: "any")
+│   ├── icon-512.png                  # 512x512 RGBA PNG (purpose: "any")
+│   ├── icon-maskable-512.png         # 512x512 RGBA PNG (purpose: "maskable", 80% safe zone)
+│   ├── pwa-screenshot-wide.png       # 1280x720 desktop Richer Install UI screenshot
+│   ├── pwa-screenshot-mobile.png     # 390x844 mobile Richer Install UI screenshot
+│   ├── favicon.svg                   # Crisp vector brand icon
+│   └── og-openpdf.svg                # 1200x630 Open Graph social card
 ├── scripts/
+│   ├── generate-pwa-icons.mjs        # Zero-dependency Node zlib + CRC32 RGBA PNG icon/screenshot writer
+│   ├── generate-seo-pages.mjs        # Pre-renders 18 static HTML routes + injects hashed dist/sw.js
 │   └── ensure-playwright-browsers.mjs
 ├── src/
-│   ├── App.tsx                       # Responsive Studio shell, Undo/Redo, scroll lock, sticky mobile dock
-│   ├── index.css                     # 100dvh, safe-area insets, >=16px mobile inputs, <=450px landscape rules
+│   ├── App.tsx                       # Single-line <=56px header, Offline pill, SW update toast, launchQueue
+│   ├── index.css                     # 100dvh, safe-area + titlebar-area insets, standalone polish
 │   ├── components/
-│   │   ├── ToolHub.tsx               # Smallpdf-inspired empty-state launcher + sample file quickstart
+│   │   ├── InstallAppModal.tsx       # Platform-aware Install App sheet (iOS Safari, macOS Dock, Chrome/Edge)
+│   │   ├── ToolHub.tsx               # Hero dropzone, Load Sample PDF CTA, Offline Ready badge & workflows
 │   │   ├── PageGrid.tsx              # 2-col mobile / 3-4-col desktop grid + Pointer-Event touch reorder
 │   │   ├── InspectorControls.tsx     # Shared settings form across Desktop sidebar & Mobile bottom sheet
 │   │   ├── MobileBottomSheet.tsx     # Swipe- & backdrop-dismissible 82dvh mobile options drawer
 │   │   └── LightboxModal.tsx         # Safe-area, landscape-unclipped full-screen preview + touch swipe
 │   └── lib/
-│       ├── errors.ts                 # Typed error hierarchy (HEIC, Encrypted PDF, Corrupt, Unsupported)
-│       ├── exif.ts                   # JPEG APP1 EXIF orientation (1..8) parser & transform helper
+│       ├── pwa.ts                    # SW lifecycle, offlineReady, updateAvailable, beforeinstallprompt, launchQueue
+│       ├── openpdfCatalog.ts         # Canonical 17-tool metadata, URL router, JSON-LD & WinAnsi sanitizer
+│       ├── pdfWorker.ts              # Subroute-safe local bundled pdfjs-dist worker (?url)
+│       ├── pdfEngine.ts              # pdf-lib + pdfjs-dist + JSZip import/export/split/preview pipeline
+│       ├── pdfEditAndSign.ts         # Vector/ink/image annotations & electronic signature stamping
+│       ├── pdfCompressUnlockRedact.ts# Compression presets, local PDF decryption & irreversible redaction
+│       ├── pdfCropRotateStamp.ts     # Lossless CropBox/Rotate, 6-position page numbers & tiled watermarks
+│       ├── pdfScanHtmlCompare.ts     # Camera adaptive B&W/Magic Color filters, HTML->PDF & PDF diff engine
+│       ├── imageCodecs.ts            # 9 core formats + HEIC/PDF sniffer, UTIF multi-page TIFF, ICO, SVG
 │       ├── bmpCodec.ts               # Pure-TS uncompressed BMP decoder & encoder
 │       ├── pngCodec.ts               # Pure-TS RGBA -> PNG encoder & alpha background compositor
-│       ├── imageCodecs.ts            # 9 core formats + HEIC/PDF sniffer, UTIF multi-page TIFF, ICO, SVG
-│       ├── pdfWorker.ts              # Local bundled pdfjs-dist worker (?url)
-│       ├── pdfEngine.ts              # pdf-lib + pdfjs-dist + JSZip import/export/split/preview pipeline
+│       ├── exif.ts                   # JPEG APP1 EXIF orientation (1..8) parser & transform helper
+│       ├── errors.ts                 # Typed error hierarchy (HEIC, Encrypted PDF, Corrupt, Unsupported)
 │       ├── pageRanges.ts             # Natural filename sort + 1-based range parser & validator
 │       ├── history.ts                # 40-step Undo/Redo stack, UI state pruning & ObjectURL GC
 │       ├── touchReorder.ts           # Pure 2D grid pointer-drag hit-testing & rAF edge auto-scroll
 │       ├── fileShare.ts              # Native iOS Web Share API (navigator.share) + 60s download cleanup
-│       └── sampleFiles.ts            # In-memory 3-file sample generator (PDF + SVG + transparent PNG)
-├── tests/                            # 4 Vitest unit & component suites (25 tests)
+│       └── sampleFiles.ts            # In-memory 3-file sample generator (2-page PDF + SVG + RGBA PNG)
+├── tests/                            # 10 Vitest unit & component suites (51 tests)
 └── e2e/
-    └── studio.spec.ts                # Dual-engine Chromium + WebKit Mobile Safari E2E suite (8 runs)
+    ├── studio.spec.ts                # Dual-engine Chromium + WebKit Mobile Safari studio E2E suite
+    └── pwa-offline.spec.ts           # Real offline SW precache, pdf.worker, multi-route & Install UX E2E
 ```
 
 ---
 
-## 2. Smallpdf-Inspired Workflow Hub & Desktop/Mobile Ergonomics
+## 2. 100% Offline PWA Engine, Raster Icons & Native OS Integration
 
-### 2.1 Empty-State Hub & Instant Onboarding (`ToolHub.tsx`)
-When no pages are loaded, the Studio presents a focused hero dropzone paired with **four color-accented workflow cards** inspired by Smallpdf and iLovePDF:
-1. **Organize & Merge** (Indigo): Combine PDFs and images, reorder pages visually, rotate sideways scans, and stamp page numbers or watermarks.
-2. **Images to PDF** (Rose): Convert `JPG`, `PNG`, `WebP`, `TIFF` (single & multi-page), `SVG`, `AVIF`, `GIF`, `BMP`, and `ICO` (plus `HEIC` on Safari) into `A4`, `Letter`, `Legal`, or `Fit Original` PDFs.
-3. **PDF to Images** (Amber): Rasterize PDF pages at `72`, `150`, or `300 DPI` into `PNG`, `JPG`, or `WebP` (direct file download for 1 page, bundled `.zip` via `JSZip` for multi-page exports).
-4. **Split & Extract** (Emerald): Extract custom 1-based page ranges (`1-3, 5`), selected grid cards, fixed `N`-page chunks, or burst every page into individual PDFs.
+### 2.1 Zero-Dependency Raster PNG Icons & Rich `manifest.webmanifest`
+- **Pure Node PNG Generator (`web/scripts/generate-pwa-icons.mjs`):** Uses built-in `node:zlib` (`deflateSync`) + IEEE 802.3 CRC32 `IHDR`/`IDAT`/`IEND` chunk encoding with signed-distance-field anti-aliasing (zero external npm packages) to emit `apple-touch-icon.png` (`180×180` opaque full-bleed for iOS/iPadOS Mobile Safari, which ignores SVG icons), `icon-192.png` (`192×192`), `icon-512.png` (`512×512`), `icon-maskable-512.png` (`512×512` with the OpenPDF emblem padded strictly inside the central 80% Android adaptive safe zone), plus `pwa-screenshot-wide.png` (`1280×720`) and `pwa-screenshot-mobile.png` (`390×844`) for Chrome/Android Richer Install UI.
+- **Native-Grade Web App Manifest (`web/public/manifest.webmanifest`):**
+  - Declares stable `id: "/"`, `display: "standalone"`, `display_override: ["window-controls-overlay", "standalone", "minimal-ui"]`, `background_color: "#0f172a"`, and `theme_color: "#4f46e5"`.
+  - Separates `"purpose": "any"` (`192x192`, `512x512`, `favicon.svg`) and `"purpose": "maskable"` (`512x512`) entries (never combining `"any maskable"` in one entry).
+  - Registers **4 OS jump-list `shortcuts`** (`Merge PDF` `/merge-pdf/`, `Edit PDF` `/edit-pdf/`, `Sign PDF` `/sign-pdf/`, `Compress PDF` `/compress-pdf/`) and **`file_handlers`** (`action: "/"` accepting `.pdf`, `.jpg`, `.jpeg`, `.png`, `.webp`).
+  - Automatically rewritten with base-aware URLs during `generateSeoPages` when `VITE_BASE_PATH` is set.
 
-Tapping **Try with Sample Files** synthesizes a 2-page vector PDF, a landscape SVG diagram, and a transparent RGBA PNG badge in browser memory (`< 30ms`) so users can explore every feature in one tap.
+### 2.2 Build-Time Hashed Precache Injection (`dist/sw.js`)
+During `npm run build`, `web/scripts/generate-seo-pages.mjs` scans `dist/` recursively to collect:
+1. Root `/` (`index.html`), `/404.html`, and all **17 `/<slug>/` static tool routes**.
+2. Every hashed Vite asset in `dist/assets/**` — critically including **`assets/pdf.worker.min-*.mjs`** so opening, previewing, or rasterizing any PDF works **100% offline**.
+3. Brand & discovery assets (`manifest.webmanifest`, `favicon.svg`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `og-openpdf.svg`, `llms.txt`).
 
-### 2.2 Responsive Breakpoint Split (`< lg` Mobile vs. `>= lg` Desktop)
-- **Desktop (`>= 1024px`):** Side-by-side layout pairing the 3–4 column thumbnail canvas with a **persistent right-hand Inspector sidebar** (`360–380px`).
-- **Mobile & Portrait Tablet (`< 1024px`):** Gives the **2-column thumbnail grid** 100% of viewport width and vertical space, anchored by a thumb-friendly **Sticky Bottom Action Dock** (`+ Add`, `Options · <Preset>`, and primary `Export PDF` / `Export Images` / `Split PDF` CTA) that opens a swipe- and backdrop-dismissible **Mobile Bottom-Sheet Drawer** (`max-h-[82dvh]`).
+It computes a deterministic SHA-256 content digest `CACHE_NAME = "openpdf-v3.3-<shortHash>"` and emits `dist/sw.js`:
+- **`install`:** Precaches `PRECACHE_URLS` via `cache.addAll(PRECACHE_URLS)` and calls `self.skipWaiting()` on fresh first-time install (`!self.registration.active`) while holding subsequent updates in `waiting` until the user clicks **Update** (`{ type: 'SKIP_WAITING' }`).
+- **`activate`:** Purges stale caches not matching `CACHE_NAME` and calls `await self.clients.claim()` so open tabs become offline-protected immediately on first visit.
+- **`fetch` (same-origin `GET` only):**
+  - **Immutable `/assets/*` & icons:** **Cache-First** for sub-millisecond loads offline and online.
+  - **HTML Navigations (`request.mode === 'navigate'`):** **Network-First with `2500ms` timeout**, falling back offline to the exact precached `/<slug>/` route (and `/` app shell for arbitrary deep links or query strings like `/compress-pdf/?sample=1`).
+  - **Static metadata (`manifest.webmanifest`, `llms.txt`, `sitemap.xml`):** **Stale-While-Revalidate**.
+
+### 2.3 Cross-Platform Install UX, `launchQueue` File Association & Standalone Polish (`pwa.ts` & `InstallAppModal.tsx`)
+- **Adaptive Install Trigger:** Header **Install App** button (`data-testid="install-app-button"`) hides automatically when `isStandalone === true` (`display-mode: standalone`, `window-controls-overlay`, or `navigator.standalone === true`). When Chromium's `beforeinstallprompt` is captured, clicking **Install App** immediately invokes the native OS install prompt (`deferredPrompt.prompt()`); on iOS/iPadOS Safari, macOS Safari, and Firefox, it opens `InstallAppModal` with platform-detected step-by-step instructions (**iPhone/iPad Safari:** `Share -> Add to Home Screen`; **macOS Safari:** `File -> Add to Dock...`; **Chrome/Edge:** address-bar install icon) plus live offline cache status.
+- **OS File Association (`window.launchQueue`):** `registerLaunchQueueFileConsumer` converts `FileSystemFileHandle` entries into `File` objects and routes them directly into `handleFilesSelected` so double-clicking a `.pdf` or image on macOS/Windows/Linux opens it straight into OpenPDF.
+- **Offline Pill & Update Toast:** Displays a non-blocking `"Offline Mode • All 17 tools work without internet"` status pill whenever `navigator.onLine === false`, and a subtle `"New version of OpenPDF ready"` **Update** toast when a new Service Worker version is waiting.
 
 ---
 
-## 3. Mobile Safari First-Class Engineering
+## 3. Mobile Safari & Responsive Studio Ergonomics
 
-### 3.1 Dynamic Viewport (`dvh`), Safe Areas & Ultra-Narrow / Landscape Fit
-- **Viewport Meta (`web/index.html`):** Uses `width=device-width, initial-scale=1, viewport-fit=cover` with dynamic `<meta name="theme-color">` (`#f8fafc` light / `#020617` dark). Never sets `maximum-scale=1` or `user-scalable=no`, preserving full WCAG 1.4.4 pinch-to-zoom accessibility.
-- **Dynamic Viewport & Safe Areas (`web/src/index.css`):** Uses `100dvh` (with `100vh` fallback) and `env(safe-area-inset-top/right/bottom/left)` across the sticky header, sticky bottom action dock, bottom sheet, floating Undo toast, and lightbox modal. `.workspace-scroll-clearance` guarantees the bottom row of page cards scrolls completely clear of the sticky dock even in shrunk `390×660` toolbar-expanded viewports.
-- **`320×568` Ultra-Narrow Phone Fit:** `"PDF Studio"` uses `whitespace-nowrap`, the 4-tab mode bar uses `grid-cols-4` with concise `< sm` labels (`Organize`, `Img → PDF`, `PDF → Img`, `Split`) so **all 4 modes remain 100% visible simultaneously with zero horizontal tab scrolling** even at `320px`, and the sticky bottom dock uses concise `< sm` CTA labels (`Export PDF`, `Export Images`, `Split PDF`).
-- **Short-Height Landscape Chrome (`@media (max-height: 450px)`):** Tightens header, mode bar, bottom dock, and lightbox chrome heights on `844×390` landscape iPhones to maximize vertical space for document thumbnails and previews.
-
-### 3.2 Zero Mobile Safari Auto-Zoom on Form Controls
-Every `<input>`, `<select>`, and `<textarea>` renders at `font-size: 16px` (`text-base`, enforced via CSS media rule `< 1024px` and `lg:text-sm` on desktop) so tapping filename, page range, margin, or watermark inputs inside the bottom sheet never triggers forced WebKit viewport zoom.
-
-### 3.3 W3C Pointer-Event Touch Drag-and-Drop (`PageGrid.tsx` & `touchReorder.ts`)
-Because iOS Mobile Safari ignores HTML5 `draggable="true"` on touch gestures:
-- Each page card renders a dedicated **`#N` grip handle** (`min-h-[40px]`, `.touch-drag-handle`) scoped with `touch-action: none`, `-webkit-user-select: none`, and `-webkit-touch-callout: none`.
-- Card thumbnails and whitespace keep default `pan-y` touch behavior so **1-finger vertical momentum scrolling** across multi-row grids never fights card dragging.
-- Persistent synchronous `pointerDragRef` listeners compute the live target slot from layout bounding boxes (`computeGridReorderIndex`), render a floating lifted badge + insertion indicator (`Drop → #N`), run a `requestAnimationFrame` edge auto-scroll loop near the sticky header and sticky bottom dock, and cancel cleanly on `pointercancel`, `Escape`, `window` `blur`, or `document` `visibilitychange` (iOS Control Center / App Switcher interruptions).
-
-### 3.4 Background Body Scroll Lock & Resize Hygiene
-Whenever `mobileSheetOpen` or `previewPage` (Lightbox) is active, an effect locks `document.body.style.overflow = 'hidden'` and restores the previous `overflow` value on cleanup, preventing iOS touch gestures on modal chrome/backdrops from scrolling the underlying workspace. Resizing the window to `>= 1024px` (`lg`) automatically closes `mobileSheetOpen`.
-
-### 3.5 Landscape-Safe Full-Screen Lightbox Preview (`LightboxModal.tsx`)
-- The modal stage uses `min-h-0 flex-1 overflow-hidden flex items-center justify-center` and renders the preview `<img>` with `max-h-full max-w-full object-contain` (with live `0°/90°/180°/270°` rotation baked into the upright preview bitmap via `renderPageHighResPreview`), guaranteeing zero vertical or horizontal clipping on both portrait (`390×844`) and short landscape (`844×390`) iPhones.
-- Supports single-finger horizontal swipe navigation between pages (ignoring multi-touch gestures so 2-finger pinch-zoom never flips pages) alongside `>= 44×44px` `Prev`, `Rotate CCW`, `Rotate CW`, `Zoom`, `Delete`, and `Next` controls.
-
-### 3.6 Undo / Redo Stack, UI State Pruning & Memory Cap (`history.ts`)
-- **40-Step Bounded History (`MAX_HISTORY_STEPS = 40`, meeting the `>= 25` target in `docs/MOBILE_UX.md`):** Safe on Mobile Safari's tight Jetsam tab memory budget because every `WorkspaceSnapshot` shares immutable `thumbnailUrl` (`blob:`/`data:`) strings and `SourceDocument.bytes` (`Uint8Array`) references structurally rather than cloning pixel buffers.
-- **Undo-Safe `ObjectURL` Garbage Collection:** `URL.revokeObjectURL` runs only when a `blob:` URL is no longer referenced anywhere in `past ∪ present ∪ future` (or on unmount), ensuring deleted pages restored via `Cmd/Ctrl+Z`, header Undo, or the floating **Undo** toast retain crisp thumbnails without leaking memory.
-- **UI State Reconciliation (`reconcileWorkspaceUiState`):** Both `handleUndo` and `handleRedo` prune `selectedIds` against restored `pages` and clear `previewPageId` if the previewed page no longer exists in the restored snapshot.
-
-### 3.7 Native iOS Share Sheet (`fileShare.ts`) & Canvas Ceiling (`imageCodecs.ts`)
-- **Web Share API Level 2:** After export, when `navigator.canShare?.({ files: [file] })` is supported (Mobile Safari on iOS/iPadOS), the **Export Ready** banner surfaces a **Share / Save to Files** button invoking `navigator.share({ files: [file], title })` on a fresh user tap, treating `AbortError` (sheet dismissal) as a clean no-op, alongside **Download Again** (with a `60s` delayed `URL.revokeObjectURL` window for background WebKit blob reads).
-- **WebKit `16.7 MP` Canvas Ceiling & `WinAnsi` Font Safety:** `clampDimensionsForWebKitCanvas` caps every rasterized `<canvas>` at `<= 16,777,216` pixels (`4096 × 4096` area equivalent) so `300 DPI` PDF exports and high-megapixel camera photos never hit blank WebKit canvas allocation failures, while `sanitizeTextForPdfFont` transliterates common symbols (`✓`, `→`) and filters unsupported codepoints against `font.getCharacterSet()` before `widthOfTextAtSize` / `drawText` so emojis or CJK watermark strings never crash PDF synthesis.
+- **Strictly Single-Line `<= 56px` Header (`320×568` Safe):** `<header data-testid="studio-header">` stays single-line (`49px` at `320×568`, `0px` horizontal overflow) alongside the compact **Install App**, **Undo**, **Redo**, and **Theme** controls, while the 4-column `mode-switcher` sits cleanly underneath with all 4 modes visible at `320px`.
+- **Dynamic Viewport, Titlebar & Safe Areas (`web/src/index.css`):** Combines `100dvh`, `env(safe-area-inset-*)`, `env(titlebar-area-height, 0px)`, `overscroll-behavior-y: none` in standalone mode, `>= 16px` mobile form controls (zero WebKit zoom), W3C Pointer-Event `#N` touch drag handles (`touch-action: none`), background `document.body.style.overflow = 'hidden'` scroll locking across the mobile bottom sheet, lightbox modal, and install modal, `40`-step Undo/Redo history with `ObjectURL` GC, native iOS `navigator.share({ files })`, and the `16,777,216` px WebKit canvas clamp.
 
 ---
 
 ## 4. Verification & Automated Test Coverage
 
-Run all Web Studio checks locally from `web/`:
+Run all Web Studio and Offline PWA checks locally from `web/`:
 
 ```bash
 cd web
 npm ci
 npm run typecheck
 npm test
-VITE_BASE_PATH=/JPG-To-PDF-Converter/ npm run build
+VITE_BASE_PATH=/ npm run build
 CI=true npm run test:e2e
 ```
 
 | Suite | Tooling | Count | Key Invariants Verified |
 | :--- | :--- | :---: | :--- |
-| **Unit & Component Tests** | `Vitest` + Testing Library (`web/tests/*.test.{ts,tsx}`) | **25 tests** (`4` files) | Natural filename sort, range parser/validator, `40`-step Undo/Redo + `ObjectURL` retention/eviction, `selectedIds` & `previewPageId` pruning on Undo/Redo, `navigator.share` + `AbortError` handling, 2D pointer reorder math, `blur`/`visibilitychange` drag cancellation, WebKit `16.7 MP` canvas clamp, `WinAnsi` non-ASCII watermark/page-number sanitization, EXIF orientation, `pdf-lib` synthesis/split, HEIC `pillow-heif` hint, encrypted/corrupt file isolation, body scroll lock, and `>=1024px` sheet auto-close. |
-| **Cross-Browser Desktop & Mobile Safari E2E** | `Playwright` (`chromium-desktop` `1440×900` + `webkit-mobile-safari` `iPhone 14`) | **8 E2E runs** (`4` specs × `2` engines) | Multi-format PDF synthesis (`%PDF-`), `PDF -> Images` `.zip` (`PK`), range split, toast Undo recovery, corrupt/unsupported alerts, zero external network requests, zero horizontal overflow (`390×844`, `375×667`, `320×568`), all 4 mode tabs visible at `320px`, `>= 16px` mobile inputs, `390×660` shrunk toolbar dock clearance, WebKit pointer drag-and-drop reorder, `844×390` landscape preview modal zero clipping, and `document.body.style.overflow` lock/restore. |
+| **Unit & Component Tests** | `Vitest` + Testing Library (`web/tests/*.test.{ts,tsx}`) | **51 tests** (`10` files) | PNG magic bytes + exact `IHDR` dimensions (`180×180`, `192×192`, `512×512`, `1280×720`, `390×844`), `manifest.webmanifest` (`standalone`, separate `any` & `maskable` icons, 4 `shortcuts`, `file_handlers`), `dist/sw.js` `pdf.worker` + 17-route precache & deterministic SHA-256 `CACHE_NAME`, iOS/iPadOS/macOS/Chromium platform detection, `launchQueue` file handle ingestion, Offline Mode pill, Install modal scroll lock, 17-tool engines, Undo/Redo, and Mobile Safari codecs. |
+| **Cross-Browser & Real Offline PWA E2E** | `Playwright` (`chromium-desktop` `1440×900` + `webkit-mobile-safari` `iPhone 14`) | **11 E2E runs** (`6` specs) | Service Worker activation & `pdf.worker` precaching, browser-scoped `context.setOffline(true)` reload + direct offline navigation to `/merge-pdf/`, `/edit-pdf/`, and `/compress-pdf/?sample=1`, offline **Load Sample PDF** + `%PDF-` export with `0` uncaught errors, `beforeinstallprompt` native trigger, WebKit iOS `"Add to Home Screen"` modal, `<= 56px` single-line `320×568` header, standalone button auto-hide, touch reorder, and `844×390` landscape preview fit. |
