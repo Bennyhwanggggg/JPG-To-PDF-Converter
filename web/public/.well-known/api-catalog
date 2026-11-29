@@ -1,20 +1,20 @@
 {
   "linkset": [
     {
-      "anchor": "https://openpdf.bennyhwang.me/agent-tools.json",
+      "anchor": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/agent-tools.json",
       "service-desc": [
         {
-          "href": "https://openpdf.bennyhwang.me/openapi.json",
+          "href": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/openapi.json",
           "type": "application/vnd.oai.openapi+json"
         }
       ],
       "service-doc": [
         {
-          "href": "https://openpdf.bennyhwang.me/docs/",
+          "href": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/docs/",
           "type": "text/html"
         },
         {
-          "href": "https://openpdf.bennyhwang.me/llms.txt",
+          "href": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/llms.txt",
           "type": "text/markdown"
         }
       ]

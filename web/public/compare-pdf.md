@@ -1,8 +1,8 @@
 ---
 title: "Compare Two PDFs Online — Visual Pixel Diff & Text Diff | OpenPDF"
 description: "Compare Original PDF A and Revised PDF B side-by-side 100% client-side. Inspect magenta visual pixel highlights, green/red text diffs, similarity %, and export a Comparison Report PDF."
-url: "https://openpdf.bennyhwang.me/compare-pdf/"
-canonical: "https://openpdf.bennyhwang.me/compare-pdf/"
+url: "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/compare-pdf/"
+canonical: "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/compare-pdf/"
 last-updated: "2026-11-29"
 tool: "compare-pdf"
 category: "edit-sign"
@@ -16,8 +16,8 @@ updated: "2026-11-29"
 
 > Compare Original PDF A and Revised PDF B side-by-side 100% client-side. Inspect magenta visual pixel highlights, green/red text diffs, similarity %, and export a Comparison Report PDF.
 
-- **Live Workspace:** [https://openpdf.bennyhwang.me/compare-pdf/](https://openpdf.bennyhwang.me/compare-pdf/)
-- **1-Click Sample Deep-Link:** [https://openpdf.bennyhwang.me/compare-pdf/?sample=1](https://openpdf.bennyhwang.me/compare-pdf/?sample=1)
+- **Live Workspace:** [https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/compare-pdf/](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/compare-pdf/)
+- **1-Click Sample Deep-Link:** [https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/compare-pdf/?sample=1](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/compare-pdf/?sample=1)
 - **Accepted MIME Types:** `application/pdf`
 - **Supported URL Query Params:** `?sample=1`
 - **Execution Model:** 100% client-side in-browser (`window.openpdf.run('compare-pdf', params)` & WebMCP `document.modelContext` / `navigator.modelContext`). Zero server uploads.
@@ -60,7 +60,7 @@ if (result.ok) {
 ## Playwright Deterministic UI Automation
 
 ```javascript
-await page.goto('https://openpdf.bennyhwang.me/compare-pdf/?sample=1');
+await page.goto('https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/compare-pdf/?sample=1');
 await page.locator('[data-agent-action="export"]').first().click();
 ```
 

@@ -7,10 +7,10 @@ import { clampDimensionsForWebKitCanvas, detectFileFormat } from './imageCodecs'
 import {
   OPENPDF_TOOLS,
   OPENPDF_TOOL_SLUGS,
-  buildToolPath,
   getToolMeta,
   type OpenPdfToolSlug,
 } from './openpdfCatalog';
+import { buildToolPath, getRuntimeBasePath } from './router';
 import { chunkPageIndices, parsePageRangeExpression, sanitizeOutputStem } from './pageRanges';
 import {
   UnlockPdfError,
@@ -1923,7 +1923,7 @@ export function createOpenPdfAgentSdk(): OpenPdfBrowserAgentSdk {
         if (activeUiBridge) {
           activeUiBridge.openTool(null);
         } else if (typeof window !== 'undefined') {
-          window.history.pushState({}, '', buildToolPath(null, import.meta.env.BASE_URL || '/'));
+          window.history.pushState({}, '', buildToolPath(null, getRuntimeBasePath()));
           window.dispatchEvent(new PopStateEvent('popstate'));
         }
         return { ok: true, tool: null };
@@ -1941,7 +1941,7 @@ export function createOpenPdfAgentSdk(): OpenPdfBrowserAgentSdk {
       if (activeUiBridge) {
         activeUiBridge.openTool(meta.slug);
       } else if (typeof window !== 'undefined') {
-        window.history.pushState({}, '', buildToolPath(meta.slug, import.meta.env.BASE_URL || '/'));
+        window.history.pushState({}, '', buildToolPath(meta.slug, getRuntimeBasePath()));
         window.dispatchEvent(new PopStateEvent('popstate'));
       }
       return { ok: true, tool: meta.slug };

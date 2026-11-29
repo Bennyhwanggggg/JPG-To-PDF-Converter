@@ -1,8 +1,8 @@
 ---
 title: "OpenPDF Pricing — 100% Free Forever ($0)"
 description: "Machine-readable pricing statement for OpenPDF: $0 across all 17 PDF tools, unlimited files and pages, no paid plans, and no API keys."
-url: "https://openpdf.bennyhwang.me/pricing.md"
-canonical: "https://openpdf.bennyhwang.me/pricing.md"
+url: "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/pricing.md"
+canonical: "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/pricing.md"
 last-updated: "2026-11-29"
 currency: "USD"
 price: 0

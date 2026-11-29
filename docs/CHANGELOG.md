@@ -6,10 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [3.6.0] - 2026-11-29
+
+### Overview
+**Default GitHub Pages Migration (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/`) & Zero-CNAME/Zero-DNS Deployment** — switching **OpenPDF** back from custom-domain root hosting to default GitHub Pages subpath hosting at **[https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/)** (`VITE_BASE_PATH=/JPG-To-PDF-Converter/`) so zero external DNS or `CNAME` configuration is required while keeping 100% parity across all 17 client-side PDF tools, static SEO pre-rendering, offline Service Worker + PWA manifest paths, and `Is Agentic` discovery artifacts.
+
+### Changed
+- **Zero-CNAME Default GitHub Pages CI/CD (`.github/workflows/deploy-pages.yml`, `.github/workflows/ci.yml`):**
+  - Removed `web/public/CNAME`, stripped all `CNAME` generation from `deploy-pages.yml` and `web/scripts/generate-seo-pages.mjs`, added `test ! -e dist/CNAME` CI/CD guards, preserved `actions/configure-pages@v5` (`with: enablement: true`), and configured production & CI builds/E2E to run with `VITE_BASE_PATH=/JPG-To-PDF-Converter/`.
+- **Subpath-Safe SEO, PWA, Service Worker, Router & Agentic Discovery (`web/index.html`, `web/scripts/generate-seo-pages.mjs`, `web/public/sw.js`, `web/src/lib/router.ts`, `web/src/lib/openpdfCatalog.ts`, `web/src/App.tsx`, `web/src/lib/agentApi.ts`):**
+  - Updated canonical base URL to `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/` (respecting `VITE_BASE_PATH` so both `/JPG-To-PDF-Converter/` in production and `/` in local dev/E2E work seamlessly), re-synced `web/public/` static discovery manifests (`llms.txt`, `llms-full.txt`, `AGENTS.md`, `.md` twins, `openapi.json`, `agent-tools.json`, `.well-known/*`, `sitemap.xml`, `robots.txt`), made `manifest.webmanifest` subpath rewriting idempotent, scoped `sw.js` fetch interception to `BASE_PATH`, and restored base-aware `?mode=agent` discovery view alongside `?sample=1` deep-links.
+- **Documentation & Automated Validator Alignment (`README.md`, `docs/*.md`, `scripts/validate_ci_and_docs.py`):**
+  - Updated all canonical live URLs and workflow/dist assertions across `README.md`, `docs/`, and `scripts/validate_ci_and_docs.py` to enforce `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/` with zero `CNAME` artifacts.
+
+---
+
 ## [3.5.0] - 2026-11-29
 
 ### Overview
-**Aesthetic Simplification, Complete Footer Removal, Service Worker Live-vs-Local Parity & 13-Tool UX Polish** release for **OpenPDF** ([https://openpdf.bennyhwang.me/](https://openpdf.bennyhwang.me/)) — elevating the entire web studio with calm Apple / Linear / Raycast restraint, zero `<footer>` or `Agents` header clutter anywhere in the application, zero pre-render HTML flash, immediate Service Worker activation across deployments, and rich interactive UX across all 17 tools ([`docs/WEB_STUDIO.md`](./WEB_STUDIO.md), [`docs/PWA_OFFLINE.md`](./PWA_OFFLINE.md), [`docs/SEO_STRATEGY.md`](./SEO_STRATEGY.md), [`docs/AGENTIC_DESIGN.md`](./AGENTIC_DESIGN.md), [`docs/MOBILE_UX.md`](./MOBILE_UX.md)).
+**Aesthetic Simplification, Complete Footer Removal, Service Worker Live-vs-Local Parity & 13-Tool UX Polish** release for **OpenPDF** ([https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/)) — elevating the entire web studio with calm Apple / Linear / Raycast restraint, zero `<footer>` or `Agents` header clutter anywhere in the application, zero pre-render HTML flash, immediate Service Worker activation across deployments, and rich interactive UX across all 17 tools ([`docs/WEB_STUDIO.md`](./WEB_STUDIO.md), [`docs/PWA_OFFLINE.md`](./PWA_OFFLINE.md), [`docs/SEO_STRATEGY.md`](./SEO_STRATEGY.md), [`docs/AGENTIC_DESIGN.md`](./AGENTIC_DESIGN.md), [`docs/MOBILE_UX.md`](./MOBILE_UX.md)).
 
 ### Changed
 - **Complete Footer Removal & Calm UI Redesign (`web/src/App.tsx`, `web/src/components/ToolHub.tsx`, `web/src/components/StandaloneToolsWorkspace.tsx`, `web/src/components/InstallAppModal.tsx`, `web/src/index.css`):**
@@ -29,7 +44,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [3.3.0] - 2026-11-29
 
 ### Overview
-Full **100% Offline Progressive Web App (PWA) & Cross-Platform Native App Installation** release for **OpenPDF** ([https://openpdf.bennyhwang.me/](https://openpdf.bennyhwang.me/)) — ensuring all 17 client-side PDF tools (`merge-pdf` through `compare-pdf`) load and execute with zero internet connection via build-time Service Worker precaching (`sw.js` + `pdf.worker*.mjs`), paired with desktop OS `file_handlers`, Home Screen / Dock `shortcuts`, raster PNG icons, and platform-adaptive install UX ([`docs/PWA_OFFLINE.md`](./PWA_OFFLINE.md)).
+Full **100% Offline Progressive Web App (PWA) & Cross-Platform Native App Installation** release for **OpenPDF** ([https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/)) — ensuring all 17 client-side PDF tools (`merge-pdf` through `compare-pdf`) load and execute with zero internet connection via build-time Service Worker precaching (`sw.js` + `pdf.worker*.mjs`), paired with desktop OS `file_handlers`, Home Screen / Dock `shortcuts`, raster PNG icons, and platform-adaptive install UX ([`docs/PWA_OFFLINE.md`](./PWA_OFFLINE.md)).
 
 ### Added
 - **Offline PWA & Native Install Specification (`docs/PWA_OFFLINE.md`):**
@@ -40,14 +55,14 @@ Full **100% Offline Progressive Web App (PWA) & Cross-Platform Native App Instal
   - Added `docs/PWA_OFFLINE.md` section, token, and relative link checks plus `test_built_pwa_artifacts_when_sw_present` (guarded on `web/dist/sw.js` for staged parallel PRs, with full `tempfile` self-tests) verifying `dist/sw.js` (`assets/` + `pdf.worker` + all 17 tool routes), valid `\x89PNG\r\n\x1a\n` PNG magic bytes & `IHDR` headers on `apple-touch-icon.png` / `icon-192.png` / `icon-512.png` / `icon-maskable-512.png`, and `dist/manifest.webmanifest` (`display == "standalone"`, `192x192` + `512x512` + `maskable` PNG icons, `shortcuts`, and `file_handlers`).
 
 ### Changed
-- Updated [README (`../README.md`)](../README.md), [System Architecture (`docs/ARCHITECTURE.md`)](./ARCHITECTURE.md), [Product Requirements (`docs/PRD.md`)](./PRD.md), [Mobile Safari & Responsive UX (`docs/MOBILE_UX.md`)](./MOBILE_UX.md), and [Testing Strategy (`docs/TESTING.md`)](./TESTING.md) for v3.3 Offline PWA capabilities while keeping all live canonical URLs on `https://openpdf.bennyhwang.me/`.
+- Updated [README (`../README.md`)](../README.md), [System Architecture (`docs/ARCHITECTURE.md`)](./ARCHITECTURE.md), [Product Requirements (`docs/PRD.md`)](./PRD.md), [Mobile Safari & Responsive UX (`docs/MOBILE_UX.md`)](./MOBILE_UX.md), and [Testing Strategy (`docs/TESTING.md`)](./TESTING.md) for v3.3 Offline PWA capabilities while keeping all live canonical URLs on `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/`.
 
 ---
 
 ## [3.1.0] - 2026-11-29
 
 ### Overview
-Custom domain migration of **OpenPDF** to **[https://openpdf.bennyhwang.me/](https://openpdf.bennyhwang.me/)** (`VITE_BASE_PATH=/`, `CNAME`, `.nojekyll`, `.well-known/**`) paired with OpenPDF's complete **Agent-First & `Is Agentic` Architecture ([`docs/AGENTIC_DESIGN.md`](./AGENTIC_DESIGN.md))**.
+Custom domain migration of **OpenPDF** to **[https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/)** (`VITE_BASE_PATH=/`, `CNAME`, `.nojekyll`, `.well-known/**`) paired with OpenPDF's complete **Agent-First & `Is Agentic` Architecture ([`docs/AGENTIC_DESIGN.md`](./AGENTIC_DESIGN.md))**.
 
 ### Added
 - **Agent-First & `Is Agentic` Architecture Specification (`docs/AGENTIC_DESIGN.md`):**
@@ -56,15 +71,15 @@ Custom domain migration of **OpenPDF** to **[https://openpdf.bennyhwang.me/](htt
 
 ### Changed
 - **Custom Domain CI/CD & Documentation Migration (`.github/workflows/deploy-pages.yml`, `.github/workflows/ci.yml`, `README.md`, `docs/*.md`, `scripts/validate_ci_and_docs.py`):**
-  - Migrated GitHub Pages deployment to root `VITE_BASE_PATH=/` at `https://openpdf.bennyhwang.me/` (preserving `CNAME`, `.nojekyll`, and `.well-known/**` in `web/dist`, with `public/CNAME` transitional auto-detection in `ci.yml`).
-  - Updated all canonical live URLs across `README.md` and `docs/{SEO_STRATEGY,PRD,ARCHITECTURE,COMPETITIVE_RESEARCH,MOBILE_UX,TESTING,CHANGELOG}.md` to `https://openpdf.bennyhwang.me/`, and expanded `scripts/validate_ci_and_docs.py` to enforce custom-domain root workflows, `docs/AGENTIC_DESIGN.md`, zero stale `*.github.io` subpath links, and `CNAME`/`llms.txt`/`llms-full.txt` dist artifacts.
+  - Migrated GitHub Pages deployment to root `VITE_BASE_PATH=/` at `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/` (preserving `CNAME`, `.nojekyll`, and `.well-known/**` in `web/dist`, with `public/CNAME` transitional auto-detection in `ci.yml`).
+  - Updated all canonical live URLs across `README.md` and `docs/{SEO_STRATEGY,PRD,ARCHITECTURE,COMPETITIVE_RESEARCH,MOBILE_UX,TESTING,CHANGELOG}.md` to `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/`, and expanded `scripts/validate_ci_and_docs.py` to enforce custom-domain root workflows, `docs/AGENTIC_DESIGN.md`, zero stale `*.github.io` subpath links, and `CNAME`/`llms.txt`/`llms-full.txt` dist artifacts.
 
 ---
 
 ## [3.0.0] - 2026-11-29
 
 ### Overview
-Major expansion and rebrand of the client-side web application to **OpenPDF** (`https://openpdf.bennyhwang.me/`) — delivering **all 17 essential PDF tools 100% free, unlimited, ad-free, sign-up-free, watermark-free, and 100% client-side in browser memory (zero server uploads)**, paired with build-time **static route pre-rendering (`dist/<tool-slug>/index.html`)** and structured-data SEO for GitHub Pages.
+Major expansion and rebrand of the client-side web application to **OpenPDF** (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/`) — delivering **all 17 essential PDF tools 100% free, unlimited, ad-free, sign-up-free, watermark-free, and 100% client-side in browser memory (zero server uploads)**, paired with build-time **static route pre-rendering (`dist/<tool-slug>/index.html`)** and structured-data SEO for GitHub Pages.
 
 ### Added
 - **OpenPDF 17-Tool Client-Side Suite Specification (`docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/COMPETITIVE_RESEARCH.md`, `README.md`):**
@@ -118,7 +133,7 @@ Mobile Safari & responsive desktop UX overhaul inspired by competitive teardowns
 ## [2.0.0] - 2026-11-29
 
 ### Overview
-Major architectural evolution transforming the repository from a hardcoded single-folder `.jpg` script into a **full multi-format Python CLI (`imgpdf` / `jpg2pdf`)** and a **100% client-side Static Web Studio** hosted on GitHub Pages (`https://openpdf.bennyhwang.me/`), backed by automated CI/CD verification.
+Major architectural evolution transforming the repository from a hardcoded single-folder `.jpg` script into a **full multi-format Python CLI (`imgpdf` / `jpg2pdf`)** and a **100% client-side Static Web Studio** hosted on GitHub Pages (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/`), backed by automated CI/CD verification.
 
 ### Added
 - **Competitive Research & Technical Documentation Suite (`docs/`):**

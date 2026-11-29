@@ -9,6 +9,7 @@ import {
   OPENPDF_SITE_ORIGIN,
   OPENPDF_TOOLS,
   OPENPDF_TOOL_SLUGS,
+  buildBaseAssetPath,
   buildFaqJsonLd,
   buildSoftwareApplicationJsonLd,
   buildToolPath,
@@ -115,7 +116,15 @@ describe('openpdfCatalog — 17-tool canonical metadata, URL routing & WinAnsi s
     expect(
       resolveToolSlugFromUrl('/JPG-To-PDF-Converter/', '?tool=organize-pdf', '/JPG-To-PDF-Converter/'),
     ).toBe('organise-pdf');
+    expect(buildBaseAssetPath('llms.txt', '/JPG-To-PDF-Converter/')).toBe(
+      '/JPG-To-PDF-Converter/llms.txt',
+    );
+    expect(buildBaseAssetPath('/JPG-To-PDF-Converter/llms.txt', '/JPG-To-PDF-Converter/')).toBe(
+      '/JPG-To-PDF-Converter/llms.txt',
+    );
+    expect(buildBaseAssetPath('/llms.txt', '/')).toBe('/llms.txt');
     expect(resolveToolSlugFromUrl('/JPG-To-PDF-Converter/', '', '/JPG-To-PDF-Converter/')).toBeNull();
+    expect(resolveToolSlugFromUrl('/JPG-To-PDF-Converter', '', '/JPG-To-PDF-Converter/')).toBeNull();
     expect(resolveToolSlugFromUrl('/unknown-route/', '', '/')).toBeNull();
   });
 
@@ -127,7 +136,7 @@ describe('openpdfCatalog — 17-tool canonical metadata, URL routing & WinAnsi s
       OPENPDF_DEFAULT_BASE_PATH,
     );
     expect(appJsonLd['@type']).toBe('WebApplication');
-    expect(appJsonLd.url).toBe('https://openpdf.bennyhwang.me/merge-pdf/');
+    expect(appJsonLd.url).toBe('https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/merge-pdf/');
     expect((appJsonLd.offers as { price: string }).price).toBe('0');
 
     const faqJsonLd = buildFaqJsonLd(mergeTool.faqs);
@@ -194,26 +203,29 @@ describe('openpdfCatalog — 17-tool canonical metadata, URL routing & WinAnsi s
 
     const summary = generateSeoPages(
       tmpDist,
-      'https://openpdf.bennyhwang.me',
-      '/',
+      'https://bennyhwanggggg.github.io',
+      '/JPG-To-PDF-Converter/',
     );
     expect(summary.toolCount).toBe(17);
 
-    // Verify enriched root dist/index.html + agent-friendly dist/404.html
+    // Verify enriched root dist/index.html + agent-friendly dist/404.html + zero CNAME
     const rootHtml = fs.readFileSync(path.join(tmpDist, 'index.html'), 'utf8');
     const fourOhFourHtml = fs.readFileSync(path.join(tmpDist, '404.html'), 'utf8');
     expect(fourOhFourHtml).toContain('404 — Page or PDF Tool Route Not Found');
+    expect(fourOhFourHtml).toContain('src="/JPG-To-PDF-Converter/assets/index-abc123.js"');
     expect(fs.existsSync(path.join(tmpDist, '.nojekyll'))).toBe(true);
+    expect(fs.existsSync(path.join(tmpDist, 'CNAME'))).toBe(false);
 
-    // Root asset paths must NOT be rewritten to ../assets/
-    expect(rootHtml).toContain('src="/assets/index-abc123.js"');
+    // Root asset paths must use /JPG-To-PDF-Converter/ and never ../assets/
+    expect(rootHtml).toContain('src="/JPG-To-PDF-Converter/assets/index-abc123.js"');
+    expect(rootHtml).toContain('href="/JPG-To-PDF-Converter/manifest.webmanifest"');
     expect(rootHtml).not.toContain('../assets/index-abc123.js');
     expect(rootHtml).toContain(
       '<title>OpenPDF — Free Online PDF Tools • No Limits, No Sign-Up, 100% Private</title>',
     );
     expect(rootHtml).toContain('viewport-fit=cover');
     expect(rootHtml).toContain(
-      '<link rel="canonical" href="https://openpdf.bennyhwang.me/" />',
+      '<link rel="canonical" href="https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/" />',
     );
 
     // Root JSON-LD must parse cleanly and include WebApplication (price "0") + FAQPage
@@ -229,9 +241,9 @@ describe('openpdfCatalog — 17-tool canonical metadata, URL routing & WinAnsi s
     const rootApp = rootLd['@graph'].find((n: { '@type': string }) => n['@type'] === 'WebApplication');
     expect(rootApp.offers.price).toBe('0');
 
-    // Root <div id="root"> must include crawlable <a href> links to all 17 tools
+    // Root <div id="root"> must include crawlable <a href> links to all 17 tools under /JPG-To-PDF-Converter/
     for (const slug of OPENPDF_TOOL_SLUGS) {
-      expect(rootHtml).toContain(`href="/${slug}/"`);
+      expect(rootHtml).toContain(`href="/JPG-To-PDF-Converter/${slug}/"`);
     }
 
     // Verify all 17 <slug>/index.html pages
@@ -239,9 +251,10 @@ describe('openpdfCatalog — 17-tool canonical metadata, URL routing & WinAnsi s
       const pagePath = path.join(tmpDist, slug, 'index.html');
       expect(fs.existsSync(pagePath)).toBe(true);
       const html = fs.readFileSync(pagePath, 'utf8');
-      expect(html).toContain('src="/assets/index-abc123.js"');
+      expect(html).toContain('src="/JPG-To-PDF-Converter/assets/index-abc123.js"');
+      expect(html).toContain('href="/JPG-To-PDF-Converter/manifest.webmanifest"');
       expect(html).toContain(
-        `<link rel="canonical" href="https://openpdf.bennyhwang.me/${slug}/" />`,
+        `<link rel="canonical" href="https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/${slug}/" />`,
       );
       expect(html).toContain(`window.__OPENPDF_INITIAL_TOOL__ = "${slug}";`);
       const ldMatch = html.match(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/);
@@ -253,12 +266,12 @@ describe('openpdfCatalog — 17-tool canonical metadata, URL routing & WinAnsi s
       expect(types).toContain('BreadcrumbList');
     }
 
-    // Verify sitemap.xml & robots.txt
+    // Verify sitemap.xml, robots.txt, openapi.json, agent-tools.json & .well-known/*
     const sitemap = fs.readFileSync(path.join(tmpDist, 'sitemap.xml'), 'utf8');
-    expect(sitemap).toContain('<loc>https://openpdf.bennyhwang.me/</loc>');
+    expect(sitemap).toContain('<loc>https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/</loc>');
     for (const slug of OPENPDF_TOOL_SLUGS) {
       expect(sitemap).toContain(
-        `<loc>https://openpdf.bennyhwang.me/${slug}/</loc>`,
+        `<loc>https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/${slug}/</loc>`,
       );
     }
     const urlCount = (sitemap.match(/<url>/g) ?? []).length;
@@ -267,7 +280,26 @@ describe('openpdfCatalog — 17-tool canonical metadata, URL routing & WinAnsi s
     const robots = fs.readFileSync(path.join(tmpDist, 'robots.txt'), 'utf8');
     expect(robots).toContain('Allow: /');
     expect(robots).toContain(
-      'Sitemap: https://openpdf.bennyhwang.me/sitemap.xml',
+      'Sitemap: https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/sitemap.xml',
+    );
+
+    const openApi = JSON.parse(fs.readFileSync(path.join(tmpDist, 'openapi.json'), 'utf8'));
+    expect(openApi.servers[0].url).toBe('https://bennyhwanggggg.github.io/JPG-To-PDF-Converter');
+
+    const agentTools = JSON.parse(fs.readFileSync(path.join(tmpDist, 'agent-tools.json'), 'utf8'));
+    expect(agentTools.siteUrl).toBe('https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/');
+
+    // Also verify VITE_BASE_PATH=/ local root mode works cleanly
+    const rootModeDist = fs.mkdtempSync(path.join(os.tmpdir(), 'openpdf-seo-root-'));
+    tmpDirs.push(rootModeDist);
+    fs.writeFileSync(
+      path.join(rootModeDist, 'index.html'),
+      '<!doctype html><html><head><title>App</title><script type="module" src="/assets/index-abc123.js"></script></head><body><div id="root"></div></body></html>',
+    );
+    generateSeoPages(rootModeDist, 'https://bennyhwanggggg.github.io', '/');
+    expect(fs.existsSync(path.join(rootModeDist, 'CNAME'))).toBe(false);
+    expect(fs.readFileSync(path.join(rootModeDist, 'index.html'), 'utf8')).toContain(
+      'href="/manifest.webmanifest"',
     );
 
     // Also test CLI execution of scripts/generate-seo-pages.mjs directly
@@ -281,21 +313,23 @@ describe('openpdfCatalog — 17-tool canonical metadata, URL routing & WinAnsi s
     execFileSync(process.execPath, [
       scriptPath,
       cliDist,
-      'https://openpdf.bennyhwang.me',
-      '/',
+      'https://bennyhwanggggg.github.io',
+      '/JPG-To-PDF-Converter/',
     ]);
     expect(fs.existsSync(path.join(cliDist, 'merge-pdf', 'index.html'))).toBe(true);
     expect(fs.existsSync(path.join(cliDist, 'sitemap.xml'))).toBe(true);
+    expect(fs.existsSync(path.join(cliDist, 'CNAME'))).toBe(false);
   });
 
-  it('rewrites manifest.webmanifest on subdir routes and resolves custom-domain vs subpath site origin cleanly', async () => {
+  it('rewrites manifest.webmanifest on subdir routes and resolves default GitHub Pages site origin cleanly', async () => {
     const {
       DEFAULT_SITE_ORIGIN,
       resolveDefaultSiteOrigin,
       rewriteRelativeSubdirAssetUrls,
     } = await loadSeoGenerator();
 
-    expect(resolveDefaultSiteOrigin('/')).toBe(DEFAULT_SITE_ORIGIN);
+    expect(DEFAULT_SITE_ORIGIN).toBe('https://bennyhwanggggg.github.io');
+    expect(resolveDefaultSiteOrigin('/')).toBe('https://bennyhwanggggg.github.io');
     expect(resolveDefaultSiteOrigin('/JPG-To-PDF-Converter/')).toBe(
       'https://bennyhwanggggg.github.io',
     );

@@ -1,8 +1,8 @@
 ---
 title: "Redact PDF Online — Permanent True Text-Destroying Redaction | OpenPDF"
 description: "Permanently redact sensitive text, emails, phones, SSNs, cards, and graphics in PDFs 100% client-side. Pixel-flattens redacted pages and scrubs metadata so text is unrecoverable."
-url: "https://openpdf.bennyhwang.me/redact-pdf/"
-canonical: "https://openpdf.bennyhwang.me/redact-pdf/"
+url: "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/redact-pdf/"
+canonical: "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/redact-pdf/"
 last-updated: "2026-11-29"
 tool: "redact-pdf"
 category: "optimize-security"
@@ -16,8 +16,8 @@ updated: "2026-11-29"
 
 > Permanently redact sensitive text, emails, phones, SSNs, cards, and graphics in PDFs 100% client-side. Pixel-flattens redacted pages and scrubs metadata so text is unrecoverable.
 
-- **Live Workspace:** [https://openpdf.bennyhwang.me/redact-pdf/](https://openpdf.bennyhwang.me/redact-pdf/)
-- **1-Click Sample Deep-Link:** [https://openpdf.bennyhwang.me/redact-pdf/?sample=1](https://openpdf.bennyhwang.me/redact-pdf/?sample=1)
+- **Live Workspace:** [https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/redact-pdf/](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/redact-pdf/)
+- **1-Click Sample Deep-Link:** [https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/redact-pdf/?sample=1](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/redact-pdf/?sample=1)
 - **Accepted MIME Types:** `application/pdf`
 - **Supported URL Query Params:** `?sample=1`, `?search=CONFIDENTIAL`
 - **Execution Model:** 100% client-side in-browser (`window.openpdf.run('redact-pdf', params)` & WebMCP `document.modelContext` / `navigator.modelContext`). Zero server uploads.
@@ -78,7 +78,7 @@ if (result.ok) {
 ## Playwright Deterministic UI Automation
 
 ```javascript
-await page.goto('https://openpdf.bennyhwang.me/redact-pdf/?sample=1');
+await page.goto('https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/redact-pdf/?sample=1');
 await page.locator('[data-agent-action="export"]').first().click();
 ```
 

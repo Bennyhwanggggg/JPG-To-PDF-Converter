@@ -1,6 +1,6 @@
 # OpenPDF (v3.3) — Free, Offline-Ready 17-Tool Client-Side PDF Suite & Multi-Format CLI
 
-**OpenPDF** ([https://openpdf.bennyhwang.me/](https://openpdf.bennyhwang.me/)) is a complete, privacy-first open-source PDF and image utility suite — combining **17 full-featured client-side browser PDF tools** hosted statically at `https://openpdf.bennyhwang.me/` with **100% Offline PWA & Native Desktop/Mobile App installation (`sw.js` + OS `file_handlers`)**, an **Agent-First browser SDK (`window.openpdf` + WebMCP + `llms.txt`)**, and a **fast, non-destructive Python CLI (`imgpdf` / `jpg2pdf`)**.
+**OpenPDF** ([https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/)) is a complete, privacy-first open-source PDF and image utility suite — combining **17 full-featured client-side browser PDF tools** hosted statically on default GitHub Pages at `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/` (with zero DNS or `CNAME` configuration required), **100% Offline PWA & Native Desktop/Mobile App installation (`sw.js` + OS `file_handlers`)**, an **Agent-First browser SDK (`window.openpdf` + WebMCP + `llms.txt`)**, and a **fast, non-destructive Python CLI (`imgpdf` / `jpg2pdf`)**.
 
 ### The OpenPDF Core Guarantees
 - **100% Free Forever:** Every tool and every preset (including Extreme Compression, Unlock, Sign, Permanent Redact, Camera Scanner, and Compare) is completely free — zero "Pro" tiers or locked features.
@@ -14,7 +14,7 @@
 
 ## All 17 Free Client-Side OpenPDF Tools
 
-Every tool is accessible directly from the unified **OpenPDF** workspace and has its own pre-rendered, bookmarkable, SEO-indexed static URL under `https://openpdf.bennyhwang.me/<tool-slug>/` (plus Markdown twin `https://openpdf.bennyhwang.me/<tool-slug>.md`):
+Every tool is accessible directly from the unified **OpenPDF** workspace and has its own pre-rendered, bookmarkable, SEO-indexed static URL under `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/<tool-slug>/` (plus Markdown twin `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/<tool-slug>.md`):
 
 | # | Tool | Route Slug | Client-Side Capabilities (100% In-Browser · Zero Uploads) |
 | :-: | :--- | :--- | :--- |
@@ -48,7 +48,7 @@ Every tool is accessible directly from the unified **OpenPDF** workspace and has
 | **Document Lifecycle** | All **17 PDF tools** (Merge, Split, Organise, Compress, Unlock, Scanner, Edit, Sign, Page Numbers, Watermark, Crop, Rotate, HTML->PDF, Permanent Redact, Compare) | Scriptable `img2pdf`/`convert`, `pdf2img`, `merge`, `split`, `rotate`, `watermark`/`stamp`, and `info` commands |
 | **Mobile Safari & Desktop UX** | `100dvh` responsive workspace, `< lg` sticky bottom dock + slide-up bottom sheet, `>= lg` inspector, `Undo`/`Redo`, & native iOS Share Sheet (`Save to Files` / `AirDrop`) | Batch folder/subfolder globbing, deterministic exit codes & natural filename sorting |
 | **Offline PWA & Native App Install** | **100% Offline Service Worker (`sw.js`)** precaching all 17 routes + `pdf.worker`, `standalone` window, raster PNG icons (`180`/`192`/`512`/maskable), OS `file_handlers` (`launchQueue`), Dock/Home Screen `shortcuts`, `beforeinstallprompt` & Safari **Add to Home Screen / Add to Dock** sheet ([`docs/PWA_OFFLINE.md`](docs/PWA_OFFLINE.md)) | Zero network dependency — runs 100% offline in any local terminal or CI runner |
-| **SEO, Agentic & Static Delivery** | Pre-rendered `dist/<tool-slug>/index.html` (`HTTP 200 OK`), `llms.txt` / `llms-full.txt`, `.md` twins, `.well-known/` manifests, `window.openpdf` JS SDK, WebMCP, JSON-LD, `sitemap.xml` & `robots.txt` at `https://openpdf.bennyhwang.me/` | Zero-dependency GitHub Actions CI & custom-domain OIDC GitHub Pages deployment |
+| **SEO, Agentic & Static Delivery** | Pre-rendered `dist/<tool-slug>/index.html` (`HTTP 200 OK`), `llms.txt` / `llms-full.txt`, `.md` twins, `.well-known/` manifests, `window.openpdf` JS SDK, WebMCP, JSON-LD, `sitemap.xml` & `robots.txt` at `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/` | Zero-dependency GitHub Actions CI & zero-DNS/no-CNAME OIDC GitHub Pages deployment (`VITE_BASE_PATH=/JPG-To-PDF-Converter/`) |
 
 > **Note on `HEIC` / `HEIF` Support:**  
 > Because HEVC/HEIC patent codecs are only enabled natively in select browsers (such as Mobile Safari on iOS/iPadOS and Safari on macOS) and omitted in standard desktop Chromium/Firefox builds, **`HEIC`/`HEIF` decoding in OpenPDF is browser-dependent**. When a browser cannot decode a `.heic`/`.heif` file natively, OpenPDF displays a clear fallback message recommending either exporting as JPG/PNG or running the local Python CLI with optional `pillow-heif` (`pip install pillow-heif`).
@@ -59,7 +59,7 @@ Every tool is accessible directly from the unified **OpenPDF** workspace and has
 
 ### 1. Use OpenPDF Instantly in Your Browser, Install as an Offline App, or Run via AI Agent
 
-Open **[https://openpdf.bennyhwang.me/](https://openpdf.bennyhwang.me/)** — pick any of the **17 free PDF tools** (or drop images and PDFs directly onto the hub), process everything locally in your browser with zero uploads, and download or share via your device's native Share Sheet. Click **Install App** (or Safari **Add to Home Screen / Add to Dock**) to install OpenPDF as a **100% offline standalone app** with OS `.pdf`/image file-handler support (see [`docs/PWA_OFFLINE.md`](docs/PWA_OFFLINE.md)). AI agents can discover tools via **[https://openpdf.bennyhwang.me/llms.txt](https://openpdf.bennyhwang.me/llms.txt)** and execute 1-call workflows via `window.openpdf.run(...)` or WebMCP (see [`docs/AGENTIC_DESIGN.md`](docs/AGENTIC_DESIGN.md)).
+Open **[https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/)** — pick any of the **17 free PDF tools** (or drop images and PDFs directly onto the hub), process everything locally in your browser with zero uploads, and download or share via your device's native Share Sheet. Click **Install App** (or Safari **Add to Home Screen / Add to Dock**) to install OpenPDF as a **100% offline standalone app** with OS `.pdf`/image file-handler support (see [`docs/PWA_OFFLINE.md`](docs/PWA_OFFLINE.md)). AI agents can discover tools via **[https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/llms.txt](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/llms.txt)** and execute 1-call workflows via `window.openpdf.run(...)` or WebMCP (see [`docs/AGENTIC_DESIGN.md`](docs/AGENTIC_DESIGN.md)).
 
 ### 2. Python CLI (`imgpdf` / `jpg2pdf` / `python main.py`)
 
@@ -110,12 +110,12 @@ npm ci
 # Start local Vite dev server
 npm run dev
 
-# Run typecheck, unit tests (Vitest), pre-rendered custom-domain build, and Playwright E2E (Chromium + WebKit Mobile Safari)
+# Run typecheck, unit tests (Vitest), pre-rendered GitHub Pages subpath build, and Playwright E2E (Chromium + WebKit Mobile Safari)
 npm run typecheck
 npm test
-VITE_BASE_PATH=/ npm run build
+VITE_BASE_PATH=/JPG-To-PDF-Converter/ npm run build
 npx playwright install --with-deps chromium webkit
-CI=true npm run test:e2e
+VITE_BASE_PATH=/JPG-To-PDF-Converter/ CI=true npm run test:e2e
 ```
 
 *(See [`docs/WEB_STUDIO.md`](docs/WEB_STUDIO.md) for component architecture and browser testing details.)*
@@ -140,8 +140,10 @@ JPG-To-PDF-Converter/
 ├── docs/                                # Product, agentic design, SEO, mobile UX, architecture & QA docs
 └── .github/workflows/
     ├── ci.yml                           # Multi-layer CI (docs/YAML, Python CLI, OpenPDF Web + E2E)
-    └── deploy-pages.yml                 # Automated custom-domain GitHub Pages build & OIDC deployment
+    └── deploy-pages.yml                 # Automated default GitHub Pages build & OIDC deployment (no CNAME/DNS needed)
 ```
+
+> **GitHub Pages One-Time Repository Setting Note:** `.github/workflows/deploy-pages.yml` passes `enablement: true` to `actions/configure-pages@v5`, which automatically enables GitHub Pages with the **GitHub Actions** source when Pages is not yet enabled and token permissions allow. If GitHub Pages was previously configured with a branch source or a saved custom domain in the GitHub UI, verify once under **Settings -> Pages** that **Build and deployment -> Source** is **GitHub Actions** and **Custom domain** is blank so GitHub serves directly at `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/`.
 
 ---
 
@@ -149,11 +151,11 @@ JPG-To-PDF-Converter/
 
 - **[Offline PWA & Native App Architecture (`docs/PWA_OFFLINE.md`)](docs/PWA_OFFLINE.md)** — Build-time Service Worker (`sw.js`) precache injection covering all 17 routes + `pdf.worker*.mjs`, Cache-First / Network-First runtime strategies, `SKIP_WAITING` updates, raster PNG icons (`apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`), `manifest.webmanifest` `shortcuts` & OS `file_handlers` (`launchQueue`), `beforeinstallprompt`, and iOS/macOS Safari install UX.
 - **[Agent-First & `Is Agentic` Architecture (`docs/AGENTIC_DESIGN.md`)](docs/AGENTIC_DESIGN.md)** — Complete `Is Agentic` (`is-agentic.com`) signal matrix, `llms.txt` / `llms-full.txt`, `.md` Markdown twins, `.well-known/` manifests, `agent-tools.json`, `window.openpdf` global JS SDK, WebMCP registration, `data-agent-*` DOM contract, URL deep-linking, and `imgpdf` CLI parity.
-- **[SEO & Static Pre-Rendering Strategy (`docs/SEO_STRATEGY.md`)](docs/SEO_STRATEGY.md)** — Build-time `dist/<tool-slug>/index.html` pre-rendering (`HTTP 200 OK` across all 17 tools at `https://openpdf.bennyhwang.me/<tool-slug>/`), semantic HTML5 landmarks, Open Graph / Twitter Cards, `WebApplication` + `FAQPage` JSON-LD, `sitemap.xml`, `robots.txt`, `manifest.webmanifest`, and Core Web Vitals.
+- **[SEO & Static Pre-Rendering Strategy (`docs/SEO_STRATEGY.md`)](docs/SEO_STRATEGY.md)** — Build-time `dist/<tool-slug>/index.html` pre-rendering (`HTTP 200 OK` across all 17 tools at `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/<tool-slug>/`), semantic HTML5 landmarks, Open Graph / Twitter Cards, `WebApplication` + `FAQPage` JSON-LD, `sitemap.xml`, `robots.txt`, `manifest.webmanifest`, and Core Web Vitals.
 - **[Competitive Research (`docs/COMPETITIVE_RESEARCH.md`)](docs/COMPETITIVE_RESEARCH.md)** — 17-tool feature, privacy, paywall, and mobile/desktop UX teardown of Smallpdf, iLovePDF, PDF24, Sejda, Adobe Acrobat Online, PDFCandy, and CLI ecosystems (`img2pdf`, `PyMuPDF`, `pypdf`, `qpdf`).
 - **[Product Requirements (`docs/PRD.md`)](docs/PRD.md)** — OpenPDF v3.3 brand guarantees, user personas, 9-format + PDF matrix, HEIC fallback policy, offline PWA installability, and complete product specifications for all 17 client-side PDF tools.
 - **[System Architecture (`docs/ARCHITECTURE.md`)](docs/ARCHITECTURE.md)** — Client-side browser engines for all 17 OpenPDF tools (`pdf-lib`, `pdfjs-dist`, camera enhancement, permanent bitmap redaction, pixel/text diffing), static route pre-rendering, offline Service Worker precaching, Python `imgpdf/` architecture, and GitHub Pages pipeline.
 - **[Mobile Safari & Responsive UX (`docs/MOBILE_UX.md`)](docs/MOBILE_UX.md)** — Deep-dive Mobile Safari & responsive web specification (`100dvh`/`svh`, `safe-area-inset`, standalone Home Screen / Dynamic Island polish, `>= 16px` inputs, Pointer-Event drag-and-drop, touch signature/camera/crop ergonomics, `>= 44×44px` touch targets, Undo/Redo, and `navigator.share({ files })`).
 - **[Testing & QA Strategy (`docs/TESTING.md`)](docs/TESTING.md)** — 4-layer verification pyramid (`validate_ci_and_docs.py`, `pytest`, `Vitest`, dual-engine `Playwright` Chromium + WebKit Mobile Safari E2E, `context.setOffline(true)` offline PWA verification, pre-rendered SEO route checks, permanent redaction assertions, and zero-upload network guards).
-- **[Changelog (`docs/CHANGELOG.md`)](docs/CHANGELOG.md)** — Complete release history from `[1.0.0] - 2019-12-17` through `[2.0.0]`, `[2.1.0]`, `[3.0.0]`, `[3.1.0]`, and **OpenPDF `[3.3.0]`**.
+- **[Changelog (`docs/CHANGELOG.md`)](docs/CHANGELOG.md)** — Complete release history from `[1.0.0] - 2019-12-17` through `[2.0.0]`, `[2.1.0]`, `[3.0.0]`, `[3.1.0]`, `[3.3.0]`, `[3.5.0]`, and **OpenPDF `[3.6.0]`**.
 - **CI/CD & Validation:** [`.github/workflows/ci.yml`](.github/workflows/ci.yml) · [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) · [`scripts/validate_ci_and_docs.py`](scripts/validate_ci_and_docs.py)

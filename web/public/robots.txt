@@ -16,5 +16,5 @@ User-agent: Applebot-Extended
 User-agent: CCBot
 Allow: /
 
-Host: https://openpdf.bennyhwang.me
-Sitemap: https://openpdf.bennyhwang.me/sitemap.xml
+Host: https://bennyhwanggggg.github.io
+Sitemap: https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/sitemap.xml

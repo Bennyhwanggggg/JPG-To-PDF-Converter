@@ -1,8 +1,8 @@
 ---
 title: "Merge PDF Online — Free, Unlimited & No Upload | OpenPDF"
 description: "Combine multiple PDF files and images in exact visual order 100% client-side in your browser. Free forever, unlimited files, no sign-up, zero server uploads."
-url: "https://openpdf.bennyhwang.me/merge-pdf/"
-canonical: "https://openpdf.bennyhwang.me/merge-pdf/"
+url: "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/merge-pdf/"
+canonical: "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/merge-pdf/"
 last-updated: "2026-11-29"
 tool: "merge-pdf"
 category: "organize"
@@ -16,8 +16,8 @@ updated: "2026-11-29"
 
 > Combine multiple PDF files and images in exact visual order 100% client-side in your browser. Free forever, unlimited files, no sign-up, zero server uploads.
 
-- **Live Workspace:** [https://openpdf.bennyhwang.me/merge-pdf/](https://openpdf.bennyhwang.me/merge-pdf/)
-- **1-Click Sample Deep-Link:** [https://openpdf.bennyhwang.me/merge-pdf/?sample=1](https://openpdf.bennyhwang.me/merge-pdf/?sample=1)
+- **Live Workspace:** [https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/merge-pdf/](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/merge-pdf/)
+- **1-Click Sample Deep-Link:** [https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/merge-pdf/?sample=1](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/merge-pdf/?sample=1)
 - **Accepted MIME Types:** `application/pdf`, `image/jpeg`, `image/png`, `image/webp`, `image/gif`, `image/bmp`, `image/tiff`, `image/svg+xml`, `image/avif`, `image/x-icon`, `image/heic`
 - **Supported URL Query Params:** `?sample=1`, `?output=merged-packet`
 - **Execution Model:** 100% client-side in-browser (`window.openpdf.run('merge-pdf', params)` & WebMCP `document.modelContext` / `navigator.modelContext`). Zero server uploads.
@@ -78,7 +78,7 @@ if (result.ok) {
 ## Playwright Deterministic UI Automation
 
 ```javascript
-await page.goto('https://openpdf.bennyhwang.me/merge-pdf/?sample=1');
+await page.goto('https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/merge-pdf/?sample=1');
 await page.locator('[data-agent-action="export"]').first().click();
 ```
 

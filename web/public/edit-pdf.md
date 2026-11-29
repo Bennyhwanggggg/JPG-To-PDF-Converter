@@ -1,8 +1,8 @@
 ---
 title: "Edit PDF Online — Free Client-Side Text, Ink, Shapes & Stamps | OpenPDF"
 description: "Annotate and edit PDF pages directly in your browser. Inspect text blocks, add text callouts, whiteout boxes, highlights, shapes, freehand ink, and images with zero watermarks."
-url: "https://openpdf.bennyhwang.me/edit-pdf/"
-canonical: "https://openpdf.bennyhwang.me/edit-pdf/"
+url: "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/edit-pdf/"
+canonical: "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/edit-pdf/"
 last-updated: "2026-11-29"
 tool: "edit-pdf"
 category: "edit-sign"
@@ -16,8 +16,8 @@ updated: "2026-11-29"
 
 > Annotate and edit PDF pages directly in your browser. Inspect text blocks, add text callouts, whiteout boxes, highlights, shapes, freehand ink, and images with zero watermarks.
 
-- **Live Workspace:** [https://openpdf.bennyhwang.me/edit-pdf/](https://openpdf.bennyhwang.me/edit-pdf/)
-- **1-Click Sample Deep-Link:** [https://openpdf.bennyhwang.me/edit-pdf/?sample=1](https://openpdf.bennyhwang.me/edit-pdf/?sample=1)
+- **Live Workspace:** [https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/edit-pdf/](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/edit-pdf/)
+- **1-Click Sample Deep-Link:** [https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/edit-pdf/?sample=1](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/edit-pdf/?sample=1)
 - **Accepted MIME Types:** `application/pdf`
 - **Supported URL Query Params:** `?sample=1`
 - **Execution Model:** 100% client-side in-browser (`window.openpdf.run('edit-pdf', params)` & WebMCP `document.modelContext` / `navigator.modelContext`). Zero server uploads.
@@ -81,7 +81,7 @@ if (result.ok) {
 ## Playwright Deterministic UI Automation
 
 ```javascript
-await page.goto('https://openpdf.bennyhwang.me/edit-pdf/?sample=1');
+await page.goto('https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/edit-pdf/?sample=1');
 await page.locator('[data-agent-action="export"]').first().click();
 ```
 

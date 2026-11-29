@@ -1,7 +1,7 @@
 # SEO & Static Route Pre-Rendering Architecture: OpenPDF v3.0
 
 > **Document Status:** Approved (v3.1 Technical SEO, Custom Domain & Static Pre-Rendering Specification)  
-> **Brand:** **OpenPDF** (`https://openpdf.bennyhwang.me/`)  
+> **Brand:** **OpenPDF** (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/`)  
 > **Related Docs:** [Agent-First Design (`AGENTIC_DESIGN.md`)](./AGENTIC_DESIGN.md) · [Product Requirements (`PRD.md`)](./PRD.md) · [System Architecture (`ARCHITECTURE.md`)](./ARCHITECTURE.md) · [Competitive Research (`COMPETITIVE_RESEARCH.md`)](./COMPETITIVE_RESEARCH.md) · [Mobile & Responsive UX (`MOBILE_UX.md`)](./MOBILE_UX.md) · [Testing Strategy (`TESTING.md`)](./TESTING.md) · [Changelog (`CHANGELOG.md`)](./CHANGELOG.md)
 
 ---
@@ -12,7 +12,7 @@ Utility PDF searches (`merge pdf`, `split pdf`, `compress pdf`, `jpg to pdf`, `u
 
 **OpenPDF** captures both **broad head terms** and **high-conversion privacy/no-paywall long-tail queries** (`free merge pdf no sign up`, `compress pdf in browser without uploading`, `client side redact pdf free`, `unlock pdf offline`) by pairing:
 
-1. **18 Dedicated, Pre-Rendered Static HTML Entrypoints (`HTTP 200 OK`):** The root **OpenPDF All-Tools Hub** (`https://openpdf.bennyhwang.me/`) plus **17 dedicated tool routes** (`https://openpdf.bennyhwang.me/<tool-slug>/`), each compiled at build time into its own `dist/<tool-slug>/index.html` document (paired with Markdown twin `dist/<tool-slug>.md` per [`AGENTIC_DESIGN.md`](./AGENTIC_DESIGN.md)).
+1. **18 Dedicated, Pre-Rendered Static HTML Entrypoints (`HTTP 200 OK`):** The root **OpenPDF All-Tools Hub** (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/`) plus **17 dedicated tool routes** (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/<tool-slug>/`), each compiled at build time into its own `dist/<tool-slug>/index.html` document (paired with Markdown twin `dist/<tool-slug>.md` per [`AGENTIC_DESIGN.md`](./AGENTIC_DESIGN.md)).
 2. **Unconditional Value Proposition in Every Snippet:** Every `<title>`, `<meta name="description">`, Open Graph card, hero `<h1>`, and `FAQPage` schema reinforces OpenPDF's core guarantees:
    - **100% Free Forever** (`price: "0"` in Schema.org `Offer`)
    - **Unlimited Files & Pages** (no daily/hourly task caps)
@@ -27,27 +27,27 @@ Utility PDF searches (`merge pdf`, `split pdf`, `compress pdf`, `jpg to pdf`, `u
 
 ### 2.1 The Classic GitHub Pages SPA `404.html` SEO Anti-Pattern
 
-In a naive single-page application (SPA) deployed to GitHub Pages, only `dist/index.html` and `dist/404.html` exist. When Googlebot, Bingbot, AI retrieval agents, Slack/Discord link unfurlers, or social crawlers request `/merge-pdf/` on `https://openpdf.bennyhwang.me`:
+In a naive single-page application (SPA) deployed to GitHub Pages, only `dist/index.html` and `dist/404.html` exist. When Googlebot, Bingbot, AI retrieval agents, Slack/Discord link unfurlers, or social crawlers request `/JPG-To-PDF-Converter/merge-pdf/` on `https://bennyhwanggggg.github.io`:
 1. GitHub Pages' CDN finds no `merge-pdf/index.html` file and serves `dist/404.html` with **HTTP status `404 Not Found`**.
 2. Search engines strictly **refuse to index HTTP `404` responses**, regardless of whether client-side JavaScript subsequently mutates `document.title` via `history.pushState`.
 3. Non-JS social scrapers (`Twitterbot`, `facebookexternalhit`, `Slackbot`, `LinkedInBot`, `WhatsApp`) read only the static root `<meta property="og:*">` tags, producing generic duplicate previews across all 17 tools.
 
 ### 2.2 OpenPDF's Build-Time Pre-Rendering Solution (`dist/<tool-slug>/index.html`)
 
-During `npm run build` (`VITE_BASE_PATH=/` for custom domain `https://openpdf.bennyhwang.me/`), OpenPDF runs a deterministic **static route pre-render step** (`generate-seo-pages.mjs`) after Vite bundles client assets:
+During `npm run build` (`VITE_BASE_PATH=/JPG-To-PDF-Converter/` for default GitHub Pages `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/`), OpenPDF runs a deterministic **static route pre-render step** (`generate-seo-pages.mjs`) after Vite bundles client assets:
 
 ```mermaid
 flowchart LR
     META["Tool SEO Registry<br/>(17 Tool Specs + Hub Metadata)"] --> PRERENDER["Post-Build Static Pre-Renderer<br/>(generate-seo-pages.mjs)"]
     VITE["Vite Production Bundle<br/>dist/index.html + Hashed JS/CSS"] --> PRERENDER
 
-    PRERENDER --> ROOT["dist/index.html + dist/CNAME<br/>(HTTP 200 · Root All-Tools Hub)"]
+    PRERENDER --> ROOT["dist/index.html + dist/.nojekyll<br/>(HTTP 200 · Root All-Tools Hub · Zero CNAME)"]
     PRERENDER --> SLUGS["dist/&lt;tool-slug&gt;/index.html × 17<br/>(HTTP 200 · Unique Head + Semantic Shell + JSON-LD)"]
     PRERENDER --> SITEMAP["dist/sitemap.xml + dist/robots.txt<br/>+ dist/llms.txt + dist/.well-known/** + manifest.webmanifest"]
     PRERENDER --> FALLBACK["dist/404.html<br/>(Unknown Typo Deep-Link Fallback Only)"]
 ```
 
-- Requesting `https://openpdf.bennyhwang.me/compress-pdf/` (or `/compress-pdf`, which GitHub Pages `301`-redirects cleanly to `/compress-pdf/`) resolves directly to `dist/compress-pdf/index.html` with **HTTP `200 OK`**.
+- Requesting `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/compress-pdf/` (or `/compress-pdf`, which GitHub Pages `301`-redirects cleanly to `/compress-pdf/`) resolves directly to `dist/compress-pdf/index.html` with **HTTP `200 OK`**.
 - Every HTML payload arrives over the wire with **complete route-specific `<head>` metadata, JSON-LD structured data, semantic `<main>` `<h1>` copy, how-to steps, crawlable `<details>` FAQs, and internal `<a href>` links to all 17 tools** before a single byte of JavaScript executes.
 - When React mounts in the browser, it reads the current URL pathname (relative to `import.meta.env.BASE_URL`), activates the matching tool workspace immediately with zero flash or layout shift, and keeps client-side route transitions (`<a href>` interception / `pushState`) synchronized with `document.title` and canonical `<head>` tags.
 
@@ -55,9 +55,9 @@ flowchart LR
 
 ## 3. Canonical URL Taxonomy & 17-Tool Keyword Matrix
 
-All canonical URLs use **lowercase kebab-case slugs with trailing slashes** under `https://openpdf.bennyhwang.me/` to match GitHub Pages directory-index resolution (`dist/<tool-slug>/index.html`) without redirect chains:
+All canonical URLs use **lowercase kebab-case slugs with trailing slashes** under `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/` to match GitHub Pages directory-index resolution (`dist/<tool-slug>/index.html`) without redirect chains:
 
-| # | Tool Name | Slug (`<tool-slug>`) | Build Artifact | Canonical URL (`https://openpdf.bennyhwang.me/...`) | Primary Search Intent & Differentiator Highlighted in `<title>` / Description |
+| # | Tool Name | Slug (`<tool-slug>`) | Build Artifact | Canonical URL (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/...`) | Primary Search Intent & Differentiator Highlighted in `<title>` / Description |
 | :-: | :--- | :--- | :--- | :--- | :--- |
 | **0** | **OpenPDF Hub** | *(root)* | `dist/index.html` | `/` | All 17 free client-side PDF tools — zero uploads, unlimited, no sign-ups, no ads |
 | **1** | **Merge PDF** | `merge-pdf` | `dist/merge-pdf/index.html` | `/merge-pdf/` | Combine unlimited PDFs & images in exact order in browser — 100% free, zero uploads |
@@ -172,8 +172,8 @@ Every one of the 18 static HTML entrypoints (`dist/index.html` + `dist/<tool-slu
   <meta name="is-agentic-site-type" content="app" />
 
   <!-- Self-Referencing Canonical URL & Markdown Twin -->
-  <link rel="canonical" href="https://openpdf.bennyhwang.me/compress-pdf/" />
-  <link rel="alternate" type="text/markdown" href="https://openpdf.bennyhwang.me/compress-pdf.md" />
+  <link rel="canonical" href="https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/compress-pdf/" />
+  <link rel="alternate" type="text/markdown" href="https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/compress-pdf.md" />
 
   <!-- Brand Icons & PWA Manifest -->
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -189,8 +189,8 @@ Every one of the 18 static HTML entrypoints (`dist/index.html` + `dist/<tool-slu
     property="og:description"
     content="Shrink PDF file size locally in your browser with before/after byte savings. Zero uploads, no sign-ups, no watermarks, unlimited files."
   />
-  <meta property="og:url" content="https://openpdf.bennyhwang.me/compress-pdf/" />
-  <meta property="og:image" content="https://openpdf.bennyhwang.me/og-openpdf.svg" />
+  <meta property="og:url" content="https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/compress-pdf/" />
+  <meta property="og:image" content="https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/og-openpdf.svg" />
   <meta property="og:image:alt" content="OpenPDF — 17 Free 100% Client-Side PDF Tools (Zero Server Uploads)" />
 
   <!-- Twitter / X Large Summary Card -->
@@ -200,7 +200,7 @@ Every one of the 18 static HTML entrypoints (`dist/index.html` + `dist/<tool-slu
     name="twitter:description"
     content="Extreme, Recommended &amp; Lossless PDF compression directly in browser memory. 100% free, no sign-up, zero uploads."
   />
-  <meta name="twitter:image" content="https://openpdf.bennyhwang.me/og-openpdf.svg" />
+  <meta name="twitter:image" content="https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/og-openpdf.svg" />
 </head>
 ```
 
@@ -223,7 +223,7 @@ Each pre-rendered route embeds valid Schema.org JSON-LD (`<script type="applicat
     {
       "@type": "WebApplication",
       "name": "OpenPDF — Compress PDF",
-      "url": "https://openpdf.bennyhwang.me/compress-pdf/",
+      "url": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/compress-pdf/",
       "applicationCategory": "BusinessApplication",
       "applicationSubCategory": "PDF Utility",
       "operatingSystem": "Any (100% Client-Side Web Browser)",
@@ -249,13 +249,13 @@ Each pre-rendered route embeds valid Schema.org JSON-LD (`<script type="applicat
           "@type": "ListItem",
           "position": 1,
           "name": "OpenPDF",
-          "item": "https://openpdf.bennyhwang.me/"
+          "item": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/"
         },
         {
           "@type": "ListItem",
           "position": 2,
           "name": "Compress PDF",
-          "item": "https://openpdf.bennyhwang.me/compress-pdf/"
+          "item": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/compress-pdf/"
         }
       ]
     },
@@ -290,13 +290,13 @@ Each pre-rendered route embeds valid Schema.org JSON-LD (`<script type="applicat
 
 ### 7.1 `dist/robots.txt`
 
-Explicitly welcomes all search and AI crawlers (`OAI-SearchBot`, `ChatGPT-User`, `Claude-SearchBot`, `Claude-User`, `PerplexityBot`, `GPTBot`, `ClaudeBot`, `Google-Extended`; see [`AGENTIC_DESIGN.md`](./AGENTIC_DESIGN.md)) and points directly to `https://openpdf.bennyhwang.me/sitemap.xml`:
+Explicitly welcomes all search and AI crawlers (`OAI-SearchBot`, `ChatGPT-User`, `Claude-SearchBot`, `Claude-User`, `PerplexityBot`, `GPTBot`, `ClaudeBot`, `Google-Extended`; see [`AGENTIC_DESIGN.md`](./AGENTIC_DESIGN.md)) and points directly to `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/sitemap.xml`:
 
 ```text
 User-agent: *
 Allow: /
 
-Sitemap: https://openpdf.bennyhwang.me/sitemap.xml
+Sitemap: https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/sitemap.xml
 ```
 
 ### 7.2 `dist/sitemap.xml` (All Canonical Routes)
@@ -304,14 +304,14 @@ Sitemap: https://openpdf.bennyhwang.me/sitemap.xml
 Generated automatically from the canonical tool registry at build time so it can never drift out of sync when tools or descriptions update:
 
 - Contains canonical `<url>` entries for:
-  - `https://openpdf.bennyhwang.me/` (`<priority>1.0</priority>`)
-  - All 17 tool routes (`https://openpdf.bennyhwang.me/<tool-slug>/`, `<priority>0.9</priority>`): `merge-pdf`, `split-pdf`, `organise-pdf`, `jpg-to-pdf`, `pdf-to-jpg`, `compress-pdf`, `unlock-pdf`, `pdf-scanner`, `edit-pdf`, `sign-pdf`, `page-numbers`, `watermark-pdf`, `crop-pdf`, `rotate-pdf`, `html-to-pdf`, `redact-pdf`, `compare-pdf`.
+  - `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/` (`<priority>1.0</priority>`)
+  - All 17 tool routes (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/<tool-slug>/`, `<priority>0.9</priority>`): `merge-pdf`, `split-pdf`, `organise-pdf`, `jpg-to-pdf`, `pdf-to-jpg`, `compress-pdf`, `unlock-pdf`, `pdf-scanner`, `edit-pdf`, `sign-pdf`, `page-numbers`, `watermark-pdf`, `crop-pdf`, `rotate-pdf`, `html-to-pdf`, `redact-pdf`, `compare-pdf`.
 - Uses ISO-8601 `<lastmod>` date strings and trailing-slash URLs matching each page's `<link rel="canonical">` byte-for-byte.
 
-### 7.3 `dist/manifest.webmanifest`, `dist/CNAME`, Favicon & Social Card
+### 7.3 `dist/manifest.webmanifest`, `dist/.nojekyll`, Favicon & Social Card
 
-- **`dist/CNAME`:** Contains `openpdf.bennyhwang.me` so GitHub Pages binds and preserves the custom domain across every OIDC deployment.
-- **`manifest.webmanifest`:** Declares `name: "OpenPDF — Free Client-Side PDF Suite"`, `short_name: "OpenPDF"`, `start_url: "/"`, `scope: "/"`, `display: "standalone"`, `background_color: "#ffffff"`, `theme_color: "#dc2626"`, and vector/raster icon descriptors so users on iOS, Android, macOS, and Windows can install OpenPDF to their home screen / dock as an offline-capable utility app.
+- **Zero `CNAME` / Zero DNS Required:** OpenPDF deploys directly to `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/` with no `dist/CNAME` file, while `dist/.nojekyll` preserves hidden dot-directories (`/.well-known/**`).
+- **`manifest.webmanifest`:** Rewritten at build time with base-aware paths (`start_url: "/JPG-To-PDF-Converter/"`, `scope: "/JPG-To-PDF-Converter/"`, `display: "standalone"`, `shortcuts`, `file_handlers`, and raster/vector icons) so users on iOS, Android, macOS, and Windows can install OpenPDF to their home screen / dock as an offline-capable utility app.
 - **SVG Favicon & Social Preview Card:** Ships a lightweight crisp vector `favicon.svg` plus a dedicated `1200×630` social preview card (`og-openpdf.svg` in `web/public/og-openpdf.svg`) highlighting *"OpenPDF · 17 Free PDF Tools · 100% In-Browser · Zero Uploads"*.
 
 ---
@@ -326,7 +326,7 @@ Google evaluates and ranks all pages primarily through **Googlebot Smartphone** 
 | **Cumulative Layout Shift (CLS)** | Display ad slots pop in asynchronously, shifting dropzones under the user's cursor | **Near-`0.00` CLS:** Zero display ads, explicit intrinsic sizing on icons/cards, and `100dvh` / `100svh` viewport shells prevent sudden layout jumps. |
 | **Interaction to Next Paint (INP)** | Heavy telemetry and main-thread ad scripts stall UI taps | **Off-main-thread heavy work:** `pdfjs-dist` runs inside a bundled Web Worker, and heavy tool engines (`pdf-scanner`, `redact-pdf`, `compare-pdf`, `html-to-pdf`) lazy-load on demand while UI gestures stay crisp at 60fps. |
 | **Mobile Usability (Googlebot Smartphone)** | Tiny `< 16px` inputs, cramped links, or intrusive "Download our iOS App!" interstitials | **`100dvh` + `viewport-fit=cover` (pinch-zoom preserved)**, `>= 16px` mobile inputs (zero iOS focus zoom), `>= 44×44px` Apple HIG touch targets, zero horizontal overflow (`scrollWidth <= innerWidth` down to `320px`), and zero app-install interstitial banners. |
-| **HTTPS, Security & Privacy Trust** | Cross-origin uploads to third-party storage buckets + tracking cookies | Served 100% over TLS on `openpdf.bennyhwang.me` with **zero cookies, zero trackers, and zero external network requests** during document processing. |
+| **HTTPS, Security & Privacy Trust** | Cross-origin uploads to third-party storage buckets + tracking cookies | Served 100% over TLS on `bennyhwanggggg.github.io/JPG-To-PDF-Converter/` with **zero cookies, zero trackers, and zero external network requests** during document processing. |
 
 ---
 
@@ -335,11 +335,11 @@ Google evaluates and ranks all pages primarily through **Googlebot Smartphone** 
 Every OpenPDF build and CI run ([`TESTING.md`](./TESTING.md)) validates SEO invariants automatically so no route ever ships un-indexable or misconfigured:
 
 1. **Static Artifact Completeness (`npm run build` + `scripts/validate_ci_and_docs.py`):**
-   - `dist/index.html`, `dist/404.html`, `dist/CNAME`, `dist/.nojekyll`, `dist/sitemap.xml`, `dist/robots.txt`, `dist/llms.txt`, `dist/llms-full.txt`, `dist/manifest.webmanifest`, `dist/favicon.svg`, and `dist/og-openpdf.svg` exist.
-   - All **17 `dist/<tool-slug>/index.html`** files exist on disk and return **HTTP `200 OK`** when served statically under `https://openpdf.bennyhwang.me/<tool-slug>/` (verified automatically by `test_built_seo_artifacts_when_dist_present` in `scripts/validate_ci_and_docs.py` whenever `web/dist/sitemap.xml` is present).
+   - `dist/index.html`, `dist/404.html`, `dist/.nojekyll`, `dist/sitemap.xml`, `dist/robots.txt`, `dist/llms.txt`, `dist/llms-full.txt`, `dist/manifest.webmanifest`, `dist/favicon.svg`, and `dist/og-openpdf.svg` exist (and `dist/CNAME` does not exist).
+   - All **17 `dist/<tool-slug>/index.html`** files exist on disk and return **HTTP `200 OK`** when served statically under `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/<tool-slug>/` (verified automatically by `test_built_seo_artifacts_when_dist_present` in `scripts/validate_ci_and_docs.py` whenever `web/dist/sitemap.xml` is present).
 2. **Metadata Uniqueness & Canonical Integrity (Vitest / Build Check):**
    - Across all 18 static HTML files, every `<title>`, `<meta name="description">`, `<link rel="canonical">`, and `<h1>` is **non-empty and pairwise unique** (zero accidental copy-paste duplicates).
-   - Every `<link rel="canonical">` and `og:url` begins with `https://openpdf.bennyhwang.me/` and matches its entry in `dist/sitemap.xml`.
+   - Every `<link rel="canonical">` and `og:url` begins with `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/` and matches its entry in `dist/sitemap.xml`.
 3. **Structured Data Validity:**
    - Every `<script type="application/ld+json">` parses cleanly via `JSON.parse()` and contains both a `WebApplication` node (`offers.price === "0"`) and a `FAQPage` node with non-empty `mainEntity` Q&A items.
 4. **Playwright E2E Crawl & Hydration Check (`chromium` + `webkit`):**

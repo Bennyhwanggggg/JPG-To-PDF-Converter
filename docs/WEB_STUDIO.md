@@ -1,14 +1,14 @@
 # OpenPDF Web Studio (`web/`): Clean Aesthetic, Zero-Footer UX & Offline PWA Architecture
 
 > **Surface:** 100% Client-Side Static Progressive Web Application (`web/`)  
-> **Live Domain:** [https://openpdf.bennyhwang.me/](https://openpdf.bennyhwang.me/)  
+> **Live Domain:** [https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/)  
 > **Related Docs:** [README](../README.md) · [Offline PWA (`PWA_OFFLINE.md`)](./PWA_OFFLINE.md) · [Agent-First Design (`AGENTIC_DESIGN.md`)](./AGENTIC_DESIGN.md) · [SEO Strategy (`SEO_STRATEGY.md`)](./SEO_STRATEGY.md) · [Mobile & Responsive UX (`MOBILE_UX.md`)](./MOBILE_UX.md) · [Product Requirements (`PRD.md`)](./PRD.md) · [System Architecture (`ARCHITECTURE.md`)](./ARCHITECTURE.md) · [Testing Strategy (`TESTING.md`)](./TESTING.md) · [CLI Reference (`CLI.md`)](./CLI.md)
 
 ---
 
 ## 1. Architectural Overview & Calm Design Principles
 
-**OpenPDF** ([https://openpdf.bennyhwang.me/](https://openpdf.bennyhwang.me/)) is a zero-backend React 19 + TypeScript + Tailwind CSS v4 + Vite 6 Progressive Web App engineered for **100% local in-browser execution** across all **17 essential PDF and image tools**, styled with **Apple / Linear / Raycast / Craft** restraint:
+**OpenPDF** ([https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/)) is a zero-backend React 19 + TypeScript + Tailwind CSS v4 + Vite 6 Progressive Web App engineered for **100% local in-browser execution** across all **17 essential PDF and image tools**, styled with **Apple / Linear / Raycast / Craft** restraint:
 
 - **Zero-Footer, Zero-Clutter Visual Hierarchy:** `<footer>` elements, header `Agents` button clutter, bottom marketing walls, and visible FAQ accordions are completely removed from the interactive UI (`document.querySelectorAll('footer').length === 0` across all 18 routes). Structured Schema.org JSON-LD (`WebApplication`, `Organization`, `ItemList`, `BreadcrumbList`, `FAQPage`) and `sr-only` `<div data-seo-prerender>` semantic markup preserve 100% search and `Is Agentic` discoverability without adding visual noise or causing an unstyled flash before React mounts.
 - **Refined Light & Obsidian Dark Surfaces:** Uses a subtle radial ambient backdrop (`#f8fafc` in light mode; `#0b0f19` deep obsidian in dark mode), elevated hairline cards (`rounded-2xl`, `border-slate-200/75 dark:border-slate-800/80`), soft duotone category icon squircles, and concise 4–6 word tool descriptions.
@@ -48,7 +48,7 @@ cd web
 npm ci
 npm run typecheck
 npm test
-VITE_BASE_PATH=/ npm run build
+VITE_BASE_PATH=/JPG-To-PDF-Converter/ npm run build
 npx playwright install --with-deps chromium webkit
-CI=true npm run test:e2e
+VITE_BASE_PATH=/JPG-To-PDF-Converter/ CI=true npm run test:e2e
 ```

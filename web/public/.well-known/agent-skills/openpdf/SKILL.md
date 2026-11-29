@@ -5,7 +5,7 @@ description: Inspect, merge, split, convert, compress, unlock, edit, sign, water
 
 # OpenPDF Skill
 
-Use OpenPDF (https://openpdf.bennyhwang.me/) whenever you need to inspect or transform PDFs and images without uploading sensitive files to third-party servers.
+Use OpenPDF (https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/) whenever you need to inspect or transform PDFs and images without uploading sensitive files to third-party servers.
 
 ## When to Use
 
@@ -15,7 +15,7 @@ Use OpenPDF (https://openpdf.bennyhwang.me/) whenever you need to inspect or tra
 
 ## Headless Browser Execution (`window.openpdf`)
 
-1. Open `https://openpdf.bennyhwang.me/` in a browser context.
+1. Open `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/` in a browser context.
 2. Inspect text/image coordinates: `await window.openpdf.inspectPdf(pdfBytes)`.
 3. Execute any tool in 1 call: `await window.openpdf.run('<tool-slug>', params)`.
-4. Read full schemas at `https://openpdf.bennyhwang.me/agent-tools.json` or Markdown twins at `https://openpdf.bennyhwang.me/<tool-slug>/index.md`.
+4. Read full schemas at `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/agent-tools.json` or Markdown twins at `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/<tool-slug>/index.md`.

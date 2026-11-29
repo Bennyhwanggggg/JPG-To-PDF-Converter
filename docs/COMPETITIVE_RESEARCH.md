@@ -1,7 +1,7 @@
 # Competitive Research: OpenPDF v3.0 vs. Commercial Cloud PDF Suites & CLI Tools
 
 > **Document Status:** Accepted (OpenPDF v3.1 — 17-Tool Competitive Parity, Agent-Readiness, Paywall Teardown & Mobile UX Analysis)  
-> **Brand:** **OpenPDF** (`https://openpdf.bennyhwang.me/`)  
+> **Brand:** **OpenPDF** (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/`)  
 > **Related Docs:** [Agent-First Design (`AGENTIC_DESIGN.md`)](./AGENTIC_DESIGN.md) · [SEO Strategy (`SEO_STRATEGY.md`)](./SEO_STRATEGY.md) · [Mobile & Responsive UX (`MOBILE_UX.md`)](./MOBILE_UX.md) · [Product Requirements (`PRD.md`)](./PRD.md) · [Architecture (`ARCHITECTURE.md`)](./ARCHITECTURE.md) · [Testing Strategy (`TESTING.md`)](./TESTING.md) · [Changelog (`CHANGELOG.md`)](./CHANGELOG.md)
 
 ---
@@ -16,7 +16,7 @@ Yet every dominant commercial web suite forces users into a hostile trade-off:
 2. **Aggressive Paywalls on Essential Tools:** Competitors lure users with basic free teasers, then **paywall or throttle Compress (Strong/Extreme), Unlock, Sign, Redact, OCR, Compare, and Batch operations** behind $9–$24/month subscriptions, 1–3 task/day limits, 50 MB file caps, mandatory sign-ups, or dense ad networks.
 3. **Fake Redaction & App-Store Upsell Dark Patterns:** Several free online editors implement "redaction" by merely placing a black rectangle annotation *on top* of selectable text (leaving underlying SSNs/names 100% copy-pasteable!), and cripple mobile browser workflows to push recurring iOS/Android App Store subscriptions.
 
-**Strategic Positioning for OpenPDF (`https://openpdf.bennyhwang.me/`):**  
+**Strategic Positioning for OpenPDF (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/`):**  
 Deliver **all 17 essential PDF tools** in a polished, mobile-first, SEO-indexed static web suite backed by six unbreakable guarantees:
 - **100% Free Forever** · **Unlimited Files & Pages** · **No Sign-Ups** · **No Ads** · **No Watermarks Added Behind Your Back** · **100% Client-Side In-Browser Processing (Zero Server Uploads — files never leave your device)**, paired with our fast local Python CLI (`imgpdf` / `jpg2pdf`).
 
@@ -112,7 +112,7 @@ Competitors systematically paywall **Compress (Extreme/Strong)**, **Unlock**, **
 
 Because camera scanning (`pdf-scanner`), mobile signature drawing (`sign-pdf`), and Camera Roll conversions (`jpg-to-pdf`) make **Mobile Safari on iOS** a primary entrypoint, we audited how **Smallpdf**, **iLovePDF**, **PDF24 Tools**, and **Adobe Acrobat Online** handle mobile web vs. desktop interfaces:
 
-1. **Color-Coded Tool Hub & Pre-Rendered Direct Tool Routes:** Smallpdf and iLovePDF win scannability via color-coded tool cards, while PDF24 clutters 30+ tiles with display ads and Adobe pushes mobile app installs. **OpenPDF** pairs a clean, ad-free **17-Tool Color-Coded Hub** with **pre-rendered `HTTP 200 OK` routes** (`https://openpdf.bennyhwang.me/<tool-slug>/`) and zero-reload client switching.
+1. **Color-Coded Tool Hub & Pre-Rendered Direct Tool Routes:** Smallpdf and iLovePDF win scannability via color-coded tool cards, while PDF24 clutters 30+ tiles with display ads and Adobe pushes mobile app installs. **OpenPDF** pairs a clean, ad-free **17-Tool Color-Coded Hub** with **pre-rendered `HTTP 200 OK` routes** (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/<tool-slug>/`) and zero-reload client switching.
 2. **Sticky Bottom Action Dock (`< lg`):** Instead of burying the Export CTA beneath 40 page thumbnails (PDF24's mobile failure mode), OpenPDF pins primary actions (`+ Add`, `Settings`, `Export`) to a `100dvh`-aware **sticky bottom action dock** padded with `env(safe-area-inset-bottom)`.
 3. **Slide-Up Bottom Sheet (`< lg`) vs. Persistent Inspector (`>= lg`):** On `< 1024px`, tool options open inside an accessible **slide-up bottom sheet** (`max-h-[85dvh]`, `>= 16px` inputs so iOS Safari never auto-zooms on focus), while `>= 1024px` displays a persistent right-hand inspector sidebar.
 4. **Scoped Pointer-Event Drag/Draw/Crop/Sign (`touch-action: none`):** Standard HTML5 `draggable` fails on iOS Safari, while full-card `touch-action: none` breaks 1-finger page scrolling. OpenPDF scopes `touch-action: none` strictly to `>= 44×44px` card drag handles, signature pads, pen/crop canvases, and redaction box handles — keeping vertical page scrolling effortless.

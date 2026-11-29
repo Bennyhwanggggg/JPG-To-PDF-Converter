@@ -1,14 +1,14 @@
 # Offline PWA & Native App Architecture: OpenPDF v3.3
 
 > **Document Status:** Approved (OpenPDF v3.3 — 100% Offline Service Worker, Cross-Platform PWA Installability, OS File Handlers & Standalone UX)  
-> **Brand:** **OpenPDF** (`https://openpdf.bennyhwang.me/`)  
+> **Brand:** **OpenPDF** (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/`)  
 > **Related Docs:** [Agent-First Design (`AGENTIC_DESIGN.md`)](./AGENTIC_DESIGN.md) · [SEO Strategy (`SEO_STRATEGY.md`)](./SEO_STRATEGY.md) · [Mobile & Responsive UX (`MOBILE_UX.md`)](./MOBILE_UX.md) · [Product Requirements (`PRD.md`)](./PRD.md) · [System Architecture (`ARCHITECTURE.md`)](./ARCHITECTURE.md) · [Competitive Research (`COMPETITIVE_RESEARCH.md`)](./COMPETITIVE_RESEARCH.md) · [Testing Strategy (`TESTING.md`)](./TESTING.md) · [Changelog (`CHANGELOG.md`)](./CHANGELOG.md)
 
 ---
 
 ## 1. Executive Summary & Offline-First Philosophy
 
-**OpenPDF** ([https://openpdf.bennyhwang.me/](https://openpdf.bennyhwang.me/)) already executes every PDF and image transformation locally in browser memory under its six non-negotiable guarantees:
+**OpenPDF** ([https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/)) already executes every PDF and image transformation locally in browser memory under its six non-negotiable guarantees:
 
 1. **100% Free Forever** (zero "Pro" tiers or paywalled presets)
 2. **Unlimited Files & Pages** (zero daily/hourly task throttles or artificial MB caps)
@@ -85,16 +85,16 @@ While modern desktop browsers render vector `favicon.svg` tabs crisply, **SVG al
 
 ### 3.2 Complete `manifest.webmanifest` Specification (`standalone`, `shortcuts` & `file_handlers`)
 
-OpenPDF serves `manifest.webmanifest` at `https://openpdf.bennyhwang.me/manifest.webmanifest` with standalone windowing, `window-controls-overlay` progressive enhancement, 4 jump-list `shortcuts`, and desktop OS `file_handlers`:
+OpenPDF serves `manifest.webmanifest` at `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/manifest.webmanifest` (rewritten automatically at build time for `VITE_BASE_PATH=/JPG-To-PDF-Converter/` while staying `/` in local dev) with standalone windowing, `window-controls-overlay` progressive enhancement, 4 jump-list `shortcuts`, and desktop OS `file_handlers`:
 
 ```json
 {
-  "id": "/",
+  "id": "/JPG-To-PDF-Converter/",
   "name": "OpenPDF — Free Offline Client-Side PDF Studio",
   "short_name": "OpenPDF",
   "description": "All 17 PDF tools 100% free, unlimited, offline-ready, and processed locally in your browser with zero server uploads.",
-  "start_url": "/",
-  "scope": "/",
+  "start_url": "/JPG-To-PDF-Converter/",
+  "scope": "/JPG-To-PDF-Converter/",
   "display": "standalone",
   "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
   "orientation": "any",
@@ -103,25 +103,25 @@ OpenPDF serves `manifest.webmanifest` at `https://openpdf.bennyhwang.me/manifest
   "categories": ["productivity", "utilities"],
   "icons": [
     {
-      "src": "/icon-192.png",
+      "src": "/JPG-To-PDF-Converter/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icon-512.png",
+      "src": "/JPG-To-PDF-Converter/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icon-maskable-512.png",
+      "src": "/JPG-To-PDF-Converter/icon-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
     },
     {
-      "src": "/favicon.svg",
+      "src": "/JPG-To-PDF-Converter/favicon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"
@@ -132,34 +132,34 @@ OpenPDF serves `manifest.webmanifest` at `https://openpdf.bennyhwang.me/manifest
       "name": "Merge PDF",
       "short_name": "Merge",
       "description": "Combine multiple PDFs and images offline",
-      "url": "/merge-pdf/",
-      "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+      "url": "/JPG-To-PDF-Converter/merge-pdf/",
+      "icons": [{ "src": "/JPG-To-PDF-Converter/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
       "name": "Edit PDF",
       "short_name": "Edit",
       "description": "Edit text, annotate, and stamp PDF pages",
-      "url": "/edit-pdf/",
-      "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+      "url": "/JPG-To-PDF-Converter/edit-pdf/",
+      "icons": [{ "src": "/JPG-To-PDF-Converter/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
       "name": "Sign PDF",
       "short_name": "Sign",
       "description": "Draw, type, or stamp signatures locally",
-      "url": "/sign-pdf/",
-      "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+      "url": "/JPG-To-PDF-Converter/sign-pdf/",
+      "icons": [{ "src": "/JPG-To-PDF-Converter/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
       "name": "Compress PDF",
       "short_name": "Compress",
       "description": "Shrink PDF file size in browser memory",
-      "url": "/compress-pdf/",
-      "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+      "url": "/JPG-To-PDF-Converter/compress-pdf/",
+      "icons": [{ "src": "/JPG-To-PDF-Converter/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ],
   "file_handlers": [
     {
-      "action": "/",
+      "action": "/JPG-To-PDF-Converter/",
       "accept": {
         "application/pdf": [".pdf"],
         "image/jpeg": [".jpg", ".jpeg"],

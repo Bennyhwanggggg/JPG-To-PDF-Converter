@@ -1,8 +1,8 @@
 ---
 title: "OpenPDF — Free Online PDF Tools • No Limits, No Sign-Up, 100% Private"
 description: "OpenPDF is the 100% Free Forever, Unlimited, Zero-Upload PDF suite. Merge, Split, Organise, Compress, Sign, Redact, Edit, Scan, Convert, Unlock, Crop, Rotate, Watermark & Compare PDFs 100% client-side in your browser — files never leave your device."
-url: "https://openpdf.bennyhwang.me/"
-canonical: "https://openpdf.bennyhwang.me/"
+url: "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/"
+canonical: "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/"
 last-updated: "2026-11-29"
 site_type: "app"
 execution: "client-side-browser"
@@ -24,7 +24,7 @@ updated: "2026-11-29"
 
 ## Quickstart for AI Agents (`window.openpdf` + WebMCP)
 
-Open `https://openpdf.bennyhwang.me/` in any headless or interactive browser (Playwright, Puppeteer, Browser-Use, or WebMCP host) and invoke `window.openpdf`:
+Open `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/` in any headless or interactive browser (Playwright, Puppeteer, Browser-Use, or WebMCP host) and invoke `window.openpdf`:
 
 ```javascript
 const tools = window.openpdf.listTools();
@@ -37,33 +37,33 @@ const compressed = await window.openpdf.run('compress-pdf', {
 
 ## All 17 Client-Side PDF Tools
 
-- [Merge PDF](https://openpdf.bennyhwang.me/merge-pdf/index.md) (`https://openpdf.bennyhwang.me/merge-pdf/`) — Combine multiple PDF documents and images into a single ordered PDF directly in your browser.
-- [Split PDF](https://openpdf.bennyhwang.me/split-pdf/index.md) (`https://openpdf.bennyhwang.me/split-pdf/`) — Extract custom page ranges, split every N pages, or burst a PDF into individual single-page PDFs.
-- [Organise PDF](https://openpdf.bennyhwang.me/organise-pdf/index.md) (`https://openpdf.bennyhwang.me/organise-pdf/`) — Visually reorder, duplicate, rotate, delete, insert blank pages, and mix pages across PDFs with drag-and-drop thumbnails.
-- [JPG to PDF](https://openpdf.bennyhwang.me/jpg-to-pdf/index.md) (`https://openpdf.bennyhwang.me/jpg-to-pdf/`) — Convert JPG, PNG, WebP, GIF, BMP, TIFF, SVG, AVIF, and ICO images into clean, print-ready PDF documents.
-- [PDF to JPG](https://openpdf.bennyhwang.me/pdf-to-jpg/index.md) (`https://openpdf.bennyhwang.me/pdf-to-jpg/`) — Render PDF pages into high-resolution JPG, PNG, WebP, or BMP images at 72, 150, or 300 DPI.
-- [Compress PDF](https://openpdf.bennyhwang.me/compress-pdf/index.md) (`https://openpdf.bennyhwang.me/compress-pdf/`) — Shrink PDF file size with Extreme, Recommended, or Lossless object-stream compression right on your device.
-- [Unlock PDF](https://openpdf.bennyhwang.me/unlock-pdf/index.md) (`https://openpdf.bennyhwang.me/unlock-pdf/`) — Remove PDF owner printing/copying restrictions or unlock password-protected PDFs you have the password for.
-- [PDF Scanner](https://openpdf.bennyhwang.me/pdf-scanner/index.md) (`https://openpdf.bennyhwang.me/pdf-scanner/`) — Scan paper documents with your phone or laptop camera and apply Magic Color or adaptive B&W document enhancement.
-- [Edit PDF](https://openpdf.bennyhwang.me/edit-pdf/index.md) (`https://openpdf.bennyhwang.me/edit-pdf/`) — Add text boxes, highlights, rectangles, ellipses, lines, freehand ink drawings, and image stamps onto any PDF page.
-- [Sign PDF](https://openpdf.bennyhwang.me/sign-pdf/index.md) (`https://openpdf.bennyhwang.me/sign-pdf/`) — Draw, type, or upload your signature and initials, add signer name and date stamps, and place them visually on any PDF page.
-- [Add Page Numbers](https://openpdf.bennyhwang.me/page-numbers/index.md) (`https://openpdf.bennyhwang.me/page-numbers/`) — Stamp customizable header or footer page numbers (1, Page 1 of N, Roman numerals) with cover-page skipping.
-- [Add Watermark](https://openpdf.bennyhwang.me/watermark-pdf/index.md) (`https://openpdf.bennyhwang.me/watermark-pdf/`) — Stamp translucent diagonal, corner, centered, or tiled mosaic text and logo image watermarks across PDF pages.
-- [Crop PDF](https://openpdf.bennyhwang.me/crop-pdf/index.md) (`https://openpdf.bennyhwang.me/crop-pdf/`) — Interactive visual crop box + percentage/point margin trim applied losslessly across all, odd, even, or current pages.
-- [Rotate PDF](https://openpdf.bennyhwang.me/rotate-pdf/index.md) (`https://openpdf.bennyhwang.me/rotate-pdf/`) — Rotate all pages, even/odd pages, portrait/landscape pages, or individual pages by 90° or 180° losslessly.
-- [HTML to PDF](https://openpdf.bennyhwang.me/html-to-pdf/index.md) (`https://openpdf.bennyhwang.me/html-to-pdf/`) — Split HTML code editor + sandboxed live preview, built-in templates, and multi-page vector PDF export.
-- [Redact PDF](https://openpdf.bennyhwang.me/redact-pdf/index.md) (`https://openpdf.bennyhwang.me/redact-pdf/`) — Search & 1-click PII Regex Redact (Email, Phone, SSN, Card) + visual redaction boxes with permanent bitmap flattening and metadata scrubbing.
-- [Compare PDF](https://openpdf.bennyhwang.me/compare-pdf/index.md) (`https://openpdf.bennyhwang.me/compare-pdf/`) — Compare two PDF versions side-by-side with visual magenta pixel-diff overlays, line-level text diffs, and downloadable Comparison Report PDFs.
+- [Merge PDF](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/merge-pdf/index.md) (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/merge-pdf/`) — Combine multiple PDF documents and images into a single ordered PDF directly in your browser.
+- [Split PDF](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/split-pdf/index.md) (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/split-pdf/`) — Extract custom page ranges, split every N pages, or burst a PDF into individual single-page PDFs.
+- [Organise PDF](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/organise-pdf/index.md) (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/organise-pdf/`) — Visually reorder, duplicate, rotate, delete, insert blank pages, and mix pages across PDFs with drag-and-drop thumbnails.
+- [JPG to PDF](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/jpg-to-pdf/index.md) (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/jpg-to-pdf/`) — Convert JPG, PNG, WebP, GIF, BMP, TIFF, SVG, AVIF, and ICO images into clean, print-ready PDF documents.
+- [PDF to JPG](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/pdf-to-jpg/index.md) (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/pdf-to-jpg/`) — Render PDF pages into high-resolution JPG, PNG, WebP, or BMP images at 72, 150, or 300 DPI.
+- [Compress PDF](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/compress-pdf/index.md) (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/compress-pdf/`) — Shrink PDF file size with Extreme, Recommended, or Lossless object-stream compression right on your device.
+- [Unlock PDF](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/unlock-pdf/index.md) (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/unlock-pdf/`) — Remove PDF owner printing/copying restrictions or unlock password-protected PDFs you have the password for.
+- [PDF Scanner](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/pdf-scanner/index.md) (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/pdf-scanner/`) — Scan paper documents with your phone or laptop camera and apply Magic Color or adaptive B&W document enhancement.
+- [Edit PDF](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/edit-pdf/index.md) (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/edit-pdf/`) — Add text boxes, highlights, rectangles, ellipses, lines, freehand ink drawings, and image stamps onto any PDF page.
+- [Sign PDF](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/sign-pdf/index.md) (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/sign-pdf/`) — Draw, type, or upload your signature and initials, add signer name and date stamps, and place them visually on any PDF page.
+- [Add Page Numbers](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/page-numbers/index.md) (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/page-numbers/`) — Stamp customizable header or footer page numbers (1, Page 1 of N, Roman numerals) with cover-page skipping.
+- [Add Watermark](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/watermark-pdf/index.md) (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/watermark-pdf/`) — Stamp translucent diagonal, corner, centered, or tiled mosaic text and logo image watermarks across PDF pages.
+- [Crop PDF](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/crop-pdf/index.md) (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/crop-pdf/`) — Interactive visual crop box + percentage/point margin trim applied losslessly across all, odd, even, or current pages.
+- [Rotate PDF](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/rotate-pdf/index.md) (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/rotate-pdf/`) — Rotate all pages, even/odd pages, portrait/landscape pages, or individual pages by 90° or 180° losslessly.
+- [HTML to PDF](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/html-to-pdf/index.md) (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/html-to-pdf/`) — Split HTML code editor + sandboxed live preview, built-in templates, and multi-page vector PDF export.
+- [Redact PDF](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/redact-pdf/index.md) (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/redact-pdf/`) — Search & 1-click PII Regex Redact (Email, Phone, SSN, Card) + visual redaction boxes with permanent bitmap flattening and metadata scrubbing.
+- [Compare PDF](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/compare-pdf/index.md) (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/compare-pdf/`) — Compare two PDF versions side-by-side with visual magenta pixel-diff overlays, line-level text diffs, and downloadable Comparison Report PDFs.
 
 ## Machine-Readable Discovery Files
 
-- [LLMs Summary (`llms.txt`)](https://openpdf.bennyhwang.me/llms.txt)
-- [LLMs Full Reference (`llms-full.txt`)](https://openpdf.bennyhwang.me/llms-full.txt)
-- [Tool JSON Schemas (`agent-tools.json`)](https://openpdf.bennyhwang.me/agent-tools.json)
-- [OpenAPI 3.1 Specification (`openapi.json`)](https://openpdf.bennyhwang.me/openapi.json)
-- [ARD Discovery (`/.well-known/ard.json`)](https://openpdf.bennyhwang.me/.well-known/ard.json)
-- [A2A Agent Card (`/.well-known/agent-card.json`)](https://openpdf.bennyhwang.me/.well-known/agent-card.json)
-- [Agent Skills Index (`/.well-known/agent-skills/index.json`)](https://openpdf.bennyhwang.me/.well-known/agent-skills/index.json)
+- [LLMs Summary (`llms.txt`)](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/llms.txt)
+- [LLMs Full Reference (`llms-full.txt`)](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/llms-full.txt)
+- [Tool JSON Schemas (`agent-tools.json`)](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/agent-tools.json)
+- [OpenAPI 3.1 Specification (`openapi.json`)](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/openapi.json)
+- [ARD Discovery (`/.well-known/ard.json`)](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/.well-known/ard.json)
+- [A2A Agent Card (`/.well-known/agent-card.json`)](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/.well-known/agent-card.json)
+- [Agent Skills Index (`/.well-known/agent-skills/index.json`)](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/.well-known/agent-skills/index.json)
 
 ## Frequently Asked Questions
 

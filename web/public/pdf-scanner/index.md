@@ -1,8 +1,8 @@
 ---
 title: "PDF Camera Scanner Online — Magic Color & B&W Filter in Browser | OpenPDF"
 description: "Turn phone camera photos into crisp scanned PDFs using adaptive B&W shadow removal, Magic Color enhancement, or Grayscale — 100% private in your browser."
-url: "https://openpdf.bennyhwang.me/pdf-scanner/"
-canonical: "https://openpdf.bennyhwang.me/pdf-scanner/"
+url: "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/pdf-scanner/"
+canonical: "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/pdf-scanner/"
 last-updated: "2026-11-29"
 tool: "pdf-scanner"
 category: "convert"
@@ -16,8 +16,8 @@ updated: "2026-11-29"
 
 > Turn phone camera photos into crisp scanned PDFs using adaptive B&W shadow removal, Magic Color enhancement, or Grayscale — 100% private in your browser.
 
-- **Live Workspace:** [https://openpdf.bennyhwang.me/pdf-scanner/](https://openpdf.bennyhwang.me/pdf-scanner/)
-- **1-Click Sample Deep-Link:** [https://openpdf.bennyhwang.me/pdf-scanner/?sample=1](https://openpdf.bennyhwang.me/pdf-scanner/?sample=1)
+- **Live Workspace:** [https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/pdf-scanner/](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/pdf-scanner/)
+- **1-Click Sample Deep-Link:** [https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/pdf-scanner/?sample=1](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/pdf-scanner/?sample=1)
 - **Accepted MIME Types:** `image/jpeg`, `image/png`, `image/webp`, `image/gif`, `image/bmp`, `image/tiff`, `image/svg+xml`, `image/avif`, `image/x-icon`, `image/heic`
 - **Supported URL Query Params:** `?sample=1`, `?filter=bw-document`
 - **Execution Model:** 100% client-side in-browser (`window.openpdf.run('pdf-scanner', params)` & WebMCP `document.modelContext` / `navigator.modelContext`). Zero server uploads.
@@ -69,7 +69,7 @@ if (result.ok) {
 ## Playwright Deterministic UI Automation
 
 ```javascript
-await page.goto('https://openpdf.bennyhwang.me/pdf-scanner/?sample=1');
+await page.goto('https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/pdf-scanner/?sample=1');
 await page.locator('[data-agent-action="export"]').first().click();
 ```
 

@@ -2,10 +2,10 @@
   "protocolVersion": "0.2.5",
   "name": "OpenPDF",
   "description": "100% client-side in-browser PDF & image toolkit offering 17 zero-upload tools via window.openpdf JavaScript Agent SDK, WebMCP (document.modelContext & navigator.modelContext), deterministic data-agent-* DOM selectors, and URL deep-link query params.",
-  "url": "https://openpdf.bennyhwang.me/",
+  "url": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/",
   "version": "3.1.0",
-  "documentationUrl": "https://openpdf.bennyhwang.me/docs/",
-  "iconUrl": "https://openpdf.bennyhwang.me/favicon.svg",
+  "documentationUrl": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/docs/",
+  "iconUrl": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/favicon.svg",
   "provider": {
     "organization": "OpenPDF Open-Source Project",
     "url": "https://github.com/Bennyhwanggggg/JPG-To-PDF-Converter"
@@ -38,7 +38,7 @@
     {
       "id": "merge-pdf",
       "name": "Merge PDF",
-      "description": "Combine multiple PDF documents and images into a single ordered PDF directly in your browser. Invoke client-side via window.openpdf.run('merge-pdf', params) or open https://openpdf.bennyhwang.me/merge-pdf/?sample=1.",
+      "description": "Combine multiple PDF documents and images into a single ordered PDF directly in your browser. Invoke client-side via window.openpdf.run('merge-pdf', params) or open https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/merge-pdf/?sample=1.",
       "tags": [
         "pdf",
         "client-side",
@@ -70,7 +70,7 @@
     {
       "id": "split-pdf",
       "name": "Split PDF",
-      "description": "Extract custom page ranges, split every N pages, or burst a PDF into individual single-page PDFs. Invoke client-side via window.openpdf.run('split-pdf', params) or open https://openpdf.bennyhwang.me/split-pdf/?sample=1.",
+      "description": "Extract custom page ranges, split every N pages, or burst a PDF into individual single-page PDFs. Invoke client-side via window.openpdf.run('split-pdf', params) or open https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/split-pdf/?sample=1.",
       "tags": [
         "pdf",
         "client-side",
@@ -92,7 +92,7 @@
     {
       "id": "organise-pdf",
       "name": "Organise PDF",
-      "description": "Visually reorder, duplicate, rotate, delete, insert blank pages, and mix pages across PDFs with drag-and-drop thumbnails. Invoke client-side via window.openpdf.run('organise-pdf', params) or open https://openpdf.bennyhwang.me/organise-pdf/?sample=1.",
+      "description": "Visually reorder, duplicate, rotate, delete, insert blank pages, and mix pages across PDFs with drag-and-drop thumbnails. Invoke client-side via window.openpdf.run('organise-pdf', params) or open https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/organise-pdf/?sample=1.",
       "tags": [
         "pdf",
         "client-side",
@@ -124,7 +124,7 @@
     {
       "id": "jpg-to-pdf",
       "name": "JPG to PDF",
-      "description": "Convert JPG, PNG, WebP, GIF, BMP, TIFF, SVG, AVIF, and ICO images into clean, print-ready PDF documents. Invoke client-side via window.openpdf.run('jpg-to-pdf', params) or open https://openpdf.bennyhwang.me/jpg-to-pdf/?sample=1.",
+      "description": "Convert JPG, PNG, WebP, GIF, BMP, TIFF, SVG, AVIF, and ICO images into clean, print-ready PDF documents. Invoke client-side via window.openpdf.run('jpg-to-pdf', params) or open https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/jpg-to-pdf/?sample=1.",
       "tags": [
         "pdf",
         "client-side",
@@ -155,7 +155,7 @@
     {
       "id": "pdf-to-jpg",
       "name": "PDF to JPG",
-      "description": "Render PDF pages into high-resolution JPG, PNG, WebP, or BMP images at 72, 150, or 300 DPI. Invoke client-side via window.openpdf.run('pdf-to-jpg', params) or open https://openpdf.bennyhwang.me/pdf-to-jpg/?sample=1.",
+      "description": "Render PDF pages into high-resolution JPG, PNG, WebP, or BMP images at 72, 150, or 300 DPI. Invoke client-side via window.openpdf.run('pdf-to-jpg', params) or open https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/pdf-to-jpg/?sample=1.",
       "tags": [
         "pdf",
         "client-side",
@@ -181,7 +181,7 @@
     {
       "id": "compress-pdf",
       "name": "Compress PDF",
-      "description": "Shrink PDF file size with Extreme, Recommended, or Lossless object-stream compression right on your device. Invoke client-side via window.openpdf.run('compress-pdf', params) or open https://openpdf.bennyhwang.me/compress-pdf/?sample=1.",
+      "description": "Shrink PDF file size with Extreme, Recommended, or Lossless object-stream compression right on your device. Invoke client-side via window.openpdf.run('compress-pdf', params) or open https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/compress-pdf/?sample=1.",
       "tags": [
         "pdf",
         "client-side",
@@ -203,7 +203,7 @@
     {
       "id": "unlock-pdf",
       "name": "Unlock PDF",
-      "description": "Remove PDF owner printing/copying restrictions or unlock password-protected PDFs you have the password for. Invoke client-side via window.openpdf.run('unlock-pdf', params) or open https://openpdf.bennyhwang.me/unlock-pdf/?sample=1.",
+      "description": "Remove PDF owner printing/copying restrictions or unlock password-protected PDFs you have the password for. Invoke client-side via window.openpdf.run('unlock-pdf', params) or open https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/unlock-pdf/?sample=1.",
       "tags": [
         "pdf",
         "client-side",
@@ -225,7 +225,7 @@
     {
       "id": "pdf-scanner",
       "name": "PDF Scanner",
-      "description": "Scan paper documents with your phone or laptop camera and apply Magic Color or adaptive B&W document enhancement. Invoke client-side via window.openpdf.run('pdf-scanner', params) or open https://openpdf.bennyhwang.me/pdf-scanner/?sample=1.",
+      "description": "Scan paper documents with your phone or laptop camera and apply Magic Color or adaptive B&W document enhancement. Invoke client-side via window.openpdf.run('pdf-scanner', params) or open https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/pdf-scanner/?sample=1.",
       "tags": [
         "pdf",
         "client-side",
@@ -256,7 +256,7 @@
     {
       "id": "edit-pdf",
       "name": "Edit PDF",
-      "description": "Add text boxes, highlights, rectangles, ellipses, lines, freehand ink drawings, and image stamps onto any PDF page. Invoke client-side via window.openpdf.run('edit-pdf', params) or open https://openpdf.bennyhwang.me/edit-pdf/?sample=1.",
+      "description": "Add text boxes, highlights, rectangles, ellipses, lines, freehand ink drawings, and image stamps onto any PDF page. Invoke client-side via window.openpdf.run('edit-pdf', params) or open https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/edit-pdf/?sample=1.",
       "tags": [
         "pdf",
         "client-side",
@@ -278,7 +278,7 @@
     {
       "id": "sign-pdf",
       "name": "Sign PDF",
-      "description": "Draw, type, or upload your signature and initials, add signer name and date stamps, and place them visually on any PDF page. Invoke client-side via window.openpdf.run('sign-pdf', params) or open https://openpdf.bennyhwang.me/sign-pdf/?sample=1.",
+      "description": "Draw, type, or upload your signature and initials, add signer name and date stamps, and place them visually on any PDF page. Invoke client-side via window.openpdf.run('sign-pdf', params) or open https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/sign-pdf/?sample=1.",
       "tags": [
         "pdf",
         "client-side",
@@ -300,7 +300,7 @@
     {
       "id": "page-numbers",
       "name": "Add Page Numbers",
-      "description": "Stamp customizable header or footer page numbers (1, Page 1 of N, Roman numerals) with cover-page skipping. Invoke client-side via window.openpdf.run('page-numbers', params) or open https://openpdf.bennyhwang.me/page-numbers/?sample=1.",
+      "description": "Stamp customizable header or footer page numbers (1, Page 1 of N, Roman numerals) with cover-page skipping. Invoke client-side via window.openpdf.run('page-numbers', params) or open https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/page-numbers/?sample=1.",
       "tags": [
         "pdf",
         "client-side",
@@ -322,7 +322,7 @@
     {
       "id": "watermark-pdf",
       "name": "Add Watermark",
-      "description": "Stamp translucent diagonal, corner, centered, or tiled mosaic text and logo image watermarks across PDF pages. Invoke client-side via window.openpdf.run('watermark-pdf', params) or open https://openpdf.bennyhwang.me/watermark-pdf/?sample=1.",
+      "description": "Stamp translucent diagonal, corner, centered, or tiled mosaic text and logo image watermarks across PDF pages. Invoke client-side via window.openpdf.run('watermark-pdf', params) or open https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/watermark-pdf/?sample=1.",
       "tags": [
         "pdf",
         "client-side",
@@ -344,7 +344,7 @@
     {
       "id": "crop-pdf",
       "name": "Crop PDF",
-      "description": "Interactive visual crop box + percentage/point margin trim applied losslessly across all, odd, even, or current pages. Invoke client-side via window.openpdf.run('crop-pdf', params) or open https://openpdf.bennyhwang.me/crop-pdf/?sample=1.",
+      "description": "Interactive visual crop box + percentage/point margin trim applied losslessly across all, odd, even, or current pages. Invoke client-side via window.openpdf.run('crop-pdf', params) or open https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/crop-pdf/?sample=1.",
       "tags": [
         "pdf",
         "client-side",
@@ -366,7 +366,7 @@
     {
       "id": "rotate-pdf",
       "name": "Rotate PDF",
-      "description": "Rotate all pages, even/odd pages, portrait/landscape pages, or individual pages by 90° or 180° losslessly. Invoke client-side via window.openpdf.run('rotate-pdf', params) or open https://openpdf.bennyhwang.me/rotate-pdf/?sample=1.",
+      "description": "Rotate all pages, even/odd pages, portrait/landscape pages, or individual pages by 90° or 180° losslessly. Invoke client-side via window.openpdf.run('rotate-pdf', params) or open https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/rotate-pdf/?sample=1.",
       "tags": [
         "pdf",
         "client-side",
@@ -388,7 +388,7 @@
     {
       "id": "html-to-pdf",
       "name": "HTML to PDF",
-      "description": "Split HTML code editor + sandboxed live preview, built-in templates, and multi-page vector PDF export. Invoke client-side via window.openpdf.run('html-to-pdf', params) or open https://openpdf.bennyhwang.me/html-to-pdf/?sample=1.",
+      "description": "Split HTML code editor + sandboxed live preview, built-in templates, and multi-page vector PDF export. Invoke client-side via window.openpdf.run('html-to-pdf', params) or open https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/html-to-pdf/?sample=1.",
       "tags": [
         "pdf",
         "client-side",
@@ -411,7 +411,7 @@
     {
       "id": "redact-pdf",
       "name": "Redact PDF",
-      "description": "Search & 1-click PII Regex Redact (Email, Phone, SSN, Card) + visual redaction boxes with permanent bitmap flattening and metadata scrubbing. Invoke client-side via window.openpdf.run('redact-pdf', params) or open https://openpdf.bennyhwang.me/redact-pdf/?sample=1.",
+      "description": "Search & 1-click PII Regex Redact (Email, Phone, SSN, Card) + visual redaction boxes with permanent bitmap flattening and metadata scrubbing. Invoke client-side via window.openpdf.run('redact-pdf', params) or open https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/redact-pdf/?sample=1.",
       "tags": [
         "pdf",
         "client-side",
@@ -433,7 +433,7 @@
     {
       "id": "compare-pdf",
       "name": "Compare PDF",
-      "description": "Compare two PDF versions side-by-side with visual magenta pixel-diff overlays, line-level text diffs, and downloadable Comparison Report PDFs. Invoke client-side via window.openpdf.run('compare-pdf', params) or open https://openpdf.bennyhwang.me/compare-pdf/?sample=1.",
+      "description": "Compare two PDF versions side-by-side with visual magenta pixel-diff overlays, line-level text diffs, and downloadable Comparison Report PDFs. Invoke client-side via window.openpdf.run('compare-pdf', params) or open https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/compare-pdf/?sample=1.",
       "tags": [
         "pdf",
         "client-side",

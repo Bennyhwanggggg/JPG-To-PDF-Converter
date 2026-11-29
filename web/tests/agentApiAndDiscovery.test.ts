@@ -366,8 +366,9 @@ describe('window.openpdf Headless Agent SDK, WebMCP, Deep-Links & Is Agentic Dis
 
     generateSeoPages(tmpDist);
 
+    expect(fs.existsSync(path.join(tmpDist, 'CNAME'))).toBe(false);
+
     const requiredFiles = [
-      'CNAME',
       '.nojekyll',
       'llms.txt',
       'llms-full.txt',

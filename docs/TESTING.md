@@ -1,7 +1,7 @@
 # Multi-Layer Testing & Quality Strategy: OpenPDF v3.0 & CLI
 
 > **Document Status:** Approved (OpenPDF v3.3 — 17-Tool Verification, Offline PWA & Service Worker E2E, Agentic SDK, Custom Domain, Permanent Redaction, Static SEO & WebKit CI)  
-> **Brand:** **OpenPDF** (`https://openpdf.bennyhwang.me/`)  
+> **Brand:** **OpenPDF** (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/`)  
 > **Related Docs:** [Offline PWA (`PWA_OFFLINE.md`)](./PWA_OFFLINE.md) · [Agent-First Design (`AGENTIC_DESIGN.md`)](./AGENTIC_DESIGN.md) · [SEO Strategy (`SEO_STRATEGY.md`)](./SEO_STRATEGY.md) · [Mobile & Responsive UX (`MOBILE_UX.md`)](./MOBILE_UX.md) · [Product Requirements (`PRD.md`)](./PRD.md) · [Architecture (`ARCHITECTURE.md`)](./ARCHITECTURE.md) · [Competitive Research (`COMPETITIVE_RESEARCH.md`)](./COMPETITIVE_RESEARCH.md) · [Changelog (`CHANGELOG.md`)](./CHANGELOG.md)
 
 ---
@@ -33,7 +33,7 @@ PDF software fails most dangerously when it loses user content silently, leaks s
 Executed via `python3 scripts/validate_ci_and_docs.py -v` (and discoverable via `pytest`), this suite guards repository contracts:
 
 - **GitHub Actions Workflow Schema & Safety (when `.github/workflows/` is present):** Parses `ci.yml` and `deploy-pages.yml` cleanly (handling PyYAML 1.1 `on:` -> `True`), verifies `master` + `main` triggers, forbids job-level `hashFiles(...)` expressions, asserts GitHub Pages OIDC permissions + `actions/configure-pages@v5` (`enablement: true`), and verifies dual-engine `npx playwright install --with-deps chromium webkit`.
-- **OpenPDF Brand, Custom Domain (`https://openpdf.bennyhwang.me/`) & 17-Tool Slug Completeness:** Verifies `README.md`, `docs/AGENTIC_DESIGN.md`, `docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/COMPETITIVE_RESEARCH.md`, and `docs/SEO_STRATEGY.md` document **OpenPDF**, its custom domain `https://openpdf.bennyhwang.me/`, its core guarantees (100% Free, Unlimited, No Sign-Ups, No Ads, No Watermarks, 100% Client-Side / Zero Server Uploads), and **all 17 canonical tool slugs** (`merge-pdf`, `split-pdf`, `organise-pdf`, `jpg-to-pdf`, `pdf-to-jpg`, `compress-pdf`, `unlock-pdf`, `pdf-scanner`, `edit-pdf`, `sign-pdf`, `page-numbers`, `watermark-pdf`, `crop-pdf`, `rotate-pdf`, `html-to-pdf`, `redact-pdf`, `compare-pdf`) with zero stale `*.github.io` subpath links.
+- **OpenPDF Brand, Default GitHub Pages (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/`) & 17-Tool Slug Completeness:** Verifies `README.md`, `docs/AGENTIC_DESIGN.md`, `docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/COMPETITIVE_RESEARCH.md`, and `docs/SEO_STRATEGY.md` document **OpenPDF**, its canonical GitHub Pages URL `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/` (with zero `CNAME` or DNS assumptions), its core guarantees (100% Free, Unlimited, No Sign-Ups, No Ads, No Watermarks, 100% Client-Side / Zero Server Uploads), and **all 17 canonical tool slugs** (`merge-pdf`, `split-pdf`, `organise-pdf`, `jpg-to-pdf`, `pdf-to-jpg`, `compress-pdf`, `unlock-pdf`, `pdf-scanner`, `edit-pdf`, `sign-pdf`, `page-numbers`, `watermark-pdf`, `crop-pdf`, `rotate-pdf`, `html-to-pdf`, `redact-pdf`, `compare-pdf`).
 - **Agentic, Offline PWA, SEO & Mobile Safari Specification Contracts:** Verifies [`docs/PWA_OFFLINE.md`](./PWA_OFFLINE.md) (`sw.js` build-time precache injection including `pdf.worker`, raster PNG icons, `manifest.webmanifest` `standalone` + `shortcuts` + `file_handlers`, `launchQueue`, `beforeinstallprompt`, Safari install sheet, and `test_built_pwa_artifacts_when_sw_present` dist checks), [`docs/AGENTIC_DESIGN.md`](./AGENTIC_DESIGN.md) (`Is Agentic` checks, `llms.txt`, `llms-full.txt`, `.md` twins, `.well-known/`, `window.openpdf`, WebMCP, `data-agent-*`, URL deep-links), and [`docs/SEO_STRATEGY.md`](./SEO_STRATEGY.md) (`dist/<tool-slug>/index.html`, `200 OK`, `<title>`, `<meta name="description">`, `rel="canonical"`, `og:*`, `twitter:*`, JSON-LD `WebApplication` with `"price": "0"` + `FAQPage`, `sitemap.xml`, `robots.txt`, `manifest.webmanifest`) alongside [`docs/MOBILE_UX.md`](./MOBILE_UX.md) contracts (`100dvh`, `safe-area-inset`, `>= 16px` inputs, `touch-action: none`, `navigator.share`).
 - **Relative Markdown Link Resolution:** Verifies every relative Markdown link across `README.md` and `docs/*.md` resolves on disk (with allowlisted sibling-PR paths `docs/CLI.md` and `docs/WEB_STUDIO.md` prior to merge).
 
@@ -86,7 +86,7 @@ Programmatic temporary-directory fixtures verify the `imgpdf/` + `main.py` Pytho
 ### 5.1 CI Execution Configuration (`.github/workflows/ci.yml`)
 
 1. **`python-cli` (`ubuntu-latest`, Python `3.12`):** Runs `python scripts/validate_ci_and_docs.py -v`, `python -m py_compile main.py`, and `pytest -v`.
-2. **`web-studio` (`ubuntu-latest`, Node `22`):** Runs `npm ci`, `npm run typecheck`, `npm test`, `VITE_BASE_PATH=/ npm run build` (auto-detecting `public/CNAME` for clean parallel-PR transition and pre-rendering all 17 SEO + Markdown twin routes), `npx playwright install --with-deps chromium webkit`, and `CI=true npm run test:e2e`.
+2. **`web-studio` (`ubuntu-latest`, Node `22`):** Runs `npm ci`, `npm run typecheck`, `npm test`, `VITE_BASE_PATH=/JPG-To-PDF-Converter/ npm run build && test ! -e dist/CNAME` (pre-rendering all 17 SEO + Markdown twin routes with zero `CNAME`), `npx playwright install --with-deps chromium webkit`, and `VITE_BASE_PATH=/JPG-To-PDF-Converter/ CI=true npm run test:e2e`.
 
 ### 5.2 Local Pre-Push Developer Checklist
 
@@ -102,7 +102,7 @@ cd web
 npm ci
 npm run typecheck
 npm test
-VITE_BASE_PATH=/ npm run build
+VITE_BASE_PATH=/JPG-To-PDF-Converter/ npm run build
 npx playwright install --with-deps chromium webkit
-CI=true npm run test:e2e
+VITE_BASE_PATH=/JPG-To-PDF-Converter/ CI=true npm run test:e2e
 ```
