@@ -10,19 +10,26 @@
 ## 1. Package Architecture
 
 ```text
-main.py                  # Direct CLI entrypoint (supports subcommands + shorthand image->PDF)
-pyproject.toml           # Package metadata, `imgpdf` + `jpg2pdf` console scripts, pytest config
-requirements.txt         # Pure-wheel dependencies (Pillow, pypdf, pymupdf, pillow-heif, pytest)
+main.py                  # Direct CLI entrypoint with PEP 723 `# /// script` metadata (`uv run main.py`)
+pyproject.toml           # Package metadata, `imgpdf` + `jpg2pdf` console scripts, `[dev]` extras
+requirements.txt         # Pure-wheel runtime + dev dependencies (`Pillow`, `pypdf`, `pymupdf<2`, `pillow-heif`, `pytest`, `pyyaml`)
 imgpdf/
-├── __init__.py          # Public Python API & exception exports
+├── __init__.py          # PEP 562 lazy public Python API & exception exports
 ├── __main__.py          # `python -m imgpdf` runner
-├── cli.py               # Argument parsing (`CliArgumentParser`), subcommand dispatch, exit codes
+├── cli.py               # Pure-stdlib `argparse` CLI parser, deferred subcommand imports & exit codes
 ├── formats.py           # Extension registry, HEIF/AVIF opener registration, SVG/PDF detection
 ├── image_to_pdf.py      # Multi-format Image/SVG -> PDF layout, color normalization, EXIF handling
 ├── pdf_to_image.py      # High-DPI PDF -> multi-format raster rendering via PyMuPDF
 ├── pdf_ops.py           # Mixed PDF+Image `merge`, `split`, `rotate`, and `info` inspection
 └── utils.py             # `CliError` hierarchy, bounds validators, margin/color/page-range parsers
 ```
+
+### Zero-Setup Execution, PEP 723 Metadata & Dev Dependencies
+
+- **Single-Command `uv run` (`PEP 723`):** `main.py` embeds standards-compliant PEP 723 `# /// script` metadata (`requires-python = ">=3.10"` and exact runtime dependencies matching `pyproject.toml`), allowing anyone with `uv` installed to run `uv run main.py <subcommand> ...` directly from a fresh clone with zero manual virtual-environment setup.
+- **Lightweight Pure-Wheel Pinning (`pymupdf>=1.24.0,<2.0.0`):** Both `pyproject.toml`, `requirements.txt`, and `main.py` cap `pymupdf` below `2.0.0` so clean installs resolve pure MuPDF wheels (`1.28.x`) in seconds without pulling heavy layout/ML transitive packages (`onnxruntime`, `numpy`, `protobuf`).
+- **Pure-Stdlib `--help` / `--version` & Actionable Setup Guidance:** `imgpdf/__init__.py` uses PEP 562 `__getattr__` lazy exports and `imgpdf/cli.py` defers `Pillow` / `PyMuPDF` / `pypdf` imports until after `argparse` parsing. Running `python3 main.py --help`, `python3 -m imgpdf --help`, or `--version` exits `0` in any bare Python `>=3.10` environment, while invoking a conversion subcommand without dependencies exits `1` with concise setup commands (`./start.sh cli ...`, `uv run main.py ...`, or `python3 -m venv .venv && .venv/bin/pip install -e .`) and zero raw tracebacks.
+- **Complete Dev-Dependency Parity (`pytest` + `pyyaml`):** Both `pyproject.toml` (`[project.optional-dependencies].dev`) and `requirements.txt` include `pytest>=8.0.0` and `pyyaml>=6.0`, so `python3 scripts/validate_ci_and_docs.py -v` and `pytest -v` run out of the box in any clean `.venv`.
 
 ### Design Invariants
 
