@@ -205,4 +205,46 @@ describe('Image codecs, WebKit canvas safeguards, and PDF engine', () => {
     const verifiedPdf = await PDFDocument.load(await readBlobBytes(unicodeExport.blob));
     expect(verifiedPdf.getPageCount()).toBe(4);
   });
+
+  it('exports PDFs containing streamless blank pages in A4 mode without throwing missing Contents error', async () => {
+    const docWithBlank = await PDFDocument.create();
+    const font = await docWithBlank.embedFont(StandardFonts.HelveticaBold);
+    const p1 = docWithBlank.addPage([595.28, 841.89]);
+    p1.drawText('Page 1 Before Streamless Blank', { x: 48, y: 760, size: 16, font });
+    // Intentionally add an empty page with zero drawing commands (no /Contents stream)
+    docWithBlank.addPage([595.28, 841.89]);
+    const rawBytes = await docWithBlank.save();
+    const copy = new Uint8Array(rawBytes.byteLength);
+    copy.set(rawBytes);
+
+    const file = new File([copy], 'with-blank.pdf', { type: 'application/pdf' });
+    const imported = await importFilesIntoWorkspace([file]);
+    expect(imported.pages).toHaveLength(2);
+
+    const exported = await exportWorkspaceToPdf(imported.pages, imported.documents, {
+      outputName: 'blank-safe-a4',
+      pageSize: 'a4',
+      orientation: 'auto',
+      marginPreset: 'small',
+      customMarginMm: 10,
+      backgroundColor: '#ffffff',
+      compression: 'balanced',
+      jpegQuality: 0.9,
+      pageRangeFilter: '',
+      pageNumbersEnabled: false,
+      pageNumberTemplate: 'Page {n} of {total}',
+      pageNumberPosition: 'bottom-center',
+      pageNumberFontSize: 10,
+      watermarkText: '',
+      watermarkStyle: 'diagonal',
+      watermarkOpacity: 0.22,
+      watermarkFontSize: 44,
+      watermarkColor: '#dc2626',
+      metadataTitle: '',
+      metadataAuthor: '',
+    });
+
+    const outPdf = await PDFDocument.load(await readBlobBytes(exported.blob));
+    expect(outPdf.getPageCount()).toBe(2);
+  });
 });

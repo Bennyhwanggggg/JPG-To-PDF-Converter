@@ -210,6 +210,7 @@ export function buildAnnotationsForExport(
           Math.abs(txt.x - txt.origX) > 0.006 ||
           Math.abs(txt.y - txt.origY) > 0.006;
         const expandedBeyondMask =
+          txt.width < txt.origW - 0.01 ||
           txt.text.split('\n').length > txt.originalText.split('\n').length ||
           txt.text.length > txt.originalText.length + 10;
         const needsPaperFill =
@@ -1863,6 +1864,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
               const showOpaquePaper =
                 !txt.transparentBg &&
                 (isEditing ||
+                  txt.width < txt.origW - 0.01 ||
                   Math.abs(txt.x - txt.origX) > 0.006 ||
                   Math.abs(txt.y - txt.origY) > 0.006 ||
                   txt.text.split('\n').length > txt.originalText.split('\n').length ||
@@ -2651,6 +2653,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                           <button
                             type="button"
                             aria-label="Decrease font size"
+                            data-testid="contextual-size-decrease"
                             onClick={() =>
                               applyTextPatch({
                                 fontSizePt: Math.max(
@@ -2718,6 +2721,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                           <button
                             type="button"
                             aria-label="Increase font size"
+                            data-testid="contextual-size-increase"
                             onClick={() =>
                               applyTextPatch({
                                 fontSizePt: Math.min(

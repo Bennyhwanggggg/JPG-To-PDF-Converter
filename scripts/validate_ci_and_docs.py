@@ -38,6 +38,7 @@ PYPROJECT_TOML = REPO_ROOT / "pyproject.toml"
 WEB_PACKAGE_JSON = REPO_ROOT / "web" / "package.json"
 WEB_VITE_CONFIG = REPO_ROOT / "web" / "vite.config.ts"
 WEB_CHAOS_E2E_SPEC = REPO_ROOT / "web" / "e2e" / "fuzz-ui-chaos.spec.ts"
+USER_JOURNEYS_SPEC = REPO_ROOT / "web" / "e2e" / "user-journeys-complete.spec.ts"
 REMOVED_AGENT_MODAL = REPO_ROOT / "web" / "src" / "components" / "AgentGuideModal.tsx"
 
 GITHUB_PAGES_ORIGIN = "https://bennyhwanggggg.github.io"
@@ -189,8 +190,18 @@ EXPECTED_DOC_SECTIONS: dict[str, list[str]] = {
         "## 5. Crash-Prevention Guards & Vulnerabilities Fixed",
         "## 6. CI Enforcement & Verification Commands",
     ],
+    "docs/USER_JOURNEYS.md": [
+        "# Complete End-to-End User Journeys & Output Integrity Verification",
+        "## 1. Journey Testing Philosophy & Zero-Crash Invariants",
+        "## 2. Hub, Navigation, Deep-Linking, Theme, Install & 404 Recovery Journeys",
+        "## 3. All-17-Tools Functional Journey & Byte-Verification Matrix",
+        "## 4. Mobile Safari (`390×844` & `320×568`) & Offline PWA (`context.setOffline(true)`) Journeys",
+        "## 5. Bugs Uncovered & Fixed via User Journey Verification",
+        "## 6. GitHub Actions CI Enforcement & Local Commands",
+    ],
     "docs/CHANGELOG.md": [
         "# Changelog",
+        "## [3.6.3]",
         "## [3.6.2]",
         "## [3.6.1]",
         "## [3.6.0]",
@@ -791,6 +802,38 @@ class WorkflowValidationTests(unittest.TestCase):
             "Playwright E2E step must explicitly set env.CI to 'true'",
         )
 
+        self.assertTrue(
+            USER_JOURNEYS_SPEC.is_file(),
+            f"Missing complete user journeys E2E spec: {USER_JOURNEYS_SPEC}",
+        )
+        journeys_step = next(
+            (
+                s
+                for s in web_steps
+                if "npm run test:journeys" in str(s.get("run", ""))
+                or "e2e/user-journeys-complete.spec.ts" in str(s.get("run", ""))
+            ),
+            None,
+        )
+        self.assertIsNotNone(
+            journeys_step,
+            "ci.yml web-studio must explicitly execute `e2e/user-journeys-complete.spec.ts` (via `npm run test:journeys` or direct spec path)",
+        )
+        assert journeys_step is not None
+        self.assertEqual(journeys_step.get("working-directory"), "web")
+        self.assertEqual(
+            str(journeys_step.get("env", {}).get("CI")).lower(),
+            "true",
+            "User journeys Playwright step must explicitly set env.CI to 'true'",
+        )
+        journeys_env_base = journeys_step.get("env", {}).get("VITE_BASE_PATH")
+        journeys_run = str(journeys_step.get("run", ""))
+        self.assertTrue(
+            journeys_env_base == GITHUB_PAGES_BASE_PATH
+            or f"VITE_BASE_PATH={GITHUB_PAGES_BASE_PATH}" in journeys_run,
+            f"User journeys Playwright step must run with `VITE_BASE_PATH={GITHUB_PAGES_BASE_PATH}`",
+        )
+
     def test_ci_executes_ui_chaos_and_monkey_fuzzing_suite(self) -> None:
         """Ensure `web/e2e/fuzz-ui-chaos.spec.ts` exists, `test:chaos` is defined, and `ci.yml` executes it."""
         self.assertTrue(
@@ -1163,12 +1206,17 @@ class DocumentationValidationTests(unittest.TestCase):
         self.assertNotIn(FORBIDDEN_CUSTOM_DOMAIN_TOKEN, json.dumps(pkg))
         self.assertEqual(pkg.get("homepage"), CANONICAL_BASE_URL)
         scripts = pkg.get("scripts", {})
-        for required_script in ("lint", "typecheck", "test", "build", "test:e2e", "test:chaos"):
+        for required_script in ("lint", "typecheck", "test", "build", "test:e2e", "test:journeys", "test:chaos"):
             self.assertIn(
                 required_script,
                 scripts,
                 f"web/package.json missing `scripts.{required_script}`",
             )
+        self.assertIn(
+            "e2e/user-journeys-complete.spec.ts",
+            str(scripts.get("test:journeys", "")),
+            "web/package.json `scripts.test:journeys` must target `e2e/user-journeys-complete.spec.ts`",
+        )
 
         self.assertTrue(WEB_VITE_CONFIG.is_file(), f"Missing {WEB_VITE_CONFIG}")
         vite_cfg = WEB_VITE_CONFIG.read_text(encoding="utf-8")
@@ -1237,6 +1285,7 @@ class DocumentationValidationTests(unittest.TestCase):
             "docs/COMPETITIVE_RESEARCH.md",
             "docs/SEO_STRATEGY.md",
             "docs/TESTING.md",
+            "docs/USER_JOURNEYS.md",
             "docs/CHANGELOG.md",
         )
         for rel_path in docs_requiring_all_17_slugs:

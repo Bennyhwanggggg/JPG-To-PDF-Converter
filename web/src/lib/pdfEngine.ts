@@ -634,7 +634,8 @@ async function synthesizePdfBytesForPages(
         outPdf.addPage(copied);
       } else {
         const srcPage = srcPdf.getPage(item.sourcePageIndex);
-        const embeddedPage = await outPdf.embedPage(srcPage);
+        const hasPageContents = Boolean(srcPage.node.Contents());
+        const embeddedPage = hasPageContents ? await outPdf.embedPage(srcPage) : null;
         const baseSize =
           options.pageSize === 'fit'
             ? { width: effectiveItemW + marginPt * 2, height: effectiveItemH + marginPt * 2 }
@@ -660,47 +661,49 @@ async function synthesizePdfBytesForPages(
         const pdfPage = outPdf.addPage([pageW, pageH]);
         pdfPage.drawRectangle({ x: 0, y: 0, width: pageW, height: pageH, color: bgRgb });
 
-        const boxW = Math.max(36, pageW - marginPt * 2);
-        const boxH = Math.max(36, pageH - marginPt * 2);
-        const scale = Math.min(boxW / effectiveItemW, boxH / effectiveItemH);
-        const drawW = embeddedPage.width * scale;
-        const drawH = embeddedPage.height * scale;
+        if (embeddedPage) {
+          const boxW = Math.max(36, pageW - marginPt * 2);
+          const boxH = Math.max(36, pageH - marginPt * 2);
+          const scale = Math.min(boxW / effectiveItemW, boxH / effectiveItemH);
+          const drawW = embeddedPage.width * scale;
+          const drawH = embeddedPage.height * scale;
 
-        const cx = pageW / 2;
-        const cy = pageH / 2;
+          const cx = pageW / 2;
+          const cy = pageH / 2;
 
-        if (item.rotation === 0) {
-          pdfPage.drawPage(embeddedPage, {
-            x: cx - drawW / 2,
-            y: cy - drawH / 2,
-            width: drawW,
-            height: drawH,
-          });
-        } else if (item.rotation === 90) {
-          // pdf-lib rotates counter-clockwise; 90° CW == 270° CCW (-90°)
-          pdfPage.drawPage(embeddedPage, {
-            x: cx - drawH / 2,
-            y: cy + drawW / 2,
-            width: drawW,
-            height: drawH,
-            rotate: degrees(-90),
-          });
-        } else if (item.rotation === 180) {
-          pdfPage.drawPage(embeddedPage, {
-            x: cx + drawW / 2,
-            y: cy + drawH / 2,
-            width: drawW,
-            height: drawH,
-            rotate: degrees(180),
-          });
-        } else {
-          pdfPage.drawPage(embeddedPage, {
-            x: cx + drawH / 2,
-            y: cy - drawW / 2,
-            width: drawW,
-            height: drawH,
-            rotate: degrees(90),
-          });
+          if (item.rotation === 0) {
+            pdfPage.drawPage(embeddedPage, {
+              x: cx - drawW / 2,
+              y: cy - drawH / 2,
+              width: drawW,
+              height: drawH,
+            });
+          } else if (item.rotation === 90) {
+            // pdf-lib rotates counter-clockwise; 90° CW == 270° CCW (-90°)
+            pdfPage.drawPage(embeddedPage, {
+              x: cx - drawH / 2,
+              y: cy + drawW / 2,
+              width: drawW,
+              height: drawH,
+              rotate: degrees(-90),
+            });
+          } else if (item.rotation === 180) {
+            pdfPage.drawPage(embeddedPage, {
+              x: cx + drawW / 2,
+              y: cy + drawH / 2,
+              width: drawW,
+              height: drawH,
+              rotate: degrees(180),
+            });
+          } else {
+            pdfPage.drawPage(embeddedPage, {
+              x: cx + drawH / 2,
+              y: cy - drawW / 2,
+              width: drawW,
+              height: drawH,
+              rotate: degrees(90),
+            });
+          }
         }
       }
     } else {

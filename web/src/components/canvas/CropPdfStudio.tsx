@@ -12,6 +12,7 @@ import {
   useCanvasKeyboardShortcuts,
   useUndoRedoHistory,
 } from './canvasHistory';
+import { parseUrlDeepLinkParams } from '../../lib/urlDeepLinks';
 import {
   cancelCanvasPdfRender,
   openPdfJsDocument,
@@ -44,6 +45,17 @@ function clamp(v: number, min: number, max: number): number {
   return Math.max(safeMin, Math.min(safeMax, v));
 }
 
+function resolveInitialCropMarginPct(): CropMarginPercent {
+  if (typeof window !== 'undefined') {
+    const deep = parseUrlDeepLinkParams(window.location.search);
+    if (deep.cropMargin !== undefined && deep.cropUnit === undefined) {
+      const m = clamp(deep.cropMargin, 0, 45);
+      return { top: m, right: m, bottom: m, left: m };
+    }
+  }
+  return { top: 6, right: 6, bottom: 6, left: 6 };
+}
+
 export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
   pdfBytes,
   onCropConfigChange,
@@ -69,12 +81,7 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
     undo,
     redo,
     reset,
-  } = useUndoRedoHistory<CropMarginPercent>({
-    top: 6,
-    right: 6,
-    bottom: 6,
-    left: 6,
-  });
+  } = useUndoRedoHistory<CropMarginPercent>(resolveInitialCropMarginPct());
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -90,7 +97,7 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
   useEffect(() => {
     let cancelled = false;
     let docRef: PDFDocumentProxy | null = null;
-    reset({ top: 6, right: 6, bottom: 6, left: 6 });
+    reset(resolveInitialCropMarginPct());
     setCurrentPage(0);
 
     openPdfJsDocument(pdfBytes)
@@ -344,6 +351,7 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
               type="button"
               aria-label="Undo crop change"
               title="Undo"
+              data-testid="crop-undo-btn"
               disabled={!canUndo}
               onClick={undo}
               className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 disabled:opacity-35 dark:text-slate-300 dark:hover:bg-slate-800"
@@ -354,6 +362,7 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
               type="button"
               aria-label="Redo crop change"
               title="Redo"
+              data-testid="crop-redo-btn"
               disabled={!canRedo}
               onClick={redo}
               className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 disabled:opacity-35 dark:text-slate-300 dark:hover:bg-slate-800"
@@ -464,6 +473,7 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
           </h2>
           <button
             type="button"
+            data-testid="crop-reset-btn"
             onClick={() => commit({ top: 0, right: 0, bottom: 0, left: 0 })}
             className="inline-flex min-h-8 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/40"
           >
@@ -483,6 +493,7 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
             <button
               key={p.label}
               type="button"
+              data-testid={`crop-preset-${p.v}`}
               onClick={() =>
                 commit({ top: p.v, right: p.v, bottom: p.v, left: p.v })
               }
