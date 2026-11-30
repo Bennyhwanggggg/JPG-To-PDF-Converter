@@ -1,8 +1,8 @@
 # Competitive Research: OpenPDF v3.0 vs. Commercial Cloud PDF Suites & CLI Tools
 
-> **Document Status:** Accepted (OpenPDF v3.1 — 17-Tool Competitive Parity, Agent-Readiness, Paywall Teardown & Mobile UX Analysis)  
-> **Brand:** **OpenPDF** (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/`)  
-> **Related Docs:** [Agent-First Design (`AGENTIC_DESIGN.md`)](./AGENTIC_DESIGN.md) · [SEO Strategy (`SEO_STRATEGY.md`)](./SEO_STRATEGY.md) · [Mobile & Responsive UX (`MOBILE_UX.md`)](./MOBILE_UX.md) · [Product Requirements (`PRD.md`)](./PRD.md) · [Architecture (`ARCHITECTURE.md`)](./ARCHITECTURE.md) · [Testing Strategy (`TESTING.md`)](./TESTING.md) · [Changelog (`CHANGELOG.md`)](./CHANGELOG.md)
+> **Document Status:** Accepted (OpenPDF v3.6 — 17-Tool Competitive Parity, Direct WYSIWYG Edit & Sign, Offline PWA, Agent-Readiness, Paywall Teardown & Mobile UX Analysis)  
+> **Brand & Live Web App:** **OpenPDF** ([https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/))  
+> **Related Docs:** [Web Studio (`WEB_STUDIO.md`)](./WEB_STUDIO.md) · [Offline PWA (`PWA_OFFLINE.md`)](./PWA_OFFLINE.md) · [Agent-First Design (`AGENTIC_DESIGN.md`)](./AGENTIC_DESIGN.md) · [SEO Strategy (`SEO_STRATEGY.md`)](./SEO_STRATEGY.md) · [CLI Reference (`CLI.md`)](./CLI.md) · [Mobile & Responsive UX (`MOBILE_UX.md`)](./MOBILE_UX.md) · [Product Requirements (`PRD.md`)](./PRD.md) · [Architecture (`ARCHITECTURE.md`)](./ARCHITECTURE.md) · [Testing Strategy (`TESTING.md`)](./TESTING.md) · [Changelog (`CHANGELOG.md`)](./CHANGELOG.md)
 
 ---
 
@@ -96,8 +96,8 @@ Competitors systematically paywall **Compress (Extreme/Strong)**, **Unlock**, **
 | **6** | **Compress PDF** (`compress-pdf`) | Strong = **Pro Paywall** | Extreme = Tiered | Server + Ads | Sign-in / **Paid** | 3/hr, 50MB cap | **Free · Extreme, Recommended & Lossless + `%` Saved** |
 | **7** | **Unlock PDF** (`unlock-pdf`) | Uploads PDF+Pwd | Uploads PDF+Pwd | Uploads PDF+Pwd | **Paid** / Cloud | Uploads PDF+Pwd | **Free · 100% Local Browser Decryption** |
 | **8** | **PDF Scanner** (`pdf-scanner`) | Pushes iOS/Android App | Pushes Mobile App | Basic Webcam | Pushes Adobe Scan | Not built-in | **Free · Live Camera + Magic Color / B&W Filters** |
-| **9** | **Edit PDF** (`edit-pdf`) | ~2/day / Pro tools | Cloud + Ads | Basic + Ads | Sign-in wall | 3/hr cap | **Free · Text, Pen, Highlighter, Shapes, Stamps** |
-| **10** | **Sign PDF** (`sign-pdf`) | Cloud eSign / Caps | Tiered eSign | Basic + Ads | Adobe Sign Account | 3/hr cap | **Free · Draw, Typed Cursive/Serif, Stamp, Initials & Date** |
+| **9** | **Edit PDF** (`edit-pdf`) | ~2/day / Pro tools | Cloud + Ads | Basic + Ads | Sign-in wall | 3/hr cap | **Free · Direct WYSIWYG Text/Image Edit (`sans`/`serif`/`mono`, `0.1pt`, Reflow, Masking) + Pen, Shapes & Stamps** |
+| **10** | **Sign PDF** (`sign-pdf`) | Cloud eSign / Caps | Tiered eSign | Basic + Ads | Adobe Sign Account | 3/hr cap | **Free · Auto-Cropped Drawn Ink 1-Click Place, Typed Cursive/Serif, Stamp, Initials & Date** |
 | **11** | **Page Numbers** (`page-numbers`) | ~2/day limit | Cloud + Ads | Server + Ads | **Paid** | 3/hr cap | **Free · 6 Positions, Arabic/Roman/`Page X of N`, Skip Cover** |
 | **12** | **Add Watermark** (`watermark-pdf`) | ~2/day / Pro | Cloud + Ads | Server + Ads | **Paid** | 3/hr cap | **Free · Text/Logo, Opacity, Angle, 9-Grid & Tiled Mosaic** |
 | **13** | **Crop PDF** (`crop-pdf`) | ~2/day limit | Cloud + Ads | Basic + Ads | **Paid** | 3/hr cap | **Free · Visual Crop Box + Margin Trim (All/Even/Odd/Sel)** |
@@ -128,7 +128,7 @@ Because camera scanning (`pdf-scanner`), mobile signature drawing (`sign-pdf`), 
 | Tool / Library | Primary Strength | Key Limitations | Role / Lesson for Our CLI (`imgpdf/`) |
 | :--- | :--- | :--- | :--- |
 | **`img2pdf` (Python)** | Lossless direct embedding of JPEG/PNG streams. | One-way only (no `PDF -> Image`, merge/split, or stamping); rejects RGBA alpha without manual flattening. | Inspire lossless framing and clean RGBA background compositing. |
-| **`PyMuPDF` (`fitz`)** | Fast C-backed `PDF -> Image` rasterization, `SVG` rendering, and vector text overlays. | Raw SDK rather than a turnkey end-user CLI. | Power high-DPI `PDF -> Image`, `SVG` conversion, and crisp stamping in `imgpdf/`. |
+| **`PyMuPDF` (`fitz`)** | Fast C-backed `PDF -> Image` rasterization, `SVG` rendering, and vector inspection. | Raw SDK rather than a turnkey end-user CLI. | Power high-DPI `PDF -> Image`, `SVG` conversion, and fast metadata/geometry inspection in `imgpdf/`. |
 | **`pypdf`** | Pure-Python structural PDF merge, split, rotate, and metadata inspection. | No bitmap rasterization without `Pillow` / `PyMuPDF`. | Structural PDF backbone alongside `Pillow` and `PyMuPDF`. |
 | **`qpdf` / ImageMagick** | Powerful C/C++ native CLIs. | External OS binaries; cryptic `qpdf` flags; Ubuntu ImageMagick `policy.xml` blocks PDFs by default. | Provide intuitive Python subcommands with zero external OS binary traps. |
 | **Legacy `main.py` (2019 Baseline)** | Proved real personal need (`name = "nz_police_check"`). | Destructively deleted/overwrote original landscape `.jpg` files (`os.remove`); stretched images to `210×297 mm`. | Strictly read-only on inputs; aspect-ratio-preserving `contain`/`fit` geometry. |

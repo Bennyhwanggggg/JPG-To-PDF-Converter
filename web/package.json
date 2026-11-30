@@ -3,9 +3,16 @@
   "private": true,
   "version": "2.0.0",
   "type": "module",
-  "description": "100% client-side Image & PDF Studio optimized for Mobile Safari and Desktop",
+  "description": "OpenPDF — 17 free 100% client-side PDF & image tools (offline PWA, WYSIWYG Edit & Sign, Mobile Safari, and window.openpdf SDK) at https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/",
+  "homepage": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Bennyhwanggggg/JPG-To-PDF-Converter.git",
+    "directory": "web"
+  },
   "scripts": {
     "dev": "vite",
+    "lint": "tsc -b --noEmit",
     "typecheck": "tsc -b --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",

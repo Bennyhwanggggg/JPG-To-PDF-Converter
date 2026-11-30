@@ -1,8 +1,8 @@
 # SEO & Static Route Pre-Rendering Architecture: OpenPDF v3.0
 
-> **Document Status:** Approved (v3.1 Technical SEO, Custom Domain & Static Pre-Rendering Specification)  
-> **Brand:** **OpenPDF** (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/`)  
-> **Related Docs:** [Agent-First Design (`AGENTIC_DESIGN.md`)](./AGENTIC_DESIGN.md) · [Product Requirements (`PRD.md`)](./PRD.md) · [System Architecture (`ARCHITECTURE.md`)](./ARCHITECTURE.md) · [Competitive Research (`COMPETITIVE_RESEARCH.md`)](./COMPETITIVE_RESEARCH.md) · [Mobile & Responsive UX (`MOBILE_UX.md`)](./MOBILE_UX.md) · [Testing Strategy (`TESTING.md`)](./TESTING.md) · [Changelog (`CHANGELOG.md`)](./CHANGELOG.md)
+> **Document Status:** Approved (OpenPDF v3.6 Technical SEO, Default GitHub Pages Subpath & Static Pre-Rendering Specification)  
+> **Brand & Live Web App:** **OpenPDF** ([https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/))  
+> **Related Docs:** [Web Studio (`WEB_STUDIO.md`)](./WEB_STUDIO.md) · [Offline PWA (`PWA_OFFLINE.md`)](./PWA_OFFLINE.md) · [Agent-First Design (`AGENTIC_DESIGN.md`)](./AGENTIC_DESIGN.md) · [CLI Reference (`CLI.md`)](./CLI.md) · [Product Requirements (`PRD.md`)](./PRD.md) · [System Architecture (`ARCHITECTURE.md`)](./ARCHITECTURE.md) · [Competitive Research (`COMPETITIVE_RESEARCH.md`)](./COMPETITIVE_RESEARCH.md) · [Mobile & Responsive UX (`MOBILE_UX.md`)](./MOBILE_UX.md) · [Testing Strategy (`TESTING.md`)](./TESTING.md) · [Changelog (`CHANGELOG.md`)](./CHANGELOG.md)
 
 ---
 
@@ -82,72 +82,69 @@ All canonical URLs use **lowercase kebab-case slugs with trailing slashes** unde
 
 ## 4. Semantic HTML5 Landmark Hierarchy & Internal Linking
 
-Search crawlers and screen readers rely on semantic HTML landmarks and heading hierarchy to understand page topicality and extract Featured Snippets. Every pre-rendered page and hydrated React view enforces this exact document outline:
+Search crawlers and screen readers rely on semantic HTML landmarks and heading hierarchy to understand page topicality and extract Featured Snippets, while human visitors benefit from a calm, zero-footer studio (`document.querySelectorAll('footer').length === 0`, see [`WEB_STUDIO.md`](./WEB_STUDIO.md)). Pre-rendered pages embed semantic landmarks inside `<div id="root"><div data-seo-prerender class="sr-only">...</div></div>` and hydrate into the interactive studio with zero flash:
 
 ```html
 <body>
-  <a href="#main-content" class="sr-only focus:not-sr-only">Skip to main tool workspace</a>
+  <div id="root">
+    <div data-seo-prerender class="sr-only">
+      <!-- 1. Global Brand & Primary Navigation -->
+      <header>
+        <nav aria-label="OpenPDF Primary Navigation">
+          <a href="/JPG-To-PDF-Converter/">OpenPDF</a>
+          <!-- Crawlable <a href> links to core categories / All Tools Hub -->
+        </nav>
+      </header>
 
-  <!-- 1. Global Brand & Primary Tool Switcher -->
-  <header>
-    <nav aria-label="OpenPDF Primary Navigation">
-      <a href="/">OpenPDF</a>
-      <!-- Crawlable <a href> links to core categories / All Tools Hub -->
-    </nav>
-  </header>
+      <!-- 2. Primary Route Content (Strictly ONE <h1> per URL) -->
+      <main id="main-content">
+        <section aria-labelledby="tool-hero-heading">
+          <h1 id="tool-hero-heading">Redact PDF Online — 100% Free &amp; Client-Side</h1>
+          <p>
+            Permanently black out sensitive text and graphics with visual boxes or regex Search-and-Redact.
+            100% Free Forever · Unlimited Files &amp; Pages · No Sign-Ups · No Ads · Zero Server Uploads.
+          </p>
+        </section>
 
-  <!-- 2. Primary Route Content (Strictly ONE <h1> per URL) -->
-  <main id="main-content">
-    <section aria-labelledby="tool-hero-heading">
-      <h1 id="tool-hero-heading">Redact PDF Online — 100% Free &amp; Client-Side</h1>
-      <p>
-        Permanently black out sensitive text and graphics with visual boxes or regex Search-and-Redact.
-        100% Free Forever · Unlimited Files &amp; Pages · No Sign-Ups · No Ads · Zero Server Uploads.
-      </p>
-      <!-- Interactive Client-Side Dropzone / Tool Workspace -->
-    </section>
+        <!-- 3. How It Works & Privacy Architecture -->
+        <section aria-labelledby="how-it-works-heading">
+          <h2 id="how-it-works-heading">How to Redact a PDF Privately in Your Browser</h2>
+          <ol>
+            <li>Select or drop your PDF — bytes stay in local browser RAM.</li>
+            <li>Draw redaction boxes or run Search-and-Redact text/regex matching.</li>
+            <li>Download your permanently bitmap-flattened, metadata-scrubbed PDF.</li>
+          </ol>
+        </section>
 
-    <!-- 3. How It Works & Privacy Architecture -->
-    <section aria-labelledby="how-it-works-heading">
-      <h2 id="how-it-works-heading">How to Redact a PDF Privately in Your Browser</h2>
-      <ol>
-        <li>Select or drop your PDF — bytes stay in local browser RAM.</li>
-        <li>Draw redaction boxes or run Search-and-Redact text/regex matching.</li>
-        <li>Download your permanently bitmap-flattened, metadata-scrubbed PDF.</li>
-      </ol>
-    </section>
+        <!-- 4. Crawlable FAQ Accordion (Mirrors FAQPage JSON-LD 1:1) -->
+        <section aria-labelledby="faq-heading">
+          <h2 id="faq-heading">Frequently Asked Questions</h2>
+          <details>
+            <summary>Can someone copy-paste text underneath OpenPDF redactions?</summary>
+            <p>No. OpenPDF rasterizes redacted pages onto fresh bitmaps and strips PDF metadata...</p>
+          </details>
+        </section>
 
-    <!-- 4. Crawlable FAQ Accordion (Mirrors FAQPage JSON-LD 1:1) -->
-    <section aria-labelledby="faq-heading">
-      <h2 id="faq-heading">Frequently Asked Questions</h2>
-      <details>
-        <summary>Can someone copy-paste text underneath OpenPDF redactions?</summary>
-        <p>No. OpenPDF rasterizes redacted pages onto fresh bitmaps and strips PDF metadata...</p>
-      </details>
-    </section>
-
-    <!-- 5. Crawlable All-Tools Internal Link Hub (Flat 1-Hop Crawl Depth) -->
-    <section aria-labelledby="all-tools-heading">
-      <h2 id="all-tools-heading">Explore All 17 Free Client-Side OpenPDF Tools</h2>
-      <nav aria-label="All OpenPDF Tools">
-        <ul>
-          <li><a href="/merge-pdf/">Merge PDF</a></li>
-          <!-- ...all 17 tool <a href> anchors... -->
-        </ul>
-      </nav>
-    </section>
-  </main>
-
-  <footer>
-    <!-- Open-source GitHub repo link, Zero-Upload Privacy Pledge & CLI reference -->
-  </footer>
+        <!-- 5. Crawlable All-Tools Internal Link Hub (Flat 1-Hop Crawl Depth) -->
+        <section aria-labelledby="all-tools-heading">
+          <h2 id="all-tools-heading">Explore All 17 Free Client-Side OpenPDF Tools</h2>
+          <nav aria-label="All OpenPDF Tools">
+            <ul>
+              <li><a href="/JPG-To-PDF-Converter/merge-pdf/">Merge PDF</a></li>
+              <!-- ...all 17 tool <a href> anchors... -->
+            </ul>
+          </nav>
+        </section>
+      </main>
+    </div>
+  </div>
 </body>
 ```
 
 ### Heading & Link Invariants
-1. **Exactly One `<h1>` Per Page:** Every pre-rendered route has a single, unique `<h1>` matching that route's primary user intent (`Merge PDF Files Online — Free, Unlimited & Private`, `Unlock PDF in Browser — Zero Uploads`, etc.). Subsections use `<h2>` and `<h3>` sequentially without skipping heading levels.
-2. **Real `<a href="...">` Anchors for Navigation:** Every tool card in the **All-Tools Hub**, header navigation, and related-tools footer renders as a standard `<a href="/<tool-slug>/">` element (enhanced with client-side router click handling for instant SPA transitions while preserving `Cmd/Ctrl+Click` new-tab behavior and 100% Googlebot link discovery).
-3. **Native `<details>` / `<summary>` FAQ Accordion:** Using semantic HTML5 `<details>` elements makes FAQ answers immediately crawlable in raw HTML without requiring crawler interaction while remaining keyboard-accessible out of the box.
+1. **Exactly One `<h1>` Per Page & Zero `<footer>` Clutter:** Every pre-rendered route has a single, unique `<h1>` matching that route's primary user intent (`Merge PDF Files Online — Free, Unlimited & Private`, `Unlock PDF in Browser — Zero Uploads`, etc.) with sequential `<h2>`/`<h3>` subsections and zero `<footer>` elements anywhere in the DOM.
+2. **Real `<a href="...">` Anchors for Navigation:** Every tool card in the **All-Tools Hub** and quick tool switcher renders as a standard `<a href="/JPG-To-PDF-Converter/<tool-slug>/">` element (enhanced with client-side router click handling for instant SPA transitions while preserving `Cmd/Ctrl+Click` new-tab behavior and 100% Googlebot link discovery).
+3. **Native `<details>` / `<summary>` FAQ Markup:** Pre-rendered `<details>` elements make FAQ answers immediately crawlable in raw HTML without requiring crawler interaction.
 
 ---
 
@@ -176,9 +173,9 @@ Every one of the 18 static HTML entrypoints (`dist/index.html` + `dist/<tool-slu
   <link rel="alternate" type="text/markdown" href="https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/compress-pdf.md" />
 
   <!-- Brand Icons & PWA Manifest -->
-  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-  <link rel="manifest" href="/manifest.webmanifest" />
-  <meta name="theme-color" content="#dc2626" />
+  <link rel="icon" type="image/svg+xml" href="/JPG-To-PDF-Converter/favicon.svg" />
+  <link rel="manifest" href="/JPG-To-PDF-Converter/manifest.webmanifest" />
+  <meta name="theme-color" content="#f8fafc" />
 
   <!-- Open Graph (Facebook, LinkedIn, Slack, Discord, iMessage) -->
   <meta property="og:type" content="website" />

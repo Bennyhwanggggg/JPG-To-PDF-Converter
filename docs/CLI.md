@@ -1,6 +1,9 @@
 # `imgpdf` CLI Architecture & Reference
 
-`imgpdf` (invocable via `imgpdf`, `jpg2pdf`, `python -m imgpdf`, or `python main.py`) is a cross-platform, 100% local Python toolkit for multi-format `Image <-> PDF` conversion and structural PDF manipulation. Every dependency (`Pillow`, `pypdf`, `PyMuPDF`, `pillow-heif`) installs from prebuilt binary wheels with zero OS-level packages required.
+> **Companion Live Web App:** [https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/) (17 100%-client-side PDF & image tools — zero server uploads, offline PWA)  
+> **Related Docs:** [README](../README.md) · [Agent Guide (`AGENTS.md`)](../AGENTS.md) · [Web Studio (`WEB_STUDIO.md`)](./WEB_STUDIO.md) · [Offline PWA (`PWA_OFFLINE.md`)](./PWA_OFFLINE.md) · [Agent-First Design (`AGENTIC_DESIGN.md`)](./AGENTIC_DESIGN.md) · [SEO Strategy (`SEO_STRATEGY.md`)](./SEO_STRATEGY.md) · [Mobile UX (`MOBILE_UX.md`)](./MOBILE_UX.md) · [Architecture (`ARCHITECTURE.md`)](./ARCHITECTURE.md) · [Testing (`TESTING.md`)](./TESTING.md) · [Changelog (`CHANGELOG.md`)](./CHANGELOG.md)
+
+`imgpdf` (invocable via `imgpdf`, `jpg2pdf`, `python -m imgpdf`, or `python main.py`) is a cross-platform, 100% local Python toolkit for multi-format `Image <-> PDF` conversion and structural PDF manipulation, complementing the browser-based **OpenPDF Web Studio** at [https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/). Every dependency (`Pillow`, `pypdf`, `PyMuPDF`, `pillow-heif`) installs from prebuilt binary wheels with zero OS-level packages required.
 
 ---
 
