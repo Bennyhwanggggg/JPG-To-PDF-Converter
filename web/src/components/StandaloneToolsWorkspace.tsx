@@ -27,9 +27,15 @@ import {
   VideoOff,
 } from 'lucide-react';
 import { formatBytes } from '../lib/fileShare';
+import { CorruptDocumentError, UnsupportedFormatError } from '../lib/errors';
 import { decodeImageFrames, detectFileFormat } from '../lib/imageCodecs';
 import { getToolMeta } from '../lib/openpdfCatalog';
 import { sanitizeOutputStem } from '../lib/pageRanges';
+import {
+  hasPdfMagicHeader,
+  readBlobBytes,
+  validateOpenablePdfFile,
+} from '../lib/pdfEngine';
 import {
   UnlockPdfError,
   clampViewportScale,
@@ -163,19 +169,100 @@ const HTML_TEMPLATES: Record<'invoice' | 'resume' | 'report', { label: string; h
   },
 };
 
-function sanitizeHtmlForPreview(rawHtml: string): string {
-  const safe = rawHtml
-    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
-    .replace(/<(iframe|object|embed|applet|meta)\b[^>]*>/gi, '')
-    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    .replace(/(href|src)\s*=\s*(["'])\s*javascript:[^"']*\2/gi, '$1="#"');
-  return `<style>
+const FORBIDDEN_PREVIEW_TAGS =
+  'script,iframe,frame,frameset,object,embed,applet,base,meta,link,noscript,portal,template,audio,video,source,track';
+
+const URL_BEARING_ATTRS = new Set([
+  'href',
+  'src',
+  'xlink:href',
+  'action',
+  'formaction',
+  'poster',
+  'background',
+  'data',
+]);
+
+function sanitizeCssRulesForPreview(css: string): string {
+  return css
+    .replace(/@import\b[^;]*;?/gi, '')
+    .replace(/expression\s*\([^)]*\)/gi, '')
+    .replace(/url\s*\(\s*(['"]?)\s*(?!data:image\/)[^)]*\1\s*\)/gi, 'none');
+}
+
+export function sanitizeHtmlForPreview(rawHtml: string): string {
+  let bodyMarkup = '';
+  let extraStyles = '';
+
+  if (typeof DOMParser !== 'undefined') {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(rawHtml ?? '', 'text/html');
+    doc.querySelectorAll(FORBIDDEN_PREVIEW_TAGS).forEach((el) => el.remove());
+
+    doc.querySelectorAll('style').forEach((styleEl) => {
+      extraStyles += `\n${sanitizeCssRulesForPreview(styleEl.textContent ?? '')}`;
+      styleEl.remove();
+    });
+
+    const allElements = doc.body ? Array.from(doc.body.querySelectorAll('*')) : [];
+    for (const el of allElements) {
+      for (const attr of Array.from(el.attributes)) {
+        const attrName = attr.name.toLowerCase();
+        if (attrName.startsWith('on') || attrName === 'srcdoc') {
+          el.removeAttribute(attr.name);
+          continue;
+        }
+        if (attrName === 'style') {
+          el.setAttribute('style', sanitizeCssRulesForPreview(attr.value));
+          continue;
+        }
+        if (URL_BEARING_ATTRS.has(attrName)) {
+          const compact = attr.value.replace(/[\u0000-\u0020]+/g, '').toLowerCase();
+          if (
+            compact.startsWith('javascript:') ||
+            compact.startsWith('vbscript:') ||
+            compact.startsWith('data:text/') ||
+            compact.startsWith('data:application/')
+          ) {
+            el.setAttribute(attr.name, '#');
+            continue;
+          }
+          if (
+            (attrName === 'src' || attrName === 'poster' || attrName === 'background' || attrName === 'data') &&
+            !compact.startsWith('data:image/')
+          ) {
+            el.removeAttribute(attr.name);
+          }
+        }
+      }
+    }
+    bodyMarkup = doc.body?.innerHTML ?? '';
+  } else {
+    bodyMarkup = (rawHtml ?? '')
+      .replace(/<script\b[\s\S]*?(?:<\/script>|$)/gi, '')
+      .replace(/<(iframe|frame|frameset|object|embed|applet|meta|link|base)\b[^>]*>/gi, '')
+      .replace(/[\s/]+on[a-z0-9_-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+      .replace(/(href|src|action)\s*=\s*(["']?)\s*(?:javascript|vbscript|data:text\/html)[^"'\s>]*\2/gi, '$1="#"');
+  }
+
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:;"><style>
     :root { font-family: system-ui, -apple-system, sans-serif; color: #0f172a; line-height: 1.55; }
     body { margin: 20px; background: #fff; color: #0f172a; overflow-wrap: anywhere; }
     table { width: 100%; border-collapse: collapse; margin: 10px 0; }
     th, td { border: 1px solid #cbd5e1; padding: 7px 9px; text-align: left; font-size: 13px; }
     th { background: #f1f5f9; }
-  </style>${safe}`;
+    ${extraStyles}
+  </style></head><body>${bodyMarkup}</body></html>`;
+}
+
+function clampFiniteInt(val: number, min: number, max: number, fallback: number): number {
+  if (!Number.isFinite(val)) return fallback;
+  return Math.max(min, Math.min(max, Math.trunc(val)));
+}
+
+function clampFiniteNumber(val: number, min: number, max: number, fallback: number): number {
+  if (!Number.isFinite(val)) return fallback;
+  return Math.max(min, Math.min(max, val));
 }
 
 function rgbaToDataUrl(rgba: Uint8ClampedArray | Uint8Array, w: number, h: number): string {
@@ -232,6 +319,7 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
   const compareInputBRef = useRef<HTMLInputElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
+  const busyRef = useRef<boolean>(false);
 
   const [isBusy, setIsBusy] = useState(false);
 
@@ -473,18 +561,92 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
   const handleSelectSinglePdf = async (file: File, options?: { isSampleLocked?: boolean }) => {
     setIsBusy(true);
     try {
-      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (toolSlug === 'unlock-pdf') {
+        if (file.size === 0) {
+          throw new CorruptDocumentError(file.name, 'file is empty (0 bytes)');
+        }
+        const bytes = await readBlobBytes(file);
+        const detected = detectFileFormat(bytes, file.name, file.type);
+        if (!detected) {
+          throw new UnsupportedFormatError(file.name);
+        }
+        if (!hasPdfMagicHeader(bytes)) {
+          if (detected === 'pdf') {
+            throw new CorruptDocumentError(file.name, 'missing %PDF- file header');
+          }
+          throw new Error(
+            `"${file.name}" is a ${detected.toUpperCase()} image, not a PDF. Choose a .pdf document to unlock.`,
+          );
+        }
+
+        // Probe encryption / structural validity before replacing active PDF state
+        try {
+          let wasInputEncrypted = false;
+          try {
+            const probe = await PDFDocument.load(bytes, { updateMetadata: false });
+            wasInputEncrypted = probe.isEncrypted;
+          } catch {
+            wasInputEncrypted = true;
+          }
+          const unlocked = await unlockPdfBytes(bytes, '');
+          onError('');
+          setPdfName(file.name);
+          setPdfBytes(bytes);
+          setPresetCache({});
+          setUnlockPassword('');
+          setUnlockErrorMsg(null);
+          setUnlockNeedsPassword(false);
+          setIsSampleLockedPdf(Boolean(options?.isSampleLocked));
+          setUnlockedCleanBytes(unlocked.bytes);
+          setUnlockedPageCount(unlocked.pageCount);
+          setUnlockStatusKind(wasInputEncrypted ? 'owner-stripped' : 'already-unlocked');
+        } catch (err) {
+          if (err instanceof UnlockPdfError && err.code === 'PASSWORD_REQUIRED') {
+            onError('');
+            setPdfName(file.name);
+            setPdfBytes(bytes);
+            setPresetCache({});
+            setUnlockPassword('');
+            setUnlockErrorMsg(null);
+            setUnlockedCleanBytes(null);
+            setIsSampleLockedPdf(Boolean(options?.isSampleLocked));
+            setUnlockStatusKind('idle');
+            setUnlockNeedsPassword(true);
+          } else {
+            throw err;
+          }
+        }
+        return;
+      }
+
+      const { bytes, pageCount } = await validateOpenablePdfFile(file);
+      onError('');
       setPdfName(file.name);
       setPdfBytes(bytes);
+      setLoadedPdfPageCount(Math.max(1, pageCount));
       setPresetCache({});
       setUnlockPassword('');
       setUnlockErrorMsg(null);
+      await onSyncSharedPdf(file);
+    } catch (err) {
+      onError(err instanceof Error ? err.message : 'Could not open PDF file.');
+    } finally {
+      setIsBusy(false);
+    }
+  };
 
-      if (toolSlug === 'unlock-pdf') {
-        await inspectLoadedPdfForUnlock(bytes, Boolean(options?.isSampleLocked));
+  const handleSelectComparePdf = async (slot: 'a' | 'b', file: File) => {
+    setIsBusy(true);
+    try {
+      const { bytes } = await validateOpenablePdfFile(file);
+      onError('');
+      if (slot === 'a') {
+        setDocA({ name: file.name, bytes });
       } else {
-        await onSyncSharedPdf(file);
+        setDocB({ name: file.name, bytes });
       }
+    } catch (err) {
+      onError(err instanceof Error ? err.message : 'Could not open PDF for comparison.');
     } finally {
       setIsBusy(false);
     }
@@ -511,7 +673,8 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
   };
 
   const handleRunCompress = async () => {
-    if (!pdfBytes) return;
+    if (!pdfBytes || busyRef.current) return;
+    busyRef.current = true;
     setIsBusy(true);
     try {
       const res =
@@ -528,12 +691,13 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
     } catch (err) {
       onError(err instanceof Error ? err.message : 'Compression failed.');
     } finally {
+      busyRef.current = false;
       setIsBusy(false);
     }
   };
 
   const handleRunUnlock = async () => {
-    if (!pdfBytes) return;
+    if (!pdfBytes || busyRef.current) return;
     const stem = sanitizeOutputStem(pdfName.replace(/\.[^.]+$/, ''), 'openpdf');
 
     if (
@@ -554,6 +718,7 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
       return;
     }
 
+    busyRef.current = true;
     setIsBusy(true);
     setUnlockErrorMsg(null);
     try {
@@ -578,12 +743,14 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
         setUnlockErrorMsg(err instanceof Error ? err.message : 'Unable to unlock PDF.');
       }
     } finally {
+      busyRef.current = false;
       setIsBusy(false);
     }
   };
 
   const handleRunRotateExport = async () => {
-    if (!pdfBytes) return;
+    if (!pdfBytes || busyRef.current) return;
+    busyRef.current = true;
     setIsBusy(true);
     try {
       const out =
@@ -600,12 +767,14 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
     } catch (err) {
       onError(err instanceof Error ? err.message : 'Rotation failed.');
     } finally {
+      busyRef.current = false;
       setIsBusy(false);
     }
   };
 
   const handleRunPageNumbersExport = async () => {
-    if (!pdfBytes) return;
+    if (!pdfBytes || busyRef.current) return;
+    busyRef.current = true;
     setIsBusy(true);
     try {
       const out = await stampPageNumbers(pdfBytes, {
@@ -627,12 +796,14 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
     } catch (err) {
       onError(err instanceof Error ? err.message : 'Page numbering failed.');
     } finally {
+      busyRef.current = false;
       setIsBusy(false);
     }
   };
 
   const handleRunWatermarkExport = async () => {
-    if (!pdfBytes) return;
+    if (!pdfBytes || busyRef.current) return;
+    busyRef.current = true;
     setIsBusy(true);
     try {
       const out = await stampWatermark(pdfBytes, {
@@ -654,6 +825,7 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
     } catch (err) {
       onError(err instanceof Error ? err.message : 'Watermark failed.');
     } finally {
+      busyRef.current = false;
       setIsBusy(false);
     }
   };
@@ -696,7 +868,10 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
           }
         }
       }
-      setScans((prev) => [...prev, ...added]);
+      if (added.length > 0) {
+        onError('');
+        setScans((prev) => [...prev, ...added]);
+      }
     } catch (err) {
       onError(err instanceof Error ? err.message : 'Unable to decode scan photo.');
     } finally {
@@ -723,7 +898,8 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
   };
 
   const handleExportScans = async () => {
-    if (scans.length === 0) return;
+    if (scans.length === 0 || busyRef.current) return;
+    busyRef.current = true;
     setIsBusy(true);
     try {
       const doc = await PDFDocument.create();
@@ -758,6 +934,7 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
     } catch (err) {
       onError(err instanceof Error ? err.message : 'Scan export failed.');
     } finally {
+      busyRef.current = false;
       setIsBusy(false);
     }
   };
@@ -765,12 +942,14 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
   const sanitizedPreviewDoc = useMemo(() => sanitizeHtmlForPreview(htmlCode), [htmlCode]);
 
   const handleExportHtmlPdf = async () => {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setIsBusy(true);
     try {
       const out = await convertHtmlToPdfBytes(htmlCode, {
         pageSize: htmlPageSize,
         orientation: htmlOrientation,
-        marginPt: htmlMarginPt,
+        marginPt: clampFiniteNumber(htmlMarginPt, 18, 120, 44),
         title: 'OpenPDF HTML Export',
       });
       onExportComplete({
@@ -782,6 +961,7 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
     } catch (err) {
       onError(err instanceof Error ? err.message : 'HTML to PDF failed.');
     } finally {
+      busyRef.current = false;
       setIsBusy(false);
     }
   };
@@ -862,10 +1042,10 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
             }
             if (!cancelled) setVisualDiffPreviews(previews);
           } finally {
-            if (pA) await pA.destroy();
-            if (pB) await pB.destroy();
-            await tA.destroy();
-            await tB.destroy();
+            if (pA) await pA.destroy().catch(() => {});
+            if (pB) await pB.destroy().catch(() => {});
+            await tA.destroy().catch(() => {});
+            await tB.destroy().catch(() => {});
           }
         }
       } catch (err) {
@@ -881,7 +1061,8 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
   }, [docA, docB, onError, toolSlug]);
 
   const handleExportCompareReport = async () => {
-    if (!comparison) return;
+    if (!comparison || busyRef.current) return;
+    busyRef.current = true;
     setIsBusy(true);
     try {
       const out = await buildComparisonReportPdf(comparison, {
@@ -895,6 +1076,7 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
         summary: `${comparison.overallSimilarityPercent}% similarity • ${comparison.changedPagesCount} changed page(s)`,
       });
     } finally {
+      busyRef.current = false;
       setIsBusy(false);
     }
   };
@@ -912,7 +1094,35 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
   }, [comparePageFilter, comparison]);
 
   return (
-    <div className={`space-y-5 ${hasMobileStickyDock ? 'pb-20' : ''}`}>
+    <div
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes('Files')) return;
+        e.preventDefault();
+        e.stopPropagation();
+      }}
+      onDrop={(e) => {
+        if (!e.dataTransfer.types.includes('Files')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const dropped = Array.from(e.dataTransfer.files ?? []);
+        if (dropped.length === 0) return;
+        if (acceptsSharedSinglePdf) {
+          void handleSelectSinglePdf(dropped[0]);
+        } else if (toolSlug === 'compare-pdf') {
+          if (dropped.length >= 2) {
+            void handleSelectComparePdf('a', dropped[0]);
+            void handleSelectComparePdf('b', dropped[1]);
+          } else {
+            void handleSelectComparePdf(docA ? 'b' : 'a', dropped[0]);
+          }
+        } else if (toolSlug === 'pdf-scanner') {
+          void addScanFiles(dropped);
+        } else if (toolSlug === 'html-to-pdf') {
+          void dropped[0].text().then((txt) => setHtmlCode(txt));
+        }
+      }}
+      className={`space-y-5 ${hasMobileStickyDock ? 'pb-20' : ''}`}
+    >
       <input
         ref={pdfInputRef}
         type="file"
@@ -1503,8 +1713,11 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
                 data-testid="input-pagenum-start"
                 type="number"
                 min={1}
+                max={10000}
                 value={pnStartPage}
-                onChange={(e) => setPnStartPage(Math.max(1, Number(e.target.value) || 1))}
+                onChange={(e) =>
+                  setPnStartPage(clampFiniteInt(Number(e.target.value), 1, 10000, 1))
+                }
                 className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-base lg:text-xs dark:border-slate-700 dark:bg-slate-800"
               />
             </div>
@@ -1514,10 +1727,14 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
               </label>
               <input
                 id="pn-first-num"
+                data-testid="input-pagenum-first-number"
                 type="number"
                 min={1}
+                max={1000000}
                 value={pnStartNumber}
-                onChange={(e) => setPnStartNumber(Math.max(1, Number(e.target.value) || 1))}
+                onChange={(e) =>
+                  setPnStartNumber(clampFiniteInt(Number(e.target.value), 1, 1000000, 1))
+                }
                 className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-base lg:text-xs dark:border-slate-700 dark:bg-slate-800"
               />
             </div>
@@ -1526,19 +1743,25 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
           <div className="grid grid-cols-3 gap-2">
             <input
               type="number"
+              data-testid="input-pagenum-font-size"
               min={8}
               max={32}
               value={pnFontSize}
-              onChange={(e) => setPnFontSize(Number(e.target.value) || 11)}
+              onChange={(e) =>
+                setPnFontSize(clampFiniteNumber(Number(e.target.value), 6, 72, 11))
+              }
               aria-label="Font size"
               className="min-h-[44px] rounded-xl border border-slate-200 bg-slate-50 px-3 text-base lg:text-xs dark:border-slate-700 dark:bg-slate-800"
             />
             <input
               type="number"
+              data-testid="input-pagenum-margin"
               min={10}
               max={96}
               value={pnMarginPt}
-              onChange={(e) => setPnMarginPt(Number(e.target.value) || 24)}
+              onChange={(e) =>
+                setPnMarginPt(clampFiniteNumber(Number(e.target.value), 4, 144, 24))
+              }
               aria-label="Margin pt"
               className="min-h-[44px] rounded-xl border border-slate-200 bg-slate-50 px-3 text-base lg:text-xs dark:border-slate-700 dark:bg-slate-800"
             />
@@ -1635,7 +1858,20 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
                 accept="image/png,image/jpeg"
                 onChange={async (e) => {
                   const f = e.target.files?.[0];
-                  if (f) setWmLogoBytes(new Uint8Array(await f.arrayBuffer()));
+                  e.target.value = '';
+                  if (!f) return;
+                  if (f.size === 0) {
+                    onError(`"${f.name}" is empty (0 bytes). Please upload a valid PNG or JPG logo.`);
+                    return;
+                  }
+                  const raw = await readBlobBytes(f);
+                  const fmt = detectFileFormat(raw, f.name, f.type);
+                  if (fmt !== 'png' && fmt !== 'jpeg') {
+                    onError(`"${f.name}" is not a valid PNG or JPG image.`);
+                    return;
+                  }
+                  onError('');
+                  setWmLogoBytes(raw);
                 }}
                 className="sr-only"
               />
@@ -1679,10 +1915,14 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
               </span>
               <input
                 type="range"
+                data-testid="input-watermark-opacity"
+                aria-label="Watermark opacity"
                 min={8}
                 max={95}
                 value={Math.round(wmOpacity * 100)}
-                onChange={(e) => setWmOpacity(Number(e.target.value) / 100)}
+                onChange={(e) =>
+                  setWmOpacity(clampFiniteNumber(Number(e.target.value) / 100, 0.05, 1, 0.24))
+                }
                 className="w-full accent-indigo-600"
               />
             </div>
@@ -1690,10 +1930,14 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
               <span className="block text-[11px] font-semibold">Angle ({wmAngle}°)</span>
               <input
                 type="range"
+                data-testid="input-watermark-angle"
+                aria-label="Watermark rotation angle"
                 min={-90}
                 max={90}
                 value={wmAngle}
-                onChange={(e) => setWmAngle(Number(e.target.value))}
+                onChange={(e) =>
+                  setWmAngle(clampFiniteNumber(Number(e.target.value), -180, 180, -35))
+                }
                 className="w-full accent-indigo-600"
               />
             </div>
@@ -1701,10 +1945,14 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
               <span className="block text-[11px] font-semibold">Size ({wmFontSize} pt)</span>
               <input
                 type="range"
+                data-testid="input-watermark-fontsize"
+                aria-label="Watermark font size"
                 min={16}
                 max={96}
                 value={wmFontSize}
-                onChange={(e) => setWmFontSize(Number(e.target.value))}
+                onChange={(e) =>
+                  setWmFontSize(clampFiniteNumber(Number(e.target.value), 8, 144, 44))
+                }
                 className="w-full accent-indigo-600"
               />
             </div>
@@ -2141,6 +2389,7 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
                 title="Sandboxed HTML Preview"
                 data-testid="html-preview-iframe"
                 sandbox=""
+                referrerPolicy="no-referrer"
                 srcDoc={sanitizedPreviewDoc}
                 className="h-[370px] w-full rounded-2xl border border-slate-200 bg-white dark:border-slate-800"
               />
@@ -2158,10 +2407,10 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
             data-testid="compare-input-a"
             data-agent-file-input="primary"
             accept=".pdf,application/pdf"
-            onChange={async (e) => {
+            onChange={(e) => {
               const f = e.target.files?.[0];
-              if (f) setDocA({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) });
               e.target.value = '';
+              if (f) void handleSelectComparePdf('a', f);
             }}
             className="sr-only"
           />
@@ -2171,10 +2420,10 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
             data-testid="compare-input-b"
             data-agent-file-input="secondary"
             accept=".pdf,application/pdf"
-            onChange={async (e) => {
+            onChange={(e) => {
               const f = e.target.files?.[0];
-              if (f) setDocB({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) });
               e.target.value = '';
+              if (f) void handleSelectComparePdf('b', f);
             }}
             className="sr-only"
           />
@@ -2199,6 +2448,7 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
                 disabled={isBusy}
                 onClick={async () => {
                   const { fileA, fileB, bytesA, bytesB } = await generateSampleComparePair();
+                  onError('');
                   setDocA({ name: fileA.name, bytes: bytesA });
                   setDocB({ name: fileB.name, bytes: bytesB });
                 }}
@@ -2214,6 +2464,16 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
                 type="button"
                 data-testid="compare-dropzone-a"
                 onClick={() => compareInputARef.current?.click()}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  const f = e.dataTransfer.files?.[0];
+                  if (f) void handleSelectComparePdf('a', f);
+                }}
                 className="flex min-h-24 flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50/70 p-4 text-center dark:border-slate-700 dark:bg-slate-950/50"
               >
                 <span className="text-xs font-extrabold">Original PDF A</span>
@@ -2225,6 +2485,16 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
                 type="button"
                 data-testid="compare-dropzone-b"
                 onClick={() => compareInputBRef.current?.click()}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  const f = e.dataTransfer.files?.[0];
+                  if (f) void handleSelectComparePdf('b', f);
+                }}
                 className="flex min-h-24 flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50/70 p-4 text-center dark:border-slate-700 dark:bg-slate-950/50"
               >
                 <span className="text-xs font-extrabold">Revised PDF B</span>

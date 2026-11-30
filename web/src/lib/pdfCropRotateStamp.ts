@@ -286,7 +286,8 @@ export interface StampPageNumbersOptions {
 }
 
 export function toRomanNumeral(value: number, uppercase: boolean = true): string {
-  const n = Math.max(1, Math.min(3999, Math.floor(value)));
+  const safeInput = Number.isFinite(value) ? value : 1;
+  const n = Math.max(1, Math.min(3999, Math.floor(safeInput)));
   const pairs: Array<[number, string]> = [
     [1000, 'M'],
     [900, 'CM'],
@@ -350,10 +351,20 @@ export async function stampPageNumbers(
 
   const position: PageNumberPosition = options.position ?? 'bottom-center';
   const format: PageNumberFormatStyle = options.format ?? 'page-x-of-n';
-  const startPage = Math.max(1, Math.floor(options.startPage ?? 1));
-  const startNumber = Math.max(1, Math.floor(options.startNumber ?? 1));
-  const fontSize = Math.max(6, Math.min(72, options.fontSize ?? 10));
-  const marginPt = Math.max(4, options.marginPt ?? 24);
+  const rawStartPage = options.startPage ?? 1;
+  const startPage = Math.max(
+    1,
+    Math.min(100_000, Math.floor(Number.isFinite(rawStartPage) ? rawStartPage : 1)),
+  );
+  const rawStartNumber = options.startNumber ?? 1;
+  const startNumber = Math.max(
+    1,
+    Math.min(1_000_000, Math.floor(Number.isFinite(rawStartNumber) ? rawStartNumber : 1)),
+  );
+  const rawFontSize = options.fontSize ?? 10;
+  const fontSize = Math.max(6, Math.min(72, Number.isFinite(rawFontSize) ? rawFontSize : 10));
+  const rawMarginPt = options.marginPt ?? 24;
+  const marginPt = Math.max(4, Math.min(144, Number.isFinite(rawMarginPt) ? rawMarginPt : 24));
   const [r, g, b] = parseHexToRgb01(options.color, [0.2, 0.25, 0.33]);
   const textColor = rgb(r, g, b);
 
@@ -500,10 +511,13 @@ export async function stampWatermark(
   const pages = doc.getPages();
 
   const placement: WatermarkPlacement = options.placement ?? 'diagonal';
-  const opacity = Math.max(0.05, Math.min(1, options.opacity ?? 0.22));
+  const rawOpacity = options.opacity ?? 0.22;
+  const opacity = Math.max(0.05, Math.min(1, Number.isFinite(rawOpacity) ? rawOpacity : 0.22));
   const defaultRot = placement === 'diagonal' || placement === 'tile' ? 35 : 0;
-  const rotationDeg = options.rotationDeg ?? defaultRot;
-  const marginPt = Math.max(8, options.marginPt ?? 28);
+  const rawRot = options.rotationDeg ?? defaultRot;
+  const rotationDeg = Number.isFinite(rawRot) ? ((rawRot % 360) + 360) % 360 : defaultRot;
+  const rawMarginPt = options.marginPt ?? 28;
+  const marginPt = Math.max(8, Math.min(144, Number.isFinite(rawMarginPt) ? rawMarginPt : 28));
   const targetSet = options.pageIndices ? new Set(options.pageIndices) : null;
 
   const embeddedImage = hasImage
@@ -515,8 +529,10 @@ export async function stampWatermark(
         options.bold !== false ? StandardFonts.HelveticaBold : StandardFonts.Helvetica,
       )
     : null;
-  const safeText = hasText && font ? toWinAnsiSafe(options.text ?? '', font) : '';
-  const fontSize = Math.max(8, Math.min(200, options.fontSize ?? 48));
+  const safeText =
+    hasText && font ? toWinAnsiSafe((options.text ?? '').slice(0, 500), font) : '';
+  const rawFontSize = options.fontSize ?? 48;
+  const fontSize = Math.max(8, Math.min(200, Number.isFinite(rawFontSize) ? rawFontSize : 48));
   const [r, g, b] = parseHexToRgb01(options.color, [0.75, 0.12, 0.15]);
   const textColor = rgb(r, g, b);
 

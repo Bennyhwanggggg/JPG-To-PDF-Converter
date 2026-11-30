@@ -23,6 +23,7 @@ import {
   useUndoRedoHistory,
 } from './canvasHistory';
 import {
+  cancelCanvasPdfRender,
   openPdfJsDocument,
   renderPdfPageOntoCanvas,
 } from './pdfCanvasRenderer';
@@ -49,7 +50,10 @@ function nextSigId(): string {
 }
 
 function clamp(val: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, val));
+  const safeMin = Number.isFinite(min) ? min : 0;
+  const safeMax = Number.isFinite(max) ? Math.max(safeMin, max) : safeMin;
+  if (!Number.isFinite(val)) return safeMin;
+  return Math.max(safeMin, Math.min(safeMax, val));
 }
 
 function todayIsoDate(): string {
@@ -112,7 +116,7 @@ export const SignPdfStudio: React.FC<SignPdfStudioProps> = ({
     openPdfJsDocument(pdfBytes)
       .then((doc) => {
         if (cancelled) {
-          void doc.destroy();
+          void doc.destroy().catch(() => {});
           return;
         }
         openedDoc = doc;
@@ -129,13 +133,14 @@ export const SignPdfStudio: React.FC<SignPdfStudioProps> = ({
     return () => {
       cancelled = true;
       if (openedDoc) {
-        void openedDoc.destroy();
+        void openedDoc.destroy().catch(() => {});
       }
     };
   }, [pdfBytes, reset]);
 
   useEffect(() => {
     let cancelled = false;
+    const abortController = new AbortController();
     const canvas = pageCanvasRef.current;
     if (!pdfDoc || !canvas) return;
 
@@ -144,7 +149,7 @@ export const SignPdfStudio: React.FC<SignPdfStudioProps> = ({
       Math.round(pageStageRef.current?.clientWidth || 780)
     );
 
-    renderPdfPageOntoCanvas(pdfDoc, currentPage, canvas, desiredWidth)
+    renderPdfPageOntoCanvas(pdfDoc, currentPage, canvas, desiredWidth, abortController.signal)
       .then((metrics) => {
         if (!cancelled) {
           setPageSizePt({
@@ -157,6 +162,8 @@ export const SignPdfStudio: React.FC<SignPdfStudioProps> = ({
 
     return () => {
       cancelled = true;
+      abortController.abort();
+      cancelCanvasPdfRender(canvas);
     };
   }, [pdfDoc, currentPage]);
 

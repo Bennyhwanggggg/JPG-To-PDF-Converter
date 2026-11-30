@@ -123,4 +123,12 @@ jobs:
         env:
           CI: "true"
           VITE_BASE_PATH: /JPG-To-PDF-Converter/
-        run: npm run test:e2e
+        run: npm run test:e2e -- --grep-invert "OpenPDF Adversarial Browser Chaos"
+
+      - name: Run Playwright UI chaos & monkey fuzzing suite (e2e/fuzz-ui-chaos.spec.ts)
+        if: steps.check_web.outputs.exists == 'true' && steps.check_e2e.outputs.has_e2e == 'true'
+        working-directory: web
+        env:
+          CI: "true"
+          VITE_BASE_PATH: /JPG-To-PDF-Converter/
+        run: npm run test:chaos

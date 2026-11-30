@@ -13,6 +13,7 @@ import {
   useUndoRedoHistory,
 } from './canvasHistory';
 import {
+  cancelCanvasPdfRender,
   openPdfJsDocument,
   renderPdfPageOntoCanvas,
 } from './pdfCanvasRenderer';
@@ -37,7 +38,10 @@ export interface CropPdfStudioProps {
 }
 
 function clamp(v: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, v));
+  const safeMin = Number.isFinite(min) ? min : 0;
+  const safeMax = Number.isFinite(max) ? Math.max(safeMin, max) : safeMin;
+  if (!Number.isFinite(v)) return safeMin;
+  return Math.max(safeMin, Math.min(safeMax, v));
 }
 
 export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
@@ -92,7 +96,7 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
     openPdfJsDocument(pdfBytes)
       .then((doc) => {
         if (cancelled) {
-          void doc.destroy();
+          void doc.destroy().catch(() => {});
           return;
         }
         docRef = doc;
@@ -108,17 +112,18 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
 
     return () => {
       cancelled = true;
-      if (docRef) void docRef.destroy();
+      if (docRef) void docRef.destroy().catch(() => {});
     };
   }, [pdfBytes, reset]);
 
   useEffect(() => {
     let cancelled = false;
+    const abortController = new AbortController();
     const canvas = canvasRef.current;
     if (!pdfDoc || !canvas) return;
     const desiredW = Math.max(640, Math.round(stageRef.current?.clientWidth || 760));
 
-    renderPdfPageOntoCanvas(pdfDoc, currentPage, canvas, desiredW)
+    renderPdfPageOntoCanvas(pdfDoc, currentPage, canvas, desiredW, abortController.signal)
       .then((m) => {
         if (!cancelled) {
           setPageSizePt({ width: m.pageWidthPt, height: m.pageHeightPt });
@@ -128,6 +133,8 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
 
     return () => {
       cancelled = true;
+      abortController.abort();
+      cancelCanvasPdfRender(canvas);
     };
   }, [pdfDoc, currentPage]);
 

@@ -837,10 +837,19 @@ export async function applyAnnotationsToPdf(
       const safeText = toWinAnsiSafe(t.text ?? '', font);
       if (!safeText.trim()) continue;
 
-      const fontSize = Math.max(6, Math.min(144, t.fontSize ?? 14));
-      const lineHeightRatio = Math.max(1.0, Math.min(2.2, t.lineHeight ?? 1.24));
+      const rawFontSize = t.fontSize ?? 14;
+      const fontSize = Math.max(6, Math.min(144, Number.isFinite(rawFontSize) ? rawFontSize : 14));
+      const rawLineHeight = t.lineHeight ?? 1.24;
+      const lineHeightRatio = Math.max(
+        1.0,
+        Math.min(2.2, Number.isFinite(rawLineHeight) ? rawLineHeight : 1.24)
+      );
       const lineStep = fontSize * lineHeightRatio;
-      const ascentRatio = Math.max(0.7, Math.min(1.05, t.ascentRatio ?? 0.88));
+      const rawAscent = t.ascentRatio ?? 0.88;
+      const ascentRatio = Math.max(
+        0.7,
+        Math.min(1.05, Number.isFinite(rawAscent) ? rawAscent : 0.88)
+      );
       const bgHex = t.backgroundColor ?? t.backgroundColorHex;
       const hasBg = Boolean(bgHex && bgHex !== 'transparent');
       const isReplacement = t.layer === 'source-replacement';
@@ -1185,7 +1194,7 @@ export function renderTypedSignatureDataUrl(
   width: number;
   height: number;
 } | null {
-  const trimmed = text.trim();
+  const trimmed = text.replace(/\u0000/g, '').trim().slice(0, 180);
   if (!trimmed) return null;
 
   const isJsdom =

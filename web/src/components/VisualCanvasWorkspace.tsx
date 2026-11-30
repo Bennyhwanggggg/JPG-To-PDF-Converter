@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { getToolMeta } from '../lib/openpdfCatalog';
 import { sanitizeOutputStem } from '../lib/pageRanges';
+import { validateOpenablePdfFile } from '../lib/pdfEngine';
 import { redactPdfBytes } from '../lib/pdfCompressUnlockRedact';
 import { cropPdfBytes } from '../lib/pdfCropRotateStamp';
 import {
@@ -92,24 +93,6 @@ const VISUAL_EXPORT_META: Record<
     outputSuffix: 'redacted',
   },
 };
-
-async function readPdfFileBytes(file: File): Promise<Uint8Array> {
-  if (typeof file.arrayBuffer === 'function') {
-    const buf = await file.arrayBuffer();
-    if (buf && buf.byteLength > 0) {
-      return new Uint8Array(buf);
-    }
-  }
-  return new Promise<Uint8Array>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const res = reader.result;
-      resolve(res instanceof ArrayBuffer ? new Uint8Array(res) : new Uint8Array(0));
-    };
-    reader.onerror = () => reject(reader.error ?? new Error('Failed to read PDF file'));
-    reader.readAsArrayBuffer(file);
-  });
-}
 
 /**
  * Generates a rich 2-page Multi-Font Showcase PDF containing:
@@ -414,6 +397,8 @@ export function VisualCanvasWorkspace({
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const controlsRef = useRef<HTMLDivElement | null>(null);
+  const exportingRef = useRef<boolean>(false);
+  const loadingSampleRef = useRef<boolean>(false);
   const lastHandedOffIdRef = useRef<string | null>(initialPdf?.id ?? null);
   const syncedLocalFileKeyRef = useRef<string | null>(
     initialPdf ? `${initialPdf.name}:${initialPdf.bytes.byteLength}` : null
@@ -434,28 +419,15 @@ export function VisualCanvasWorkspace({
 
   const handleLoadPdfFile = useCallback(
     async (file: File) => {
-      if (
-        !file.name.toLowerCase().endsWith('.pdf') &&
-        file.type !== 'application/pdf'
-      ) {
-        onToast?.(
-          'error',
-          'PDF file required',
-          'Please choose a .pdf document.'
-        );
-        return;
-      }
       try {
-        const bytes = await readPdfFileBytes(file);
-        if (bytes.byteLength < 8) {
-          throw new Error('Selected PDF file is empty or truncated.');
-        }
+        const { bytes } = await validateOpenablePdfFile(file);
         syncedLocalFileKeyRef.current = `${file.name}:${bytes.byteLength}`;
         setPdfBytes(bytes);
         setPdfName(file.name);
         setEditAnnotations([]);
         setSignPlacements([]);
         setRedactConfig((prev) => ({ ...prev, redactions: [] }));
+        onToast?.('success', 'PDF loaded locally');
         if (onSyncSharedPdf) {
           await onSyncSharedPdf(file);
         }
@@ -471,6 +443,8 @@ export function VisualCanvasWorkspace({
   );
 
   const handleLoadSamplePdf = useCallback(async () => {
+    if (loadingSampleRef.current) return;
+    loadingSampleRef.current = true;
     setIsLoadingSample(true);
     try {
       const sampleBytes = await buildSampleVisualPdfBytes();
@@ -485,6 +459,7 @@ export function VisualCanvasWorkspace({
       setEditAnnotations([]);
       setSignPlacements([]);
       setRedactConfig((prev) => ({ ...prev, redactions: [] }));
+      onToast?.('success', 'Sample PDF loaded');
       if (onSyncSharedPdf) {
         await onSyncSharedPdf(sampleFile);
       }
@@ -495,6 +470,7 @@ export function VisualCanvasWorkspace({
         err instanceof Error ? err.message : 'Unable to generate sample PDF.'
       );
     } finally {
+      loadingSampleRef.current = false;
       setIsLoadingSample(false);
     }
   }, [onSyncSharedPdf, onToast]);
@@ -511,7 +487,8 @@ export function VisualCanvasWorkspace({
   );
 
   const handleExport = useCallback(async () => {
-    if (!pdfBytes || isExporting) return;
+    if (!pdfBytes || isExporting || exportingRef.current) return;
+    exportingRef.current = true;
     setIsExporting(true);
     try {
       const stem =
@@ -564,7 +541,6 @@ export function VisualCanvasWorkspace({
             'Add at least one redaction box',
             'Drag on the page or use Find / PII chips before exporting.'
           );
-          setIsExporting(false);
           return;
         }
         outBytes = await redactPdfBytes(pdfBytes, redactConfig.redactions, {
@@ -587,6 +563,7 @@ export function VisualCanvasWorkspace({
         err instanceof Error ? err.message : 'Unexpected PDF export error.'
       );
     } finally {
+      exportingRef.current = false;
       setIsExporting(false);
     }
   }, [
@@ -621,13 +598,16 @@ export function VisualCanvasWorkspace({
         />
 
         <div
+          data-testid="empty-dropzone"
           onDragOver={(e) => {
             e.preventDefault();
+            e.stopPropagation();
             setIsDragOver(true);
           }}
           onDragLeave={() => setIsDragOver(false)}
           onDrop={(e) => {
             e.preventDefault();
+            e.stopPropagation();
             setIsDragOver(false);
             const file = e.dataTransfer.files?.[0];
             if (file) void handleLoadPdfFile(file);
@@ -681,7 +661,21 @@ export function VisualCanvasWorkspace({
   }
 
   return (
-    <section className="pb-mobile-dock space-y-3">
+    <section
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes('Files')) return;
+        e.preventDefault();
+        e.stopPropagation();
+      }}
+      onDrop={(e) => {
+        if (!e.dataTransfer.types.includes('Files')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const file = e.dataTransfer.files?.[0];
+        if (file) void handleLoadPdfFile(file);
+      }}
+      className="pb-mobile-dock space-y-3"
+    >
       <input
         ref={fileInputRef}
         type="file"

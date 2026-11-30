@@ -103,6 +103,123 @@ function createPlaceholderPdfThumbDataUrl(pageNum: number, width: number, height
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
 
+export function hasPdfMagicHeader(bytes: Uint8Array): boolean {
+  if (!bytes || bytes.length < 5) return false;
+  const limit = Math.min(bytes.length - 4, 1024);
+  for (let i = 0; i < limit; i++) {
+    if (
+      bytes[i] === 0x25 && // %
+      bytes[i + 1] === 0x50 && // P
+      bytes[i + 2] === 0x44 && // D
+      bytes[i + 3] === 0x46 && // F
+      bytes[i + 4] === 0x2d // -
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Validates that a user-selected `File` is a non-empty, unencrypted, structurally valid PDF
+ * before mounting single-document studios (`Edit PDF`, `Sign PDF`, `Crop PDF`, `Redact PDF`,
+ * `Compress PDF`, `Rotate PDF`, `Page Numbers`, `Watermark PDF`, `Compare PDF`).
+ */
+export async function validateOpenablePdfFile(
+  file: File
+): Promise<{ bytes: Uint8Array; pageCount: number }> {
+  if (file.size === 0) {
+    throw new CorruptDocumentError(file.name, 'file is empty (0 bytes)');
+  }
+  const bytes = await readBlobBytes(file);
+  if (bytes.byteLength === 0) {
+    throw new CorruptDocumentError(file.name, 'file is empty (0 bytes)');
+  }
+
+  const detected = detectFileFormat(bytes, file.name, file.type);
+  if (!detected) {
+    throw new UnsupportedFormatError(file.name);
+  }
+  if (!hasPdfMagicHeader(bytes)) {
+    if (detected === 'pdf') {
+      throw new CorruptDocumentError(file.name, 'missing %PDF- file header');
+    }
+    throw new StudioError(
+      'unsupported-format',
+      `"${file.name}" is a ${detected.toUpperCase()} image, not a PDF. Choose a .pdf document (or convert images first in JPG to PDF).`,
+      { filename: file.name }
+    );
+  }
+
+  // Step 1: Fast deterministic structural & encryption check via pdf-lib (< 1ms, zero worker stall)
+  const headSample = new TextDecoder('latin1').decode(
+    bytes.subarray(0, Math.min(bytes.length, 65536))
+  );
+  const tailSample =
+    bytes.length > 65536
+      ? new TextDecoder('latin1').decode(bytes.subarray(bytes.length - 65536))
+      : '';
+  if (/\/Encrypt\b/.test(`${headSample}\n${tailSample}`)) {
+    throw new EncryptedPdfError(file.name);
+  }
+
+  let libPageCount = 0;
+  try {
+    const parsed = await PDFDocument.load(bytes, {
+      throwOnInvalidObject: !hasRealCanvas2D(),
+      updateMetadata: false,
+    });
+    if (parsed.isEncrypted) {
+      throw new EncryptedPdfError(file.name);
+    }
+    libPageCount = parsed.getPageCount();
+    if (libPageCount < 1) {
+      throw new CorruptDocumentError(file.name, 'PDF contains 0 pages');
+    }
+  } catch (err) {
+    if (err instanceof StudioError) throw err;
+    const msg = err instanceof Error ? err.message : String(err);
+    if (/encrypted|password/i.test(msg)) {
+      throw new EncryptedPdfError(file.name);
+    }
+    throw new CorruptDocumentError(file.name, 'truncated or damaged PDF structure');
+  }
+
+  // Step 2: Browser PDF.js worker verification so canvas/raster studios never mount unreadable streams
+  if (hasRealCanvas2D()) {
+    const pdfjs = getPdfJs();
+    const loadingTask = pdfjs.getDocument({
+      data: bytes.slice(),
+      isEvalSupported: false,
+      verbosity: pdfjs.VerbosityLevel?.ERRORS ?? 0,
+    });
+    let pdfDoc: Awaited<typeof loadingTask.promise> | null = null;
+    try {
+      pdfDoc = await loadingTask.promise;
+      if (pdfDoc.numPages < 1) {
+        throw new CorruptDocumentError(file.name, 'PDF contains 0 pages');
+      }
+      return { bytes, pageCount: pdfDoc.numPages };
+    } catch (err) {
+      if (err instanceof StudioError) throw err;
+      const errName = err instanceof Error ? err.name : '';
+      const errMsg = err instanceof Error ? err.message : String(err);
+      if (/PasswordException|password|encrypted/i.test(`${errName} ${errMsg}`)) {
+        throw new EncryptedPdfError(file.name);
+      }
+      throw new CorruptDocumentError(file.name, 'truncated or damaged PDF structure');
+    } finally {
+      if (pdfDoc) {
+        await pdfDoc.destroy().catch(() => {});
+      } else {
+        void loadingTask.destroy().catch(() => {});
+      }
+    }
+  }
+
+  return { bytes, pageCount: libPageCount };
+}
+
 async function importPdfDocument(
   bytes: Uint8Array,
   filename: string

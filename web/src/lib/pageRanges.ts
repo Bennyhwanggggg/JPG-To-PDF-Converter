@@ -170,9 +170,11 @@ export function chunkPageIndices(
 export function sanitizeOutputStem(raw: string, fallback = 'studio-export'): string {
   const withoutExt = raw.trim().replace(/\.(pdf|zip|png|jpe?g|webp)$/i, '');
   const cleaned = withoutExt
-    .replace(/[<>:"/\\|?*\u0000-\u001F]+/g, '-')
+    .replace(/[<>:"/\\|?*\u0000-\u001F\u007F]+/g, '-')
     .replace(/\s+/g, '-')
     .replace(/-+/g, '-')
-    .replace(/^[.-]+|[.-]+$/g, '');
+    .replace(/^[.-]+|[.-]+$/g, '')
+    .slice(0, 120)
+    .replace(/[.-]+$/g, '');
   return cleaned || fallback;
 }
