@@ -6,6 +6,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [3.6.3] - 2026-11-30
+
+### Overview
+**Complete 17-Tool End-to-End User Journeys Suite, Byte-Level Output Verification, CI Gate & Bug Fixes** — adding [`web/e2e/user-journeys-complete.spec.ts`](../web/e2e/user-journeys-complete.spec.ts) (`npm run test:journeys`), [`docs/USER_JOURNEYS.md`](./USER_JOURNEYS.md), and explicit GitHub Actions CI execution across both Chromium Desktop and WebKit Mobile Safari at **[https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/)**, while fixing four real user-flow bugs uncovered during byte-verified journey testing.
+
+### Added
+- **Comprehensive 17-Tool User Journey E2E Suite (`web/e2e/user-journeys-complete.spec.ts`, `web/package.json`, `.github/workflows/ci.yml`):**
+  - Added end-to-end Playwright journeys verifying Hub search/filtering, Light/Dark persistence, Install modal dismissal (`Escape`, close button, backdrop), direct deep-links, `?sample=1` auto-loading, Back/Forward navigation, `404.html` recovery, Mobile Safari (`390×844` & `320×568`), `context.setOffline(true)` Offline PWA reload + conversion, and byte-verified exports across all 17 tools (`merge-pdf` through `compare-pdf`) with `0` `pageerror`, `0` `console.error`, `0` failed assets, and `0` external network requests.
+  - Added `"test:journeys": "playwright test e2e/user-journeys-complete.spec.ts"` to `web/package.json`, wired an explicit `Run Complete User Journeys E2E (e2e/user-journeys-complete.spec.ts)` step into `.github/workflows/ci.yml`, documented full coverage in [`docs/USER_JOURNEYS.md`](./USER_JOURNEYS.md), and added CI enforcement assertions in `scripts/validate_ci_and_docs.py`.
+
+### Fixed
+- **Streamless Blank Page PDF Export Crash (`web/src/App.tsx`, `web/src/lib/pdfEngine.ts`, `web/tests/codecsAndPdfEngine.test.ts`):**
+  - Fixed `"Can't embed page with missing Contents"` when exporting Organise/Merge workspaces containing inserted blank A4 pages (or external PDFs with empty `/Contents`-free pages) in A4/Letter/Legal modes.
+- **Cross-Workspace `Ctrl/Cmd+Z` Undo Listener Collision (`web/src/App.tsx`):**
+  - Scoped `App.tsx`'s global `keydown` Undo/Redo handler strictly to active Page Grid workspaces so pressing `Ctrl/Cmd+Z` inside `Edit PDF`, `Sign PDF`, `Redact PDF`, or `Crop PDF` never mutates background workspace history.
+- **Standalone/Canvas `?sample=1` Deep-Links & Mobile Export Agent Attribute (`web/src/components/StandaloneToolsWorkspace.tsx`, `web/src/components/canvas/RedactPdfStudio.tsx`, `web/src/components/canvas/CropPdfStudio.tsx`):**
+  - Added automatic `?sample=1` loading for `pdf-scanner` and `compare-pdf`, wired URL deep-link query presets (`?filter=`, `?search=`, `?margin=`, `?angle=`, `?position=`, `?format=`, `?watermark=`), and added `data-agent-action="export"` to `btn-mobile-standalone-export` on `< 1024px` viewports.
+
+---
+
 ## [3.6.2] - 2026-11-30
 
 ### Overview

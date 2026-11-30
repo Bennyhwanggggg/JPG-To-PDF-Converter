@@ -23,7 +23,7 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument, rgb } from 'pdf-lib';
 import { InstallAppModal } from './components/InstallAppModal';
 import { InspectorControls } from './components/InspectorControls';
 import { LightboxModal } from './components/LightboxModal';
@@ -516,7 +516,12 @@ export const App: React.FC = () => {
     showToast({ id: `redo-${Date.now()}`, message: `Redid: ${redoneLabel}`, kind: 'info', canUndo: false });
   }, [previewPageId, selectedIds, showToast]);
 
+  const gridShortcutsActive =
+    (activeToolSlug === null && pages.length > 0) ||
+    (activeToolSlug !== null && GRID_TOOL_SLUGS.has(activeToolSlug));
+
   useEffect(() => {
+    if (!gridShortcutsActive) return;
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (
@@ -547,7 +552,7 @@ export const App: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleRedo, handleUndo]);
+  }, [gridShortcutsActive, handleRedo, handleUndo]);
 
   const handleFilesSelected = useCallback(
     async (incoming: FileList | File[], options?: { silent?: boolean }) => {
@@ -618,6 +623,13 @@ export const App: React.FC = () => {
     if (typeof window === 'undefined') return;
     const flag = new URLSearchParams(window.location.search).get('sample')?.toLowerCase();
     if (flag !== '1' && flag !== 'true' && flag !== 'yes') return;
+    if (
+      activeToolSlug === 'pdf-scanner' ||
+      activeToolSlug === 'compare-pdf' ||
+      activeToolSlug === 'html-to-pdf'
+    ) {
+      return;
+    }
     const key = activeToolSlug ?? 'hub';
     if (sampleLoadedKeyRef.current !== key && pages.length === 0) {
       sampleLoadedKeyRef.current = key;
@@ -731,7 +743,14 @@ export const App: React.FC = () => {
   const handleInsertBlankAfter = useCallback(
     async (afterIndex: number) => {
       const blankDoc = await PDFDocument.create();
-      blankDoc.addPage([595.28, 841.89]);
+      const addedBlank = blankDoc.addPage([595.28, 841.89]);
+      addedBlank.drawRectangle({
+        x: 0,
+        y: 0,
+        width: 595.28,
+        height: 841.89,
+        color: rgb(1, 1, 1),
+      });
       const raw = await blankDoc.save();
       const copy = new Uint8Array(raw.byteLength);
       copy.set(raw);

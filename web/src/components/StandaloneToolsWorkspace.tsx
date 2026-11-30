@@ -30,6 +30,7 @@ import { formatBytes } from '../lib/fileShare';
 import { decodeImageFrames, detectFileFormat } from '../lib/imageCodecs';
 import { getToolMeta } from '../lib/openpdfCatalog';
 import { sanitizeOutputStem } from '../lib/pageRanges';
+import { parseUrlDeepLinkParams } from '../lib/urlDeepLinks';
 import {
   UnlockPdfError,
   clampViewportScale,
@@ -279,11 +280,29 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
   const [isSampleLockedPdf, setIsSampleLockedPdf] = useState(false);
 
   // 3. ROTATE / PAGE NUMBERS / WATERMARK
-  const [rotateTarget, setRotateTarget] = useState<RotateTargetFilter>('all');
-  const [rotateDelta, setRotateDelta] = useState<90 | -90 | 180 | 0>(90);
+  const [rotateTarget, setRotateTarget] = useState<RotateTargetFilter>(() =>
+    typeof window !== 'undefined'
+      ? (parseUrlDeepLinkParams(window.location.search).rotationTarget ?? 'all')
+      : 'all',
+  );
+  const [rotateDelta, setRotateDelta] = useState<90 | -90 | 180 | 0>(() => {
+    if (typeof window === 'undefined') return 90;
+    const angle = parseUrlDeepLinkParams(window.location.search).angle;
+    if (angle === 270 || angle === -90) return -90;
+    if (angle === 90 || angle === 180) return angle;
+    return 90;
+  });
 
-  const [pnPosition, setPnPosition] = useState<PageNumberPosition>('bottom-center');
-  const [pnFormat, setPnFormat] = useState<PageNumberFormatStyle>('page-x-of-n');
+  const [pnPosition, setPnPosition] = useState<PageNumberPosition>(() =>
+    typeof window !== 'undefined'
+      ? (parseUrlDeepLinkParams(window.location.search).pageNumberPosition ?? 'bottom-center')
+      : 'bottom-center',
+  );
+  const [pnFormat, setPnFormat] = useState<PageNumberFormatStyle>(() =>
+    typeof window !== 'undefined'
+      ? (parseUrlDeepLinkParams(window.location.search).pageNumberFormat ?? 'page-x-of-n')
+      : 'page-x-of-n',
+  );
   const [pnStartPage, setPnStartPage] = useState(1);
   const [pnStartNumber, setPnStartNumber] = useState(1);
   const [pnFontSize, setPnFontSize] = useState(11);
@@ -291,11 +310,26 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
   const [pnColor, setPnColor] = useState('#1e293b');
 
   const [wmKind, setWmKind] = useState<'text' | 'image'>('text');
-  const [wmText, setWmText] = useState('CONFIDENTIAL');
+  const [wmText, setWmText] = useState(() =>
+    typeof window !== 'undefined'
+      ? (parseUrlDeepLinkParams(window.location.search).watermarkText ?? 'CONFIDENTIAL')
+      : 'CONFIDENTIAL',
+  );
   const [wmLogoBytes, setWmLogoBytes] = useState<Uint8Array | null>(null);
-  const [wmPlacement, setWmPlacement] = useState<WatermarkPlacement>('diagonal');
+  const [wmPlacement, setWmPlacement] = useState<WatermarkPlacement>(() => {
+    if (typeof window === 'undefined') return 'diagonal';
+    const rawPos = new URLSearchParams(window.location.search).get('position')?.toLowerCase();
+    if (rawPos === 'tiled') return 'tile';
+    return parseUrlDeepLinkParams(window.location.search).watermarkPlacement ?? 'diagonal';
+  });
   const [wmOpacity, setWmOpacity] = useState(0.24);
-  const [wmAngle, setWmAngle] = useState(-35);
+  const [wmAngle, setWmAngle] = useState(() => {
+    if (typeof window === 'undefined') return -35;
+    const rawAngle = Number(new URLSearchParams(window.location.search).get('angle'));
+    return Number.isFinite(rawAngle) && new URLSearchParams(window.location.search).has('angle')
+      ? Math.max(-90, Math.min(90, Math.round(rawAngle)))
+      : -35;
+  });
   const [wmFontSize, setWmFontSize] = useState(44);
   const [wmColor, setWmColor] = useState('#dc2626');
 
@@ -308,7 +342,11 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
   // 5. HTML TO PDF
   const [htmlCode, setHtmlCode] = useState<string>(HTML_TEMPLATES.invoice.html);
   const [htmlMobileTab, setHtmlMobileTab] = useState<'code' | 'preview'>('code');
-  const [htmlPageSize, setHtmlPageSize] = useState<'a4' | 'letter'>('a4');
+  const [htmlPageSize, setHtmlPageSize] = useState<'a4' | 'letter'>(() => {
+    if (typeof window === 'undefined') return 'a4';
+    const ps = parseUrlDeepLinkParams(window.location.search).pageSize;
+    return ps === 'letter' ? 'letter' : 'a4';
+  });
   const [htmlOrientation, setHtmlOrientation] = useState<'portrait' | 'landscape'>('portrait');
   const [htmlMarginPt, setHtmlMarginPt] = useState(44);
 
@@ -704,9 +742,9 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
     }
   };
 
-  const handleLoadSampleScan = () => {
+  const handleLoadSampleScan = useCallback((initialFilter?: ScanFilterMode) => {
     const sample = generateSampleScanPhoto();
-    const filter: ScanFilterMode = 'magic-color';
+    const filter: ScanFilterMode = initialFilter ?? 'magic-color';
     setScans((prev) => [
       ...prev,
       {
@@ -720,7 +758,27 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
         previewUrl: renderEnhancedPreview(sample.rgba, sample.width, sample.height, filter),
       },
     ]);
-  };
+  }, []);
+
+  // Auto-load ?sample=1 for standalone tools that do not consume shared single-PDF handoff
+  const standaloneSampleLoadedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const deep = parseUrlDeepLinkParams(window.location.search);
+    if (!deep.sample) return;
+    if (standaloneSampleLoadedRef.current === toolSlug) return;
+
+    if (toolSlug === 'pdf-scanner' && scans.length === 0) {
+      standaloneSampleLoadedRef.current = toolSlug;
+      handleLoadSampleScan(deep.scanFilter);
+    } else if (toolSlug === 'compare-pdf' && !docA && !docB) {
+      standaloneSampleLoadedRef.current = toolSlug;
+      void generateSampleComparePair().then(({ fileA, fileB, bytesA, bytesB }) => {
+        setDocA({ name: fileA.name, bytes: bytesA });
+        setDocB({ name: fileB.name, bytes: bytesB });
+      });
+    }
+  }, [docA, docB, handleLoadSampleScan, scans.length, toolSlug]);
 
   const handleExportScans = async () => {
     if (scans.length === 0) return;
@@ -1787,7 +1845,7 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
                 type="button"
                 data-testid="btn-scan-load-sample"
                 data-agent-action="load-sample"
-                onClick={handleLoadSampleScan}
+                onClick={() => handleLoadSampleScan()}
                 className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-300 bg-slate-50 px-4 py-2.5 text-xs font-semibold text-slate-800 sm:text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
               >
                 <Sparkles className="h-4 w-4 text-amber-500" />
@@ -2492,6 +2550,7 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
             <button
               type="button"
               data-testid="btn-mobile-standalone-export"
+              data-agent-action="export"
               disabled={isBusy}
               onClick={() => {
                 if (toolSlug === 'pdf-scanner') void handleExportScans();
