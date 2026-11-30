@@ -38,7 +38,20 @@ function parseHexToRgb01(
   return fallback;
 }
 
+function clampFinite(
+  value: number | undefined,
+  min: number,
+  max: number,
+  fallback: number,
+): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.max(min, Math.min(max, value));
+}
+
 function normalizeOrthogonalDegrees(angle: number): number {
+  if (typeof angle !== 'number' || !Number.isFinite(angle) || Math.abs(angle - Math.round(angle)) > 1e-6) {
+    throw new Error(`PDF page rotation must be an integer multiple of 90 degrees (received ${angle}).`);
+  }
   const mod = ((Math.round(angle) % 360) + 360) % 360;
   if (mod % 90 !== 0) {
     throw new Error(`PDF page rotation must be a multiple of 90 degrees (received ${angle}).`);
@@ -114,8 +127,12 @@ export async function rotatePdfBytes(
 
   const doc = await PDFDocument.load(pdfBytes);
   const pages = doc.getPages();
+  if (pages.length === 0) {
+    throw new Error('Cannot rotate a PDF with 0 pages.');
+  }
 
   if (isRuleObject(rules)) {
+    normalizeOrthogonalDegrees(rules.delta);
     const target: RotateTargetFilter = rules.target ?? 'all';
     const explicitSet = rules.pageIndices ? new Set(rules.pageIndices) : null;
 
@@ -194,6 +211,9 @@ export async function cropPdfBytes(
 
   const doc = await PDFDocument.load(pdfBytes);
   const pages = doc.getPages();
+  if (pages.length === 0) {
+    throw new Error('Cannot crop a PDF with 0 pages.');
+  }
   const target = crop.targetPages ?? 'all';
   const explicitSet = Array.isArray(target) ? new Set(target) : null;
 
@@ -325,12 +345,13 @@ function formatPageNumberText(
       return `Page ${num}`;
     case 'x-of-n':
       return `${num} / ${totalNumber}`;
-    case 'page-x-of-n':
-      return `Page ${num} of ${totalNumber}`;
     case 'roman-lower':
       return toRomanNumeral(num, false);
     case 'roman-upper':
       return toRomanNumeral(num, true);
+    case 'page-x-of-n':
+    default:
+      return `Page ${num} of ${totalNumber}`;
   }
 }
 
@@ -344,16 +365,35 @@ export async function stampPageNumbers(
 
   const doc = await PDFDocument.load(pdfBytes);
   const pages = doc.getPages();
+  if (pages.length === 0) {
+    throw new Error('Cannot stamp page numbers onto a PDF with 0 pages.');
+  }
   const font = await doc.embedFont(
     options.bold ? StandardFonts.HelveticaBold : StandardFonts.Helvetica,
   );
 
-  const position: PageNumberPosition = options.position ?? 'bottom-center';
+  const validPositions: ReadonlySet<PageNumberPosition> = new Set([
+    'bottom-center',
+    'bottom-right',
+    'bottom-left',
+    'top-center',
+    'top-right',
+    'top-left',
+  ]);
+  const position: PageNumberPosition = validPositions.has(options.position as PageNumberPosition)
+    ? (options.position as PageNumberPosition)
+    : 'bottom-center';
   const format: PageNumberFormatStyle = options.format ?? 'page-x-of-n';
-  const startPage = Math.max(1, Math.floor(options.startPage ?? 1));
-  const startNumber = Math.max(1, Math.floor(options.startNumber ?? 1));
-  const fontSize = Math.max(6, Math.min(72, options.fontSize ?? 10));
-  const marginPt = Math.max(4, options.marginPt ?? 24);
+  const startPage = Math.max(
+    1,
+    Math.floor(clampFinite(options.startPage, 1, 1_000_000, 1)),
+  );
+  const startNumber = Math.max(
+    1,
+    Math.floor(clampFinite(options.startNumber, 1, 1_000_000, 1)),
+  );
+  const fontSize = clampFinite(options.fontSize, 6, 72, 10);
+  const marginPt = clampFinite(options.marginPt, 4, 200, 24);
   const [r, g, b] = parseHexToRgb01(options.color, [0.2, 0.25, 0.33]);
   const textColor = rgb(r, g, b);
 
@@ -458,9 +498,6 @@ function resolvePlacementCenter(
   const topCy = box.y + Math.max(marginPt + itemH / 2, box.height - marginPt - itemH / 2);
 
   switch (placement) {
-    case 'diagonal':
-    case 'center':
-      return { cx: centerCx, cy: middleCy };
     case 'top-left':
       return { cx: leftCx, cy: topCy };
     case 'top-center':
@@ -473,6 +510,10 @@ function resolvePlacementCenter(
       return { cx: centerCx, cy: bottomCy };
     case 'bottom-right':
       return { cx: rightCx, cy: bottomCy };
+    case 'diagonal':
+    case 'center':
+    default:
+      return { cx: centerCx, cy: middleCy };
   }
 }
 
@@ -498,12 +539,28 @@ export async function stampWatermark(
 
   const doc = await PDFDocument.load(pdfBytes);
   const pages = doc.getPages();
+  if (pages.length === 0) {
+    throw new Error('Cannot stamp a watermark onto a PDF with 0 pages.');
+  }
 
-  const placement: WatermarkPlacement = options.placement ?? 'diagonal';
-  const opacity = Math.max(0.05, Math.min(1, options.opacity ?? 0.22));
+  const validPlacements: ReadonlySet<WatermarkPlacement> = new Set([
+    'diagonal',
+    'center',
+    'top-left',
+    'top-center',
+    'top-right',
+    'bottom-left',
+    'bottom-center',
+    'bottom-right',
+    'tile',
+  ]);
+  const placement: WatermarkPlacement = validPlacements.has(options.placement as WatermarkPlacement)
+    ? (options.placement as WatermarkPlacement)
+    : 'diagonal';
+  const opacity = clampFinite(options.opacity, 0.05, 1, 0.22);
   const defaultRot = placement === 'diagonal' || placement === 'tile' ? 35 : 0;
-  const rotationDeg = options.rotationDeg ?? defaultRot;
-  const marginPt = Math.max(8, options.marginPt ?? 28);
+  const rotationDeg = clampFinite(options.rotationDeg, -360, 360, defaultRot);
+  const marginPt = clampFinite(options.marginPt, 8, 200, 28);
   const targetSet = options.pageIndices ? new Set(options.pageIndices) : null;
 
   const embeddedImage = hasImage
@@ -515,8 +572,12 @@ export async function stampWatermark(
         options.bold !== false ? StandardFonts.HelveticaBold : StandardFonts.Helvetica,
       )
     : null;
-  const safeText = hasText && font ? toWinAnsiSafe(options.text ?? '', font) : '';
-  const fontSize = Math.max(8, Math.min(200, options.fontSize ?? 48));
+  const rawSafeText = hasText && font ? toWinAnsiSafe(options.text ?? '', font).trim() : '';
+  if (!embeddedImage && !rawSafeText) {
+    throw new Error('Watermark text contains no printable characters.');
+  }
+  const safeText = rawSafeText;
+  const fontSize = clampFinite(options.fontSize, 8, 200, 48);
   const [r, g, b] = parseHexToRgb01(options.color, [0.75, 0.12, 0.15]);
   const textColor = rgb(r, g, b);
 
@@ -540,7 +601,7 @@ export async function stampWatermark(
 
     try {
       if (embeddedImage) {
-        const scale = Math.max(0.05, Math.min(4, options.imageScale ?? 0.35));
+        const scale = clampFinite(options.imageScale, 0.05, 4, 0.35);
         let imgW = embeddedImage.width * scale;
         let imgH = embeddedImage.height * scale;
         const maxSide = Math.min(box.width, box.height) * (placement === 'tile' ? 0.35 : 0.85);

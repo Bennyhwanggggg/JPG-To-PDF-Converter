@@ -49,10 +49,13 @@ jobs:
       - name: Run pytest suite
         run: |
           if [ -d "tests" ]; then
-            pytest -v
+            pytest -v --ignore=tests/test_fuzz_cli_and_engine.py
           else
             echo "tests/ directory not yet present; skipping pytest until CLI PR merges."
           fi
+
+      - name: Run Python CLI & engine fuzz suite
+        run: pytest -v tests/test_fuzz_cli_and_engine.py
 
   web-studio:
     name: Web Studio (Typecheck, Vitest, Build & Chromium/WebKit E2E)
@@ -91,6 +94,11 @@ jobs:
         if: steps.check_web.outputs.exists == 'true'
         working-directory: web
         run: npm test
+
+      - name: Run Web core PDF/image engine fuzz suite
+        if: steps.check_web.outputs.exists == 'true'
+        working-directory: web
+        run: npm run test:fuzz
 
       - name: Build Web Studio for GitHub Pages
         if: steps.check_web.outputs.exists == 'true'

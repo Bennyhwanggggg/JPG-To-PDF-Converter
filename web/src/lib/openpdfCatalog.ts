@@ -727,6 +727,9 @@ export function isValidToolSlug(value: string): value is OpenPdfToolSlug {
 }
 
 export function getToolMeta(slugOrAlias: string): OpenPdfToolMeta | undefined {
+  if (typeof slugOrAlias !== 'string') {
+    return undefined;
+  }
   const cleaned = slugOrAlias.trim().toLowerCase();
   if (isValidToolSlug(cleaned)) {
     return OPENPDF_TOOLS_BY_SLUG[cleaned];
@@ -911,10 +914,15 @@ function canEncodeChar(ch: string, font?: WinAnsiFontLike): boolean {
  * during `font.widthOfTextAtSize()` or `page.drawText()`.
  */
 export function toWinAnsiSafe(text: string, font?: WinAnsiFontLike): string {
-  if (!text) return '';
+  if (typeof text !== 'string' || !text) return '';
+
+  // Replace lone UTF-16 surrogates and strip zero-width/variation-selector/keycap marks
+  const withoutLoneSurrogates = text
+    .replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '?')
+    .replace(/[\u20E3\uFE00-\uFE0F]/g, '');
 
   // Normalize line endings and tabs into safe printable spaces for single-line PDF font calls
-  const normalizedWhitespace = text
+  const normalizedWhitespace = withoutLoneSurrogates
     .replace(/\r\n|\r|\n/g, ' ')
     .replace(/\t/g, '  ');
 

@@ -245,6 +245,13 @@ export async function normalizeBinaryInput(
   }
 
   if (Array.isArray(input)) {
+    if (
+      !input.every(
+        (v) => typeof v === 'number' && Number.isFinite(v) && Number.isInteger(v) && v >= 0 && v <= 255,
+      )
+    ) {
+      throw new Error('Invalid byte array input: expected integers in 0..255.');
+    }
     return {
       bytes: Uint8Array.from(input as number[]),
       name: fallbackName,
@@ -514,6 +521,9 @@ async function renderPdfPagesToImagesHeadlessSafe(
   try {
     pdfDoc = await loadingTask.promise;
     const totalPages = pdfDoc.numPages;
+    if (totalPages < 1) {
+      throw new Error('Cannot render images from a PDF with 0 pages.');
+    }
     const rangeCheck = parsePageRangeExpression(options.ranges ?? '', totalPages, {
       deduplicate: true,
       allowEmptyAsAll: true,
@@ -1075,6 +1085,9 @@ async function inspectAllPdfPages(pdfBytes: Uint8Array): Promise<InspectedPdfDoc
   let pdfDoc: pdfjsLib.PDFDocumentProxy | null = null;
   try {
     pdfDoc = await loadingTask.promise;
+    if (pdfDoc.numPages < 1) {
+      throw new Error('Cannot inspect a PDF with 0 pages.');
+    }
     const pages: InspectedPdfPage[] = [];
     for (let pageIndex = 0; pageIndex < pdfDoc.numPages; pageIndex++) {
       const extracted = await extractEditablePageElements(pdfDoc, pageIndex, {
@@ -1139,11 +1152,12 @@ export async function runOpenPdfAgentTool(
   rawToolSlug: string,
   rawParams: Record<string, unknown> = {},
 ): Promise<AgentRunResult> {
-  const meta = getToolMeta(rawToolSlug || '');
+  const slugStr = typeof rawToolSlug === 'string' ? rawToolSlug : '';
+  const meta = getToolMeta(slugStr);
   if (!meta) {
     return {
       ok: false,
-      tool: String(rawToolSlug || ''),
+      tool: String(rawToolSlug ?? ''),
       code: 'UNKNOWN_TOOL',
       error: `Unknown OpenPDF tool slug "${String(rawToolSlug)}".`,
       hint: `Call window.openpdf.listTools() for valid slugs: ${OPENPDF_TOOL_SLUGS.join(', ')}.`,
@@ -1151,7 +1165,10 @@ export async function runOpenPdfAgentTool(
   }
 
   const slug = meta.slug;
-  const params = rawParams ?? {};
+  const params: Record<string, unknown> =
+    rawParams && typeof rawParams === 'object' && !Array.isArray(rawParams)
+      ? rawParams
+      : {};
 
   try {
     switch (slug) {
@@ -1220,6 +1237,15 @@ export async function runOpenPdfAgentTool(
         );
         const srcDoc = await PDFDocument.load(bytes);
         const totalPages = srcDoc.getPageCount();
+        if (totalPages < 1) {
+          return {
+            ok: false,
+            tool: slug,
+            code: 'INVALID_INPUT',
+            error: 'Cannot split a PDF with 0 pages.',
+            hint: 'Pass a valid PDF containing at least 1 page.',
+          };
+        }
         const stem = sanitizeOutputStem(String(params.outputName ?? 'split-document'), 'split-document');
         const strategy = String(params.strategy ?? 'custom-ranges');
         const mergeRanges = params.mergeRanges !== false;
@@ -1231,8 +1257,17 @@ export async function runOpenPdfAgentTool(
             indices: [idx],
           }));
         } else if (strategy === 'every-n' || params.everyNPages !== undefined) {
-          const n = Math.max(1, Number(params.everyNPages ?? 1));
-          groups = chunkPageIndices(totalPages, n);
+          const rawN = Number(params.everyNPages ?? 1);
+          if (!Number.isFinite(rawN) || Math.floor(rawN) < 1) {
+            return {
+              ok: false,
+              tool: slug,
+              code: 'INVALID_INPUT',
+              error: `Invalid everyNPages value "${String(params.everyNPages)}": expected positive integer.`,
+              hint: 'Pass a positive integer >= 1 for params.everyNPages.',
+            };
+          }
+          groups = chunkPageIndices(totalPages, Math.floor(rawN));
         } else {
           const expr = String(params.ranges ?? params.rangeExpression ?? '1');
           const parsed = parsePageRangeExpression(expr, totalPages, { allowEmptyAsAll: false });
@@ -1299,6 +1334,15 @@ export async function runOpenPdfAgentTool(
         );
         const srcDoc = await PDFDocument.load(bytes);
         const total = srcDoc.getPageCount();
+        if (total < 1) {
+          return {
+            ok: false,
+            tool: slug,
+            code: 'INVALID_INPUT',
+            error: 'Cannot organise a PDF with 0 pages.',
+            hint: 'Pass a valid PDF containing at least 1 page.',
+          };
+        }
         const deleteSet = new Set<number>(
           Array.isArray(params.deletePages)
             ? params.deletePages.map((n) => Number(n) - 1)
@@ -1311,7 +1355,13 @@ export async function runOpenPdfAgentTool(
               .filter((idx) => Number.isInteger(idx) && idx >= 0 && idx < total && !deleteSet.has(idx))
           : Array.from({ length: total }, (_, idx) => idx).filter((idx) => !deleteSet.has(idx));
 
-        if (order0Based.length === 0 && !Array.isArray(params.insertBlankAfter)) {
+        const validBlanks = Array.isArray(params.insertBlankAfter)
+          ? params.insertBlankAfter
+              .map((n) => Number(n))
+              .filter((n) => Number.isInteger(n) && n >= 0 && n <= order0Based.length)
+          : [];
+
+        if (order0Based.length === 0 && validBlanks.length === 0) {
           return {
             ok: false,
             tool: slug,
@@ -1323,14 +1373,10 @@ export async function runOpenPdfAgentTool(
 
         const outDoc = await PDFDocument.create();
         const rotations =
-          params.rotations && typeof params.rotations === 'object'
+          params.rotations && typeof params.rotations === 'object' && !Array.isArray(params.rotations)
             ? (params.rotations as Record<string, number>)
             : {};
-        const blankAfter = new Set<number>(
-          Array.isArray(params.insertBlankAfter)
-            ? params.insertBlankAfter.map((n) => Number(n))
-            : [],
-        );
+        const blankAfter = new Set<number>(validBlanks);
 
         if (blankAfter.has(0)) {
           outDoc.addPage([595.28, 841.89]);
@@ -1339,7 +1385,16 @@ export async function runOpenPdfAgentTool(
         for (let pos = 0; pos < order0Based.length; pos++) {
           const [copied] = await outDoc.copyPages(srcDoc, [order0Based[pos]]);
           const rotDelta = Number(rotations[String(pos)] ?? 0);
-          if (rotDelta) {
+          if (rotDelta !== 0) {
+            if (!Number.isFinite(rotDelta) || rotDelta % 90 !== 0) {
+              return {
+                ok: false,
+                tool: slug,
+                code: 'INVALID_INPUT',
+                error: `Invalid rotation delta ${String(rotations[String(pos)])} at output index ${pos}.`,
+                hint: 'Rotation deltas must be multiples of 90 degrees (e.g. 90, 180, 270, -90).',
+              };
+            }
             const nextDeg = (((copied.getRotation().angle + rotDelta) % 360) + 360) % 360;
             copied.setRotation(degrees(nextDeg));
           }
@@ -1745,6 +1800,15 @@ export async function runOpenPdfAgentTool(
       case 'rotate-pdf': {
         const { bytes } = await normalizeBinaryInput(params.file ?? params.pdf, 'source.pdf');
         const delta = Number(params.angle ?? params.delta ?? 90);
+        if (!Number.isFinite(delta) || delta === 0 || delta % 90 !== 0) {
+          return {
+            ok: false,
+            tool: slug,
+            code: 'INVALID_INPUT',
+            error: `Invalid rotation angle "${String(params.angle ?? params.delta)}": expected 90, 180, 270, or -90.`,
+            hint: 'Pass angle: 90, 180, 270, or -90.',
+          };
+        }
         const target = (['all', 'even', 'odd', 'portrait', 'landscape'].includes(String(params.target))
           ? params.target
           : 'all') as RotateTargetFilter;
@@ -1899,9 +1963,10 @@ export async function runOpenPdfAgentTool(
     }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    const isInputErr = /empty|missing|invalid|unsupported|corrupt|range|crop|rotation/i.test(
-      message,
-    );
+    const isInputErr =
+      /empty|missing|invalid|malformed|unsupported|corrupt|encrypted|password|range|crop|rotation|0 pages|no printable|uri|base64|character|expected|cannot|failed to parse|no pdf header|pdf structure|unexpected eof|xref/i.test(
+        message,
+      );
     return {
       ok: false,
       tool: slug,
@@ -1919,6 +1984,13 @@ export function createOpenPdfAgentSdk(): OpenPdfBrowserAgentSdk {
     inspectPdf: inspectPdfForAgent,
     run: runOpenPdfAgentTool,
     openTool: (toolSlug: string) => {
+      if (typeof toolSlug !== 'string') {
+        return {
+          ok: false,
+          tool: null,
+          error: `Invalid tool slug "${String(toolSlug)}". Valid slugs: ${OPENPDF_TOOL_SLUGS.join(', ')}.`,
+        };
+      }
       if (!toolSlug || toolSlug === 'hub' || toolSlug === 'home') {
         if (activeUiBridge) {
           activeUiBridge.openTool(null);
@@ -1948,7 +2020,15 @@ export function createOpenPdfAgentSdk(): OpenPdfBrowserAgentSdk {
     },
     loadSample: async (toolSlug?: string) => {
       let resolvedSlug: OpenPdfToolSlug | null = null;
-      if (toolSlug) {
+      if (toolSlug !== undefined && toolSlug !== null && toolSlug !== '') {
+        if (typeof toolSlug !== 'string') {
+          return {
+            ok: false,
+            tool: String(toolSlug),
+            pageCount: 0,
+            error: `Invalid tool slug "${String(toolSlug)}".`,
+          };
+        }
         const meta = getToolMeta(toolSlug);
         if (!meta) {
           return {

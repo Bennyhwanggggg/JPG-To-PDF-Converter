@@ -34,9 +34,10 @@ export function clampViewportScale(
   maxPixels: number = MAX_CANVAS_PIXELS,
   maxSide: number = MAX_CANVAS_SIDE,
 ): number {
-  const safeW = Math.max(1, baseWidth);
-  const safeH = Math.max(1, baseHeight);
-  let scale = Math.max(0.05, requestedScale);
+  const safeW = Number.isFinite(baseWidth) && baseWidth > 0 ? baseWidth : 1;
+  const safeH = Number.isFinite(baseHeight) && baseHeight > 0 ? baseHeight : 1;
+  const safeReq = Number.isFinite(requestedScale) && requestedScale > 0 ? requestedScale : 1;
+  let scale = Math.max(0.05, safeReq);
 
   const sideLimit = Math.min(maxSide / safeW, maxSide / safeH);
   if (scale > sideLimit) {
@@ -748,6 +749,9 @@ export async function compressPdfBytes(
 
   // Always build a clean object-stream lossless baseline first
   const srcLibDoc = await PDFDocument.load(pdfBytes);
+  if (srcLibDoc.getPageCount() === 0) {
+    throw new Error('Cannot compress a PDF with 0 pages.');
+  }
   const losslessDoc = await PDFDocument.create();
   const copiedPages = await losslessDoc.copyPages(srcLibDoc, srcLibDoc.getPageIndices());
   for (const page of copiedPages) {
@@ -782,8 +786,16 @@ export async function compressPdfBytes(
 
   const defaultDpi = options.level === 'extreme' ? 85 : 130;
   const defaultQuality = options.level === 'extreme' ? 0.48 : 0.72;
-  const targetDpi = Math.max(36, Math.min(600, options.customDpi ?? defaultDpi));
-  const targetQuality = Math.max(0.1, Math.min(0.98, options.customQuality ?? defaultQuality));
+  const rawDpi =
+    typeof options.customDpi === 'number' && Number.isFinite(options.customDpi)
+      ? options.customDpi
+      : defaultDpi;
+  const rawQuality =
+    typeof options.customQuality === 'number' && Number.isFinite(options.customQuality)
+      ? options.customQuality
+      : defaultQuality;
+  const targetDpi = Math.max(36, Math.min(600, rawDpi));
+  const targetQuality = Math.max(0.1, Math.min(0.98, rawQuality));
 
   const pdfjs = getPdfJsRuntime();
   const loadingTask = pdfjs.getDocument({
@@ -948,6 +960,9 @@ export async function unlockPdfBytes(
     }
 
     const pageCount = pdfJsDoc.numPages;
+    if (pageCount < 1) {
+      throw new UnlockPdfError('INVALID_PDF', 'PDF contains 0 pages.');
+    }
 
     // Fast vector path when PDF streams are not ciphered
     if (!hasEncryptedStreams(pdfBytes)) {
@@ -1268,33 +1283,52 @@ export async function redactPdfBytes(
     throw new Error('Cannot redact an empty PDF buffer.');
   }
 
-  const fillColor = options?.fillColor ?? '#000000';
-  const dpi = Math.max(72, Math.min(600, options?.dpi ?? 200));
+  const fillColor = typeof options?.fillColor === 'string' ? options.fillColor : '#000000';
+  const rawDpi =
+    typeof options?.dpi === 'number' && Number.isFinite(options.dpi) ? options.dpi : 200;
+  const dpi = Math.max(72, Math.min(600, rawDpi));
   const sanitizeAllPages = Boolean(options?.sanitizeAllPages);
 
   const byPage = new Map<number, RasterRectOverlay[]>();
-  for (const r of redactions) {
-    if (r.width <= 0 || r.height <= 0) continue;
-    const x = Math.max(0, Math.min(1, r.x));
-    const y = Math.max(0, Math.min(1, r.y));
-    const width = Math.max(0, Math.min(1 - x, r.width));
-    const height = Math.max(0, Math.min(1 - y, r.height));
-    if (width <= 0 || height <= 0) continue;
+  if (Array.isArray(redactions)) {
+    for (const r of redactions) {
+      if (!r || typeof r !== 'object') continue;
+      if (
+        !Number.isInteger(r.pageIndex) ||
+        r.pageIndex < 0 ||
+        !Number.isFinite(r.x) ||
+        !Number.isFinite(r.y) ||
+        !Number.isFinite(r.width) ||
+        !Number.isFinite(r.height) ||
+        r.width <= 0 ||
+        r.height <= 0
+      ) {
+        continue;
+      }
+      const x = Math.max(0, Math.min(1, r.x));
+      const y = Math.max(0, Math.min(1, r.y));
+      const width = Math.max(0, Math.min(1 - x, r.width));
+      const height = Math.max(0, Math.min(1 - y, r.height));
+      if (width <= 0 || height <= 0) continue;
 
-    const list = byPage.get(r.pageIndex) ?? [];
-    list.push({
-      x,
-      y,
-      width,
-      height,
-      fillColor,
-      label: r.label ?? options?.label,
-      labelColor: options?.labelColor,
-    });
-    byPage.set(r.pageIndex, list);
+      const list = byPage.get(r.pageIndex) ?? [];
+      list.push({
+        x,
+        y,
+        width,
+        height,
+        fillColor,
+        label: r.label ?? options?.label,
+        labelColor: options?.labelColor,
+      });
+      byPage.set(r.pageIndex, list);
+    }
   }
 
   const srcLibDoc = await PDFDocument.load(pdfBytes);
+  if (srcLibDoc.getPageCount() === 0) {
+    throw new Error('Cannot redact a PDF with 0 pages.');
+  }
   const outDoc = await PDFDocument.create();
   scrubDocumentMetadata(outDoc);
 

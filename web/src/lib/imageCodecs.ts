@@ -26,9 +26,10 @@ export function clampDimensionsForWebKitCanvas(
   height: number,
   maxEdge = 4096
 ): { width: number; height: number } {
-  const safeW = Math.max(1, width);
-  const safeH = Math.max(1, height);
-  const edgeScale = Math.min(1, maxEdge / Math.max(safeW, safeH));
+  const safeW = Number.isFinite(width) && width > 0 ? width : 1;
+  const safeH = Number.isFinite(height) && height > 0 ? height : 1;
+  const safeMaxEdge = Number.isFinite(maxEdge) && maxEdge >= 1 ? maxEdge : 4096;
+  const edgeScale = Math.min(1, safeMaxEdge / Math.max(safeW, safeH));
   const areaScale = Math.min(1, Math.sqrt(WEBKIT_MAX_CANVAS_AREA / (safeW * safeH)));
   const scale = Math.min(edgeScale, areaScale);
   return {
@@ -375,25 +376,47 @@ function parseBinaryImageDimensions(
 ): { width: number; height: number } | null {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 
-  if (format === 'png' && bytes.length >= 24) {
-    // Verify PNG signature + IHDR
+  if (format === 'png' && bytes.length >= 37) {
+    // Verify PNG signature + IHDR + intact chunk framing with IDAT and terminal IEND
     if (
       bytes[0] === 0x89 &&
       bytes[1] === 0x50 &&
       bytes[2] === 0x4e &&
       bytes[3] === 0x47 &&
+      bytes[4] === 0x0d &&
+      bytes[5] === 0x0a &&
+      bytes[6] === 0x1a &&
+      bytes[7] === 0x0a &&
       asciiSlice(bytes, 12, 16) === 'IHDR'
     ) {
       const w = view.getUint32(16, false);
       const h = view.getUint32(20, false);
-      if (w > 0 && h > 0 && w <= 32768 && h <= 32768) return { width: w, height: h };
+      if (w <= 0 || h <= 0 || w > 32768 || h > 32768) return null;
+
+      let pos = 8;
+      let sawIdat = false;
+      let sawIend = false;
+      while (pos + 12 <= bytes.length) {
+        const chunkLen = view.getUint32(pos, false);
+        if (pos + 12 + chunkLen > bytes.length) return null;
+        const chunkType = asciiSlice(bytes, pos + 4, pos + 8);
+        if (chunkType === 'IDAT' && chunkLen > 0) sawIdat = true;
+        pos += 12 + chunkLen;
+        if (chunkType === 'IEND') {
+          sawIend = true;
+          break;
+        }
+      }
+      if (sawIdat && sawIend) {
+        return { width: w, height: h };
+      }
     }
     return null;
   }
 
-  if (format === 'gif' && bytes.length >= 10) {
+  if (format === 'gif' && bytes.length >= 14) {
     const sig = asciiSlice(bytes, 0, 6);
-    if (sig === 'GIF87a' || sig === 'GIF89a') {
+    if ((sig === 'GIF87a' || sig === 'GIF89a') && bytes[bytes.length - 1] === 0x3b) {
       const w = view.getUint16(6, true);
       const h = view.getUint16(8, true);
       if (w > 0 && h > 0) return { width: w, height: h };
@@ -401,9 +424,21 @@ function parseBinaryImageDimensions(
     return null;
   }
 
-  if (format === 'jpeg' && bytes.length >= 4 && bytes[0] === 0xff && bytes[1] === 0xd8) {
+  if (format === 'jpeg' && bytes.length >= 12 && bytes[0] === 0xff && bytes[1] === 0xd8) {
+    // Require terminal EOI marker (0xFF 0xD9) near end of stream so truncated JPEGs are rejected
+    let hasEoi = false;
+    for (let tail = bytes.length - 2; tail >= Math.max(2, bytes.length - 16); tail--) {
+      if (bytes[tail] === 0xff && bytes[tail + 1] === 0xd9) {
+        hasEoi = true;
+        break;
+      }
+    }
+    if (!hasEoi) return null;
+
     let offset = 2;
-    while (offset + 8 < bytes.length) {
+    let dims: { width: number; height: number } | null = null;
+    let sawSos = false;
+    while (offset + 4 <= bytes.length) {
       if (bytes[offset] !== 0xff) {
         offset++;
         continue;
@@ -417,7 +452,6 @@ function parseBinaryImageDimensions(
         offset += 2;
         continue;
       }
-      if (offset + 4 > bytes.length) break;
       const segLen = view.getUint16(offset + 2, false);
       if (segLen < 2 || offset + 2 + segLen > bytes.length) break;
       if (
@@ -429,12 +463,16 @@ function parseBinaryImageDimensions(
         if (offset + 9 <= bytes.length) {
           const h = view.getUint16(offset + 5, false);
           const w = view.getUint16(offset + 7, false);
-          if (w > 0 && h > 0) return { width: w, height: h };
+          if (w > 0 && h > 0) dims = { width: w, height: h };
         }
+      }
+      if (marker === 0xda) {
+        sawSos = true;
+        break;
       }
       offset += 2 + segLen;
     }
-    return null;
+    return dims && sawSos ? dims : null;
   }
 
   return null;
@@ -613,8 +651,13 @@ export async function decodeImageFrames(
       }
       const frames: DecodedImageFrame[] = [];
       for (const ifd of ifds) {
+        const declW = Number((ifd as { t256?: number[] }).t256?.[0] ?? ifd.width ?? 0);
+        const declH = Number((ifd as { t257?: number[] }).t257?.[0] ?? ifd.height ?? 0);
+        if (declW > 16384 || declH > 16384 || declW * declH > 67_108_864) {
+          throw new Error('TIFF dimensions exceed safe decode bounds');
+        }
         UTIF.decodeImage(copyBuf, ifd);
-        if (!ifd.width || !ifd.height) continue;
+        if (!ifd.width || !ifd.height || ifd.width > 16384 || ifd.height > 16384) continue;
         const rgba = UTIF.toRGBA8(ifd);
         const frame = await rgbaFrameToDecodedFrame(ifd.width, ifd.height, rgba);
         frames.push(frame);

@@ -169,13 +169,26 @@ function applyMat2D(m: Mat2D, x: number, y: number): [number, number] {
 }
 
 function clamp01(val: number): number {
-  if (!Number.isFinite(val)) return 0;
+  if (typeof val !== 'number' || !Number.isFinite(val)) return 0;
   return Math.max(0, Math.min(1, val));
+}
+
+function clampFinite(val: number | undefined, min: number, max: number, fallback: number): number {
+  if (typeof val !== 'number' || !Number.isFinite(val)) return fallback;
+  return Math.max(min, Math.min(max, val));
+}
+
+function isValidRasterSource(raster: InspectableRasterSource | null | undefined): raster is InspectableRasterSource {
+  if (!raster || !raster.rgba) return false;
+  if (!Number.isFinite(raster.width) || !Number.isFinite(raster.height)) return false;
+  const w = Math.floor(raster.width);
+  const h = Math.floor(raster.height);
+  return w >= 1 && h >= 1 && raster.rgba.length >= w * h * 4;
 }
 
 function rgbToHex(r: number, g: number, b: number): string {
   const clampByte = (n: number) =>
-    Math.max(0, Math.min(255, Math.round(n)))
+    Math.max(0, Math.min(255, Math.round(Number.isFinite(n) ? n : 0)))
       .toString(16)
       .padStart(2, '0');
   return `#${clampByte(r)}${clampByte(g)}${clampByte(b)}`;
@@ -229,21 +242,28 @@ export function samplePerimeterMaskColor(
   nw: number,
   nh: number
 ): string {
-  if (!raster || raster.width < 2 || raster.height < 2) {
+  if (!isValidRasterSource(raster) || raster.width < 2 || raster.height < 2) {
     return '#ffffff';
   }
 
-  const marginPx = Math.max(2, Math.min(5, Math.round(raster.width * 0.004)));
-  const x0 = Math.max(0, Math.floor(nx * raster.width) - marginPx);
-  const y0 = Math.max(0, Math.floor(ny * raster.height) - marginPx);
-  const x1 = Math.min(raster.width - 1, Math.ceil((nx + nw) * raster.width) + marginPx);
-  const y1 = Math.min(raster.height - 1, Math.ceil((ny + nh) * raster.height) + marginPx);
+  const w = Math.floor(raster.width);
+  const h = Math.floor(raster.height);
+  const cx = clamp01(nx);
+  const cy = clamp01(ny);
+  const cw = clampFinite(nw, 0, 1 - cx, 0);
+  const ch = clampFinite(nh, 0, 1 - cy, 0);
+
+  const marginPx = Math.max(2, Math.min(5, Math.round(w * 0.004)));
+  const x0 = Math.max(0, Math.min(w - 1, Math.floor(cx * w) - marginPx));
+  const y0 = Math.max(0, Math.min(h - 1, Math.floor(cy * h) - marginPx));
+  const x1 = Math.max(x0, Math.min(w - 1, Math.ceil((cx + cw) * w) + marginPx));
+  const y1 = Math.max(y0, Math.min(h - 1, Math.ceil((cy + ch) * h) + marginPx));
 
   const samples: Array<{ r: number; g: number; b: number; luma: number }> = [];
 
   const pushPixel = (px: number, py: number) => {
-    const idx = (py * raster.width + px) * 4;
-    if (raster.rgba[idx + 3] < 16) return;
+    const idx = (py * w + px) * 4;
+    if (idx + 3 >= raster.rgba.length || raster.rgba[idx + 3] < 16) return;
     const r = raster.rgba[idx];
     const g = raster.rgba[idx + 1];
     const b = raster.rgba[idx + 2];
@@ -302,14 +322,21 @@ export function sampleCoreStrokeInkColor(
   const bgLuma = 0.299 * bgR + 0.587 * bgG + 0.114 * bgB;
   const defaultFg = fallbackHex ?? (bgLuma < 140 ? '#ffffff' : '#000000');
 
-  if (!raster || raster.width < 2 || raster.height < 2) {
+  if (!isValidRasterSource(raster) || raster.width < 2 || raster.height < 2) {
     return defaultFg;
   }
 
-  const x0 = Math.max(0, Math.floor(nx * raster.width));
-  const y0 = Math.max(0, Math.floor(ny * raster.height));
-  const x1 = Math.min(raster.width - 1, Math.ceil((nx + nw) * raster.width));
-  const y1 = Math.min(raster.height - 1, Math.ceil((ny + nh) * raster.height));
+  const w = Math.floor(raster.width);
+  const h = Math.floor(raster.height);
+  const cx = clamp01(nx);
+  const cy = clamp01(ny);
+  const cw = clampFinite(nw, 0, 1 - cx, 0);
+  const ch = clampFinite(nh, 0, 1 - cy, 0);
+
+  const x0 = Math.max(0, Math.min(w - 1, Math.floor(cx * w)));
+  const y0 = Math.max(0, Math.min(h - 1, Math.floor(cy * h)));
+  const x1 = Math.max(x0, Math.min(w - 1, Math.ceil((cx + cw) * w)));
+  const y1 = Math.max(y0, Math.min(h - 1, Math.ceil((cy + ch) * h)));
 
   const boxW = Math.max(1, x1 - x0 + 1);
   const boxH = Math.max(1, y1 - y0 + 1);
@@ -320,8 +347,8 @@ export function sampleCoreStrokeInkColor(
 
   for (let y = y0; y <= y1; y += step) {
     for (let x = x0; x <= x1; x += step) {
-      const idx = (y * raster.width + x) * 4;
-      if (raster.rgba[idx + 3] < 32) continue;
+      const idx = (y * w + x) * 4;
+      if (idx + 3 >= raster.rgba.length || raster.rgba[idx + 3] < 32) continue;
       const r = raster.rgba[idx];
       const g = raster.rgba[idx + 1];
       const b = raster.rgba[idx + 2];
@@ -489,10 +516,10 @@ export function cropNormalizedRegionToDataUrl(
   nw: number,
   nh: number
 ): string {
-  const cx = clamp01(nx);
-  const cy = clamp01(ny);
-  const cw = Math.max(0.005, Math.min(1 - cx, nw));
-  const ch = Math.max(0.005, Math.min(1 - cy, nh));
+  const cx = Math.min(0.995, clamp01(nx));
+  const cy = Math.min(0.995, clamp01(ny));
+  const cw = clampFinite(nw, 0.005, 1 - cx, 0.005);
+  const ch = clampFinite(nh, 0.005, 1 - cy, 0.005);
 
   const isJsdom =
     typeof navigator !== 'undefined' &&
@@ -505,8 +532,8 @@ export function cropNormalizedRegionToDataUrl(
     typeof document !== 'undefined' &&
     !isJsdom
   ) {
-    const sx = Math.max(0, Math.floor(cx * source.canvas.width));
-    const sy = Math.max(0, Math.floor(cy * source.canvas.height));
+    const sx = Math.max(0, Math.min(source.canvas.width - 1, Math.floor(cx * source.canvas.width)));
+    const sy = Math.max(0, Math.min(source.canvas.height - 1, Math.floor(cy * source.canvas.height)));
     const sw = Math.max(
       1,
       Math.min(source.canvas.width - sx, Math.round(cw * source.canvas.width))
@@ -533,20 +560,22 @@ export function cropNormalizedRegionToDataUrl(
     cropCanvas.height = 0;
   }
 
-  if (source.raster && source.raster.width > 0 && source.raster.height > 0) {
-    const sx = Math.max(0, Math.floor(cx * source.raster.width));
-    const sy = Math.max(0, Math.floor(cy * source.raster.height));
+  if (isValidRasterSource(source.raster)) {
+    const rw = Math.floor(source.raster.width);
+    const rh = Math.floor(source.raster.height);
+    const sx = Math.max(0, Math.min(rw - 1, Math.floor(cx * rw)));
+    const sy = Math.max(0, Math.min(rh - 1, Math.floor(cy * rh)));
     const sw = Math.max(
       1,
-      Math.min(source.raster.width - sx, Math.round(cw * source.raster.width))
+      Math.min(rw - sx, Math.round(cw * rw))
     );
     const sh = Math.max(
       1,
-      Math.min(source.raster.height - sy, Math.round(ch * source.raster.height))
+      Math.min(rh - sy, Math.round(ch * rh))
     );
     const subRgba = new Uint8Array(sw * sh * 4);
     for (let row = 0; row < sh; row++) {
-      const srcOff = ((sy + row) * source.raster.width + sx) * 4;
+      const srcOff = ((sy + row) * rw + sx) * 4;
       subRgba.set(source.raster.rgba.subarray(srcOff, srcOff + sw * 4), row * sw * 4);
     }
     const pngBytes = encodeRgbaToPng(sw, sh, subRgba);
@@ -1372,6 +1401,9 @@ export async function inspectPdfDocument(
 
   try {
     pdfDoc = await loadingTask.promise;
+    if (pdfDoc.numPages < 1) {
+      throw new Error('Cannot inspect a PDF with 0 pages.');
+    }
     for (let pageNumber = 1; pageNumber <= pdfDoc.numPages; pageNumber++) {
       const pageIndex = pageNumber - 1;
       const pdfPage = await pdfDoc.getPage(pageNumber);
@@ -1517,10 +1549,10 @@ export function liftPageRegionToEditableImage(
   },
   idSuffix = `${Date.now().toString(36)}`
 ): ExtractedPdfImageItem {
-  const nx = clamp01(box.x);
-  const ny = clamp01(box.y);
-  const nw = Math.max(0.015, Math.min(1 - nx, box.width));
-  const nh = Math.max(0.015, Math.min(1 - ny, box.height));
+  const nx = Math.min(0.985, clamp01(box.x));
+  const ny = Math.min(0.985, clamp01(box.y));
+  const nw = clampFinite(box.width, 0.015, 1 - nx, 0.015);
+  const nh = clampFinite(box.height, 0.015, 1 - ny, 0.015);
   const raster = source.raster ?? extractRasterFromCanvas(source.canvas);
   const maskColor = samplePerimeterMaskColor(raster, nx, ny, nw, nh);
   const imageDataUrl = cropNormalizedRegionToDataUrl(

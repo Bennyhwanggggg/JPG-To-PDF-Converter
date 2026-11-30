@@ -15,6 +15,7 @@
     "lint": "tsc -b --noEmit",
     "typecheck": "tsc -b --noEmit",
     "test": "vitest run",
+    "test:fuzz": "vitest run src/lib/__tests__/fuzzEngines.test.ts",
     "test:watch": "vitest",
     "build": "tsc -b --noEmit && vite build && node scripts/generate-seo-pages.mjs",
     "preview": "vite preview --host 127.0.0.1 --port 4173",

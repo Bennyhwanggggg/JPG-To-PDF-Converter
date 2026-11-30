@@ -52,12 +52,19 @@ export function enhanceScanRgba(
   height: number,
   filter: ScanFilterMode,
 ): Uint8ClampedArray {
-  const expectedLen = width * height * 4;
-  if (width <= 0 || height <= 0 || rgba.length < expectedLen) {
+  if (
+    !rgba ||
+    !Number.isSafeInteger(width) ||
+    !Number.isSafeInteger(height) ||
+    width <= 0 ||
+    height <= 0 ||
+    rgba.length < width * height * 4
+  ) {
     throw new Error(
-      `Invalid RGBA scan buffer: expected ${expectedLen} bytes for ${width}x${height}, received ${rgba.length}.`,
+      `Invalid RGBA scan buffer: expected ${width * height * 4} bytes for ${width}x${height}, received ${rgba?.length ?? 0}.`,
     );
   }
+  const expectedLen = width * height * 4;
 
   const out = new Uint8ClampedArray(expectedLen);
   if (filter === 'original') {
@@ -298,6 +305,17 @@ function parseCssColor(raw: string | undefined): Rgb01 | null {
   return null;
 }
 
+function safeCodePointToChar(cp: number): string {
+  if (!Number.isFinite(cp) || cp < 0 || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) {
+    return '\uFFFD';
+  }
+  try {
+    return String.fromCodePoint(cp);
+  } catch {
+    return '\uFFFD';
+  }
+}
+
 function decodeHtmlEntities(str: string): string {
   return str
     .replace(/&nbsp;/gi, ' ')
@@ -313,15 +331,17 @@ function decodeHtmlEntities(str: string): string {
     .replace(/&bull;/gi, '•')
     .replace(/&copy;/gi, '©')
     .replace(/&reg;/gi, '®')
-    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
-    .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(parseInt(dec, 10)));
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => safeCodePointToChar(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec) => safeCodePointToChar(parseInt(dec, 10)));
 }
+
+const MAX_AST_DEPTH = 96;
 
 function parseHtmlToAst(html: string): SimpleAstElement {
   if (typeof DOMParser !== 'undefined') {
     const parser = new DOMParser();
     const dom = parser.parseFromString(html, 'text/html');
-    const convertDomNode = (node: Node): SimpleAstNode | null => {
+    const convertDomNode = (node: Node, depth: number): SimpleAstNode | null => {
       if (node.nodeType === 3) {
         return { kind: 'text', value: node.nodeValue ?? '' };
       }
@@ -334,15 +354,20 @@ function parseHtmlToAst(html: string): SimpleAstElement {
           attrs[a.name.toLowerCase()] = a.value;
         }
         const children: SimpleAstNode[] = [];
-        for (let i = 0; i < el.childNodes.length; i++) {
-          const converted = convertDomNode(el.childNodes[i]);
-          if (converted) children.push(converted);
+        if (depth < MAX_AST_DEPTH) {
+          for (let i = 0; i < el.childNodes.length; i++) {
+            const converted = convertDomNode(el.childNodes[i], depth + 1);
+            if (converted) children.push(converted);
+          }
+        } else {
+          const flatText = el.textContent ?? '';
+          if (flatText) children.push({ kind: 'text', value: flatText });
         }
         return { kind: 'element', tag, attrs, children };
       }
       return null;
     };
-    const rootConverted = convertDomNode(dom.documentElement);
+    const rootConverted = convertDomNode(dom.documentElement, 0);
     if (rootConverted && rootConverted.kind === 'element') {
       return rootConverted;
     }
@@ -389,7 +414,7 @@ function parseHtmlToAst(html: string): SimpleAstElement {
 
     const elem: SimpleAstElement = { kind: 'element', tag, attrs, children: [] };
     stack[stack.length - 1].children.push(elem);
-    if (!isSelfClosing) {
+    if (!isSelfClosing && stack.length < MAX_AST_DEPTH) {
       stack.push(elem);
     }
   }
@@ -494,10 +519,15 @@ export async function convertHtmlToPdfBytes(
   const isLandscape = options?.orientation === 'landscape';
   const pageWidth = isLandscape ? baseDims[1] : baseDims[0];
   const pageHeight = isLandscape ? baseDims[0] : baseDims[1];
-  const marginPt = Math.max(18, Math.min(120, options?.marginPt ?? 44));
+  const rawMargin =
+    typeof options?.marginPt === 'number' && Number.isFinite(options.marginPt)
+      ? options.marginPt
+      : 44;
+  const marginPt = Math.max(18, Math.min(120, rawMargin));
   const contentWidth = Math.max(80, pageWidth - marginPt * 2);
 
-  const ast = parseHtmlToAst(html ?? '');
+  const safeHtml = typeof html === 'string' ? html : '';
+  const ast = parseHtmlToAst(safeHtml);
   const styleRules = collectStylesheetRules(ast);
   const docTitle = options?.title ?? extractTitleFromAst(ast) ?? 'OpenPDF HTML Document';
   doc.setTitle(toWinAnsiSafe(docTitle, fonts.regular));
@@ -883,17 +913,20 @@ export async function convertHtmlToPdfBytes(
       if (!safeLine) {
         wrappedChunks.push('');
       } else {
-        let buf = '';
-        for (const ch of safeLine) {
-          const test = buf + ch;
-          if (buf && monoFont.widthOfTextAtSize(test, fSize) > availWidth - padX * 2) {
-            wrappedChunks.push(buf);
-            buf = ch;
-          } else {
-            buf = test;
-          }
+      let buf = '';
+      let bufW = 0;
+      for (const ch of safeLine) {
+        const chW = monoFont.widthOfTextAtSize(ch, fSize);
+        if (buf && bufW + chW > availWidth - padX * 2) {
+          wrappedChunks.push(buf);
+          buf = ch;
+          bufW = chW;
+        } else {
+          buf += ch;
+          bufW += chW;
         }
-        if (buf) wrappedChunks.push(buf);
+      }
+      if (buf) wrappedChunks.push(buf);
       }
 
       for (const chunk of wrappedChunks) {
@@ -1258,15 +1291,29 @@ export function diffRgbaBuffers(
   height: number,
   options?: { threshold?: number },
 ): DiffRgbaResult {
-  const totalPixels = Math.max(0, width * height);
+  if (
+    !rgbaA ||
+    !rgbaB ||
+    !Number.isSafeInteger(width) ||
+    !Number.isSafeInteger(height) ||
+    width <= 0 ||
+    height <= 0
+  ) {
+    throw new Error(`Invalid RGBA comparison dimensions: ${width}x${height}`);
+  }
+  const totalPixels = width * height;
   const expectedBytes = totalPixels * 4;
-  if (width <= 0 || height <= 0 || rgbaA.length < expectedBytes || rgbaB.length < expectedBytes) {
+  if (rgbaA.length < expectedBytes || rgbaB.length < expectedBytes) {
     throw new Error(
       `RGBA buffer length mismatch for ${width}x${height}: got ${rgbaA.length} and ${rgbaB.length} bytes.`,
     );
   }
 
-  const threshold = Math.max(1, options?.threshold ?? 24);
+  const rawThreshold =
+    typeof options?.threshold === 'number' && Number.isFinite(options.threshold)
+      ? options.threshold
+      : 24;
+  const threshold = Math.max(1, rawThreshold);
   const diffRgba = new Uint8ClampedArray(expectedBytes);
   let changedPixels = 0;
 
@@ -1506,6 +1553,9 @@ export async function comparePdfDocuments(
     extractDocumentPages(pdfBytesA),
     extractDocumentPages(pdfBytesB),
   ]);
+  if (pagesA.length === 0 || pagesB.length === 0) {
+    throw new Error('Cannot compare PDF documents containing 0 pages.');
+  }
 
   const normalize = (line: string): string => {
     let s = line;
@@ -1671,11 +1721,34 @@ export async function buildComparisonReportPdf(
     const words = safe.split(/( +)/).filter(Boolean);
     const lines: string[] = [];
     let cur = '';
+    const pushOversizedWord = (word: string) => {
+      let chunk = '';
+      let chunkW = 0;
+      for (const ch of word) {
+        const chW = font.widthOfTextAtSize(ch, size);
+        if (chunk.length > 0 && chunkW + chW > maxW) {
+          lines.push(chunk);
+          chunk = ch;
+          chunkW = chW;
+        } else {
+          chunk += ch;
+          chunkW += chW;
+        }
+      }
+      cur = chunk;
+    };
     for (const w of words) {
       const candidate = cur + w;
       if (cur && font.widthOfTextAtSize(candidate, size) > maxW) {
         lines.push(cur.trimEnd());
-        cur = w.trimStart();
+        const nextWord = w.trimStart();
+        if (font.widthOfTextAtSize(nextWord, size) > maxW) {
+          pushOversizedWord(nextWord);
+        } else {
+          cur = nextWord;
+        }
+      } else if (!cur && font.widthOfTextAtSize(w, size) > maxW) {
+        pushOversizedWord(w);
       } else {
         cur = candidate;
       }

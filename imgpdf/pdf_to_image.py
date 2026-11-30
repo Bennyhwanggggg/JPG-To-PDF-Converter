@@ -13,8 +13,10 @@ from imgpdf.formats import ensure_image_plugins, resolve_output_image_format
 from imgpdf.utils import (
     CliError,
     CorruptDocumentError,
+    ensure_output_directory,
     parse_page_spec,
     validate_dpi,
+    validate_path_str,
     validate_quality,
 )
 
@@ -103,12 +105,14 @@ def pdf_to_images(
     validated_quality = validate_quality(quality)
     assert validated_quality is not None
 
-    src = Path(pdf_path)
+    src = validate_path_str(pdf_path, "input PDF")
     if not src.exists():
         raise CliError(f"Input PDF not found: {src}")
     if not src.is_file():
         raise CorruptDocumentError(f"Input PDF path is not a regular file: {src}")
 
+    if not isinstance(fmt, str) or not fmt.strip():
+        raise CliError(f"Invalid output image format {fmt!r}.")
     pil_format, ext = resolve_output_image_format(fmt)
 
     try:
@@ -124,10 +128,12 @@ def pdf_to_images(
             if total_pages == 0:
                 raise CorruptDocumentError(f"PDF '{src}' contains 0 pages.")
             selected_indices = parse_page_spec(pages, total_pages)
-            out_root = Path(output_dir)
-            out_root.mkdir(parents=True, exist_ok=True)
+            out_root = ensure_output_directory(output_dir)
 
-            file_prefix = prefix if prefix is not None else src.stem
+            raw_prefix = prefix if prefix is not None else src.stem
+            if "\x00" in raw_prefix:
+                raise CliError("Invalid --prefix: contains embedded NUL byte.")
+            file_prefix = Path(raw_prefix).name or src.stem or "page"
             pad_width = max(3, len(str(total_pages)))
 
             written_paths: list[Path] = []
@@ -137,6 +143,10 @@ def pdf_to_images(
             for page_idx in selected_indices:
                 page = doc[page_idx]
                 pix = page.get_pixmap(dpi=max(1, round(validated_dpi)), alpha=False)
+                if pix.width <= 0 or pix.height <= 0:
+                    raise CorruptDocumentError(
+                        f"PDF '{src}' page {page_idx + 1} rendered with invalid dimensions ({pix.width}x{pix.height})."
+                    )
                 pil_img = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
                 pil_img.info["dpi"] = (validated_dpi, validated_dpi)
 
@@ -160,12 +170,5 @@ def pdf_to_images(
             )
     except CliError:
         raise
-    except (
-        fitz.FileDataError,
-        Image.DecompressionBombError,
-        Image.DecompressionBombWarning,
-        RuntimeError,
-        OSError,
-        ValueError,
-    ) as exc:
+    except Exception as exc:
         raise CorruptDocumentError(f"Failed to read or render PDF '{src}': {exc}") from exc

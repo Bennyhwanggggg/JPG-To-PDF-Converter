@@ -51,13 +51,21 @@ function buildChunk(type: string, data: Uint8Array): Uint8Array {
  * Used when canvas.toBlob is unavailable (e.g. jsdom unit tests) or for lossless RGBA frames.
  */
 export function encodeRgbaToPng(width: number, height: number, rgba: Uint8Array): Uint8Array {
-  const rowByteLen = width * 4 + 1;
-  const rawScanlines = new Uint8Array(rowByteLen * height);
-  for (let y = 0; y < height; y++) {
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width < 1 || height < 1) {
+    throw new Error(`Invalid PNG dimensions: ${width}x${height}`);
+  }
+  const w = Math.floor(width);
+  const h = Math.floor(height);
+  if (rgba.length < w * h * 4) {
+    throw new Error(`Invalid RGBA buffer length ${rgba.length} for ${w}x${h} PNG.`);
+  }
+  const rowByteLen = w * 4 + 1;
+  const rawScanlines = new Uint8Array(rowByteLen * h);
+  for (let y = 0; y < h; y++) {
     const dstOffset = y * rowByteLen;
     rawScanlines[dstOffset] = 0; // Filter type 0 (None)
-    const srcOffset = y * width * 4;
-    rawScanlines.set(rgba.subarray(srcOffset, srcOffset + width * 4), dstOffset + 1);
+    const srcOffset = y * w * 4;
+    rawScanlines.set(rgba.subarray(srcOffset, srcOffset + w * 4), dstOffset + 1);
   }
 
   // Wrap rawScanlines into zlib stream (CMF=0x78, FLG=0x01) + stored deflate blocks (max 65535 bytes each) + Adler32
@@ -88,8 +96,8 @@ export function encodeRgbaToPng(width: number, height: number, rgba: Uint8Array)
 
   const ihdr = new Uint8Array(13);
   const ihdrView = new DataView(ihdr.buffer);
-  ihdrView.setUint32(0, width, false);
-  ihdrView.setUint32(4, height, false);
+  ihdrView.setUint32(0, w, false);
+  ihdrView.setUint32(4, h, false);
   ihdr[8] = 8; // bit depth 8
   ihdr[9] = 6; // color type RGBA
   ihdr[10] = 0;
@@ -132,7 +140,7 @@ export function compositeRgbaOntoBackground(
 }
 
 export function parseHexRgb255(hex: string): { r: number; g: number; b: number } {
-  const clean = hex.trim().replace(/^#/, '');
+  const clean = (typeof hex === 'string' ? hex : '').trim().replace(/^#/, '');
   if (/^[0-9a-fA-F]{3}$/.test(clean)) {
     return {
       r: parseInt(clean[0] + clean[0], 16),

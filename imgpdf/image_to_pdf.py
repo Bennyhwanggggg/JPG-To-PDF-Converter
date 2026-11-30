@@ -4,10 +4,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import io
+import math
 import os
 from pathlib import Path
 import re
+import struct
 from typing import Literal, Sequence
+import warnings
+import zlib
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 import pymupdf as fitz
@@ -32,7 +36,9 @@ from imgpdf.utils import (
     expand_inputs,
     parse_color,
     parse_margin,
+    resolve_pdf_output_path,
     validate_dpi,
+    validate_path_str,
     validate_quality,
 )
 
@@ -62,9 +68,14 @@ def _extract_valid_dpi(img: Image.Image, validated_dpi: float | None) -> tuple[f
     if isinstance(raw_dpi, (tuple, list)) and len(raw_dpi) >= 2:
         try:
             dx, dy = float(raw_dpi[0]), float(raw_dpi[1])
-            if 10.0 <= dx <= 2400.0 and 10.0 <= dy <= 2400.0:
+            if (
+                math.isfinite(dx)
+                and math.isfinite(dy)
+                and 10.0 <= dx <= 2400.0
+                and 10.0 <= dy <= 2400.0
+            ):
                 return (dx, dy)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, ZeroDivisionError, OverflowError):
             pass
     return (72.0, 72.0)
 
@@ -103,7 +114,12 @@ def _normalize_to_rgb(img: Image.Image, bg_rgb: tuple[int, int, int]) -> Image.I
 
     if mode == "I":
         lo, hi = img.getextrema()
-        if isinstance(hi, (int, float)) and hi > 255:
+        if (
+            isinstance(hi, (int, float))
+            and math.isfinite(float(hi))
+            and math.isfinite(float(lo))
+            and hi > 255
+        ):
             scale = (255.0 / float(hi)) if hi > 65535 else (1.0 / 257.0)
             offset = -float(lo) * scale if isinstance(lo, (int, float)) and lo < 0 else 0.0
             scaled_l = img.point(lambda x: x * scale + offset).convert("L")
@@ -113,10 +129,19 @@ def _normalize_to_rgb(img: Image.Image, bg_rgb: tuple[int, int, int]) -> Image.I
     if mode == "F":
         lo, hi = img.getextrema()
         lo_f, hi_f = float(lo), float(hi)
+        if not math.isfinite(lo_f) or not math.isfinite(hi_f):
+            raw_floats = struct.unpack(f"<{img.width * img.height}f", img.tobytes())
+            cleaned = bytes(
+                0
+                if math.isnan(v) or v <= 0.0
+                else (255 if math.isinf(v) else max(0, min(255, round(v * 255.0 if v <= 1.0 else v))))
+                for v in raw_floats
+            )
+            return Image.frombytes("L", img.size, cleaned).convert("RGB")
         if 0.0 <= lo_f and hi_f <= 1.0:
             return img.point(lambda x: x * 255.0).convert("L").convert("RGB")
         span = hi_f - lo_f
-        if span > 0 and hi_f > 255.0:
+        if span > 0 and math.isfinite(span) and hi_f > 255.0:
             scale = 255.0 / span
             offset = -lo_f * scale
             return img.point(lambda x: x * scale + offset).convert("L").convert("RGB")
@@ -185,6 +210,10 @@ def _compute_layout(
     """Compute ``((page_w_pt, page_h_pt), draw_rect)`` in PDF points."""
     ps_key = page_size.lower()
     if ps_key == "fit":
+        if margin_pt > MAX_PDF_PAGE_PT:
+            raise CliError(
+                f"Margin ({margin_pt:.2f} pt) exceeds maximum allowed PDF page dimension ({MAX_PDF_PAGE_PT:g} pt)."
+            )
         clamped_w, clamped_h = _clamp_pdf_dims(natural_w_pt, natural_h_pt)
         page_w = clamped_w + 2.0 * margin_pt
         page_h = clamped_h + 2.0 * margin_pt
@@ -195,6 +224,10 @@ def _compute_layout(
             clamped_w *= scale
             clamped_h *= scale
             margin_pt *= scale
+        if clamped_w < 1.0 or clamped_h < 1.0:
+            raise CliError(
+                f"Margin ({margin_pt:.2f} pt) leaves insufficient drawable area for image."
+            )
         return (
             (page_w, page_h),
             fitz.Rect(margin_pt, margin_pt, margin_pt + clamped_w, margin_pt + clamped_h),
@@ -281,7 +314,9 @@ def _rasterize_svg_to_pil(
             return (pil_img, (eff_dpi_x, eff_dpi_y))
     except CorruptDocumentError:
         raise
-    except (fitz.FileDataError, RuntimeError, ValueError, OSError) as exc:
+    except Exception as exc:
+        if isinstance(exc, CliError):
+            raise
         raise CorruptDocumentError(f"Failed to render SVG '{svg_path}': {exc}") from exc
 
 
@@ -308,8 +343,8 @@ def append_image_to_doc(
     margin_pt = parse_margin(margin)
     bg_rgb = parse_color(bg_color)
 
-    if rotate % 360 not in (0, 90, 180, 270):
-        raise CliError(f"rotate must be one of 0, 90, 180, 270; got {rotate}")
+    if isinstance(rotate, bool) or not isinstance(rotate, int) or rotate % 360 not in (0, 90, 180, 270):
+        raise CliError(f"rotate must be one of 0, 90, 180, 270; got {rotate!r}")
 
     source_path: Path | None = None
     raw_bytes: bytes | None = None
@@ -319,7 +354,7 @@ def append_image_to_doc(
         opened = source.copy()
         orig_format = source.format
     else:
-        source_path = Path(source)
+        source_path = validate_path_str(source, "input image")
         if not source_path.exists():
             raise CliError(f"Input image not found: {source_path}")
         if not source_path.is_file():
@@ -331,7 +366,13 @@ def append_image_to_doc(
         else:
             try:
                 raw_bytes = source_path.read_bytes()
-                opened = Image.open(io.BytesIO(raw_bytes))
+                if not raw_bytes:
+                    raise CorruptDocumentError(f"Cannot decode image '{source_path}': file is empty (0 bytes)")
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore", UserWarning)
+                    opened = Image.open(io.BytesIO(raw_bytes))
+            except CorruptDocumentError:
+                raise
             except (
                 UnidentifiedImageError,
                 Image.DecompressionBombError,
@@ -340,6 +381,9 @@ def append_image_to_doc(
                 SyntaxError,
                 ValueError,
                 EOFError,
+                ZeroDivisionError,
+                struct.error,
+                zlib.error,
             ) as exc:
                 cleaned_msg = re.sub(r"\s*<_io\.BytesIO object at 0x[0-9a-fA-F]+>", "", str(exc)).strip()
                 raise CorruptDocumentError(
@@ -348,7 +392,9 @@ def append_image_to_doc(
             orig_format = opened.format
 
     try:
-        n_frames = getattr(opened, "n_frames", 1) or 1
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", UserWarning)
+            n_frames = int(getattr(opened, "n_frames", 1) or 1)
         expand = _should_expand_frames(orig_format, n_frames, all_frames)
         frame_indices = range(n_frames) if expand else range(1)
 
@@ -357,9 +403,11 @@ def append_image_to_doc(
 
         for frame_idx in frame_indices:
             try:
-                if frame_idx > 0:
-                    opened.seek(frame_idx)
-                frame = opened.copy()
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore", UserWarning)
+                    if frame_idx > 0:
+                        opened.seek(frame_idx)
+                    frame = opened.copy()
             except (
                 UnidentifiedImageError,
                 Image.DecompressionBombError,
@@ -368,6 +416,11 @@ def append_image_to_doc(
                 OSError,
                 SyntaxError,
                 ValueError,
+                ZeroDivisionError,
+                struct.error,
+                zlib.error,
+                IndexError,
+                TypeError,
             ) as exc:
                 raise CorruptDocumentError(
                     f"Failed decoding frame {frame_idx + 1} of '{source_path or 'image'}': {exc}"
@@ -381,27 +434,43 @@ def append_image_to_doc(
             else:
                 frame_dpi = _extract_valid_dpi(frame, validated_dpi)
 
-            exif_orient = (
-                opened.getexif().get(0x0112) if frame_idx == 0 else frame.getexif().get(0x0112)
-            )
-            needs_exif = bool(auto_orient and exif_orient not in (None, 1))
+            exif_orient: int | None = None
+            try:
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore", UserWarning)
+                    raw_orient = (
+                        opened.getexif().get(0x0112)
+                        if frame_idx == 0
+                        else frame.getexif().get(0x0112)
+                    )
+                if isinstance(raw_orient, int) and not isinstance(raw_orient, bool):
+                    exif_orient = raw_orient
+            except Exception:
+                exif_orient = None
 
-            if needs_exif:
-                if frame.getexif().get(0x0112) is None and exif_orient is not None:
-                    exif_obj = frame.getexif()
-                    exif_obj[0x0112] = exif_orient
-                    frame.info["exif"] = exif_obj.tobytes()
-                transposed = ImageOps.exif_transpose(frame)
-                if transposed is not None:
-                    if exif_orient in (5, 6, 7, 8):
-                        frame_dpi = (frame_dpi[1], frame_dpi[0])
-                    frame = transposed
+            needs_exif = bool(auto_orient and exif_orient is not None and 2 <= exif_orient <= 8)
+
+            if needs_exif and exif_orient is not None:
+                try:
+                    with warnings.catch_warnings():
+                        warnings.simplefilter("ignore", UserWarning)
+                        if frame.getexif().get(0x0112) is None:
+                            exif_obj = frame.getexif()
+                            exif_obj[0x0112] = exif_orient
+                            frame.info["exif"] = exif_obj.tobytes()
+                        transposed = ImageOps.exif_transpose(frame)
+                    if transposed is not None:
+                        if exif_orient in (5, 6, 7, 8):
+                            frame_dpi = (frame_dpi[1], frame_dpi[0])
+                        frame = transposed
+                except Exception:
+                    needs_exif = False
 
             had_passthrough_mode = frame.mode in ("RGB", "L")
             try:
                 if not had_passthrough_mode:
                     frame = _normalize_to_rgb(frame, bg_rgb)
-            except (OSError, ValueError, TypeError) as exc:
+            except (OSError, ValueError, TypeError, ZeroDivisionError, struct.error) as exc:
                 raise CorruptDocumentError(
                     f"Failed normalizing color mode '{frame.mode}' for '{source_path or 'image'}': {exc}"
                 ) from exc
@@ -463,10 +532,17 @@ def append_image_to_doc(
                     frame.save(out_buf, format="PNG", compress_level=6)
                 stream_bytes = out_buf.getvalue()
 
-            page = doc.new_page(width=page_w, height=page_h)
-            if bg_rgb != (255, 255, 255):
-                page.draw_rect(page.rect, color=None, fill=bg_norm)
-            page.insert_image(draw_rect, stream=stream_bytes, keep_proportion=False)
+            try:
+                page = doc.new_page(width=page_w, height=page_h)
+                if bg_rgb != (255, 255, 255):
+                    page.draw_rect(page.rect, color=None, fill=bg_norm)
+                page.insert_image(draw_rect, stream=stream_bytes, keep_proportion=False)
+            except Exception as exc:
+                if isinstance(exc, CliError):
+                    raise
+                raise CorruptDocumentError(
+                    f"Failed embedding image '{source_path or 'image'}' into PDF: {exc}"
+                ) from exc
             pages_added += 1
 
         return pages_added
@@ -499,23 +575,20 @@ def images_to_pdf(
     validate_quality(quality)
     parse_margin(margin)
     parse_color(bg_color)
-    if rotate % 360 not in (0, 90, 180, 270):
-        raise CliError(f"rotate must be one of 0, 90, 180, 270; got {rotate}")
+    if isinstance(rotate, bool) or not isinstance(rotate, int) or rotate % 360 not in (0, 90, 180, 270):
+        raise CliError(f"rotate must be one of 0, 90, 180, 270; got {rotate!r}")
 
     if not inputs:
         raise NoInputsFoundError("No input images were provided.")
 
-    out_path = Path(output)
-    if out_path.suffix.lower() != ".pdf":
-        out_path = out_path.with_name(f"{out_path.name}.pdf")
+    out_path = resolve_pdf_output_path(output)
 
     items: list[Path | Image.Image] = []
     source_files: list[Path] = []
 
     if all(not isinstance(x, Image.Image) for x in inputs):
-        path_like_inputs = [os.fspath(x) for x in inputs]  # type: ignore[arg-type]
         expanded = expand_inputs(
-            path_like_inputs,
+            inputs,  # type: ignore[arg-type]
             allowed_extensions=IMAGE_EXTENSIONS,
             recursive=recursive,
             sort=sort,
@@ -529,7 +602,7 @@ def images_to_pdf(
                 items.append(entry)
             else:
                 sub = expand_inputs(
-                    [os.fspath(entry)],
+                    [entry],
                     allowed_extensions=IMAGE_EXTENSIONS,
                     recursive=recursive,
                     sort=sort,
@@ -565,9 +638,9 @@ def images_to_pdf(
 
             meta: dict[str, str] = {"creator": "imgpdf", "producer": "imgpdf (PyMuPDF)"}
             if title is not None:
-                meta["title"] = title
+                meta["title"] = str(title)
             if author is not None:
-                meta["author"] = author
+                meta["author"] = str(author)
             doc.set_metadata(meta)
 
             pdf_bytes = doc.tobytes(garbage=3, deflate=True)
@@ -576,7 +649,7 @@ def images_to_pdf(
         out_path.write_bytes(pdf_bytes)
     except CliError:
         raise
-    except (fitz.FileDataError, RuntimeError, OSError) as exc:
+    except Exception as exc:
         raise CliError(f"Failed to write output PDF '{out_path}': {exc}") from exc
 
     return ImageToPdfResult(
