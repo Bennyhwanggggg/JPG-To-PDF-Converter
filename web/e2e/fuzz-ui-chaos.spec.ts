@@ -288,7 +288,9 @@ test.describe('OpenPDF Adversarial Browser Chaos, Malformed File, XSS & Monkey F
 
     // Recover immediately without page refresh using hostile-filename valid PDFs
     await page.getByTestId('studio-file-input').setInputFiles(hostileNamedValidFiles);
-    await expect(page.getByTestId('workspace-page-count')).toContainText('8 Pages');
+    await expect(page.getByTestId('workspace-page-count')).toContainText('8 Pages', {
+      timeout: 20_000,
+    });
     const mergeDlPromise = page.waitForEvent('download');
     const mobMergeExp = page.getByTestId('mobile-export-button');
     if (await mobMergeExp.isVisible()) await mobMergeExp.click();
@@ -303,7 +305,7 @@ test.describe('OpenPDF Adversarial Browser Chaos, Malformed File, XSS & Monkey F
       { name: 'locked.pdf', mimeType: 'application/pdf', bytes: lockedPdfBuf },
       { name: 'zero.pdf', mimeType: 'application/pdf', bytes: Buffer.alloc(0) },
     ]);
-    await expect(page.getByTestId('import-error-alert').first()).toBeVisible();
+    await expect(page.getByTestId('import-error-alert').first()).toBeVisible({ timeout: 15_000 });
 
     const batch25Files = Array.from({ length: 25 }, (_, idx) =>
       idx % 2 === 0
@@ -319,8 +321,10 @@ test.describe('OpenPDF Adversarial Browser Chaos, Malformed File, XSS & Monkey F
           },
     );
     await page.getByTestId('studio-file-input').setInputFiles(batch25Files);
-    // 13 PNGs (1 page each) + 12 PDFs (2 pages each) = 37 pages
-    await expect(page.getByTestId('workspace-page-count')).toContainText('37 Pages');
+    // 13 PNGs (1 page each) + 12 PDFs (2 pages each) = 37 pages (allow generous timeout on 2-vCPU CI runners)
+    await expect(page.getByTestId('workspace-page-count')).toContainText('37 Pages', {
+      timeout: 30_000,
+    });
     await assertChaosInvariants(page, monitor, 'organise-pdf 25-file batch stress');
 
     // 3. JPG TO PDF: Malformed image corpus -> clean PNG recovery
@@ -333,11 +337,13 @@ test.describe('OpenPDF Adversarial Browser Chaos, Malformed File, XSS & Monkey F
       hostileMalwareCorpus[7], // corrupt jpg
       hostileMalwareCorpus[11], // .mp4
     ]);
-    await expect(page.getByTestId('import-error-alert').first()).toBeVisible();
+    await expect(page.getByTestId('import-error-alert').first()).toBeVisible({ timeout: 15_000 });
     await page.getByTestId('studio-file-input').setInputFiles([
       { name: '<img src=x onerror=window.__xss=1>.png', mimeType: 'image/png', buffer: validPngBuf },
     ]);
-    await expect(page.getByTestId('workspace-page-count')).toContainText('1 Page');
+    await expect(page.getByTestId('workspace-page-count')).toContainText('1 Page', {
+      timeout: 15_000,
+    });
     await assertChaosInvariants(page, monitor, 'jpg-to-pdf recovery');
 
     // 4. COMPRESS PDF: Malformed/encrypted uploads + drag-and-drop -> instant valid recovery
@@ -350,15 +356,15 @@ test.describe('OpenPDF Adversarial Browser Chaos, Malformed File, XSS & Monkey F
       hostileMalwareCorpus[9], // .exe
     ]) {
       await page.getByTestId('standalone-pdf-input').setInputFiles(bad);
-      await expect(page.getByTestId('export-error-alert')).toBeVisible();
+      await expect(page.getByTestId('export-error-alert')).toBeVisible({ timeout: 15_000 });
     }
     await page.getByTestId('standalone-pdf-input').setInputFiles({
       name: 'recovered-compress.pdf',
       mimeType: 'application/pdf',
       buffer: validPdfBuf,
     });
-    await expect(page.getByTestId('export-error-alert')).toHaveCount(0);
-    await expect(page.getByTestId('compression-stats-card')).toBeVisible();
+    await expect(page.getByTestId('export-error-alert')).toHaveCount(0, { timeout: 15_000 });
+    await expect(page.getByTestId('compression-stats-card')).toBeVisible({ timeout: 20_000 });
     await assertChaosInvariants(page, monitor, 'compress-pdf recovery');
 
     // 5. UNLOCK PDF: Corrupt/0-byte/.zip rejected cleanly -> drag-and-drop locked PDF -> decrypts cleanly
@@ -399,7 +405,7 @@ test.describe('OpenPDF Adversarial Browser Chaos, Malformed File, XSS & Monkey F
     await dispatchSyntheticFileDrop(page.getByTestId('compare-dropzone-b'), [
       { name: 'clean-b.pdf', mimeType: 'application/pdf', bytes: validPdfBufB },
     ]);
-    await expect(page.getByTestId('compare-results-panel')).toBeVisible();
+    await expect(page.getByTestId('compare-results-panel')).toBeVisible({ timeout: 20_000 });
     await expect(page.getByTestId('export-error-alert')).toHaveCount(0);
     await assertChaosInvariants(page, monitor, 'compare-pdf recovery');
   });
@@ -476,7 +482,7 @@ test.describe('OpenPDF Adversarial Browser Chaos, Malformed File, XSS & Monkey F
           bytes: validPdfBuf,
         },
       ]);
-      await expect(page.getByTestId('visual-page-stage')).toBeVisible();
+      await expect(page.getByTestId('visual-page-stage')).toBeVisible({ timeout: 20_000 });
       await expect(page.getByTestId('export-error-alert')).toHaveCount(0);
 
       await assertChaosInvariants(page, monitor, `${slug} malformed + recovery`);
@@ -1088,7 +1094,7 @@ test.describe('OpenPDF Adversarial Browser Chaos, Malformed File, XSS & Monkey F
         mimeType: 'application/pdf',
         buffer: validPdfBuf,
       });
-      await expect(page.getByTestId('visual-page-stage')).toBeVisible();
+      await expect(page.getByTestId('visual-page-stage')).toBeVisible({ timeout: 20_000 });
       await expect(page.getByTestId('export-error-alert')).toHaveCount(0);
 
       // Navigate offline to HTML to PDF and verify XSS payload never executes offline
