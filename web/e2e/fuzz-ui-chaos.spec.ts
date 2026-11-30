@@ -109,6 +109,18 @@ async function assertChaosInvariants(page: Page, monitor: ChaosMonitor, contextL
   }
 }
 
+async function gotoInitialRoute(page: Page, route: string) {
+  await page.goto(route);
+  await page.evaluate(async () => {
+    if ('serviceWorker' in navigator) {
+      await Promise.race([
+        navigator.serviceWorker.ready.catch(() => {}),
+        new Promise((resolve) => setTimeout(resolve, 1500)),
+      ]);
+    }
+  });
+}
+
 async function readDownloadBytes(download: Download): Promise<Buffer> {
   const filePath = await download.path();
   if (!filePath) throw new Error('Download path unavailable');
@@ -264,7 +276,7 @@ test.describe('OpenPDF Adversarial Browser Chaos, Malformed File, XSS & Monkey F
     ];
 
     // 1. MERGE PDF: <input type="file"> + drag-and-drop malformed corpus -> immediate hostile-filename valid recovery
-    await page.goto('./merge-pdf/');
+    await gotoInitialRoute(page, './merge-pdf/');
     await page.getByTestId('studio-file-input').setInputFiles(hostileMalwareCorpus);
     await expect(page.getByTestId('import-error-alert').first()).toBeVisible();
     await dispatchSyntheticFileDrop(page.getByTestId('empty-dropzone'), [
@@ -404,7 +416,11 @@ test.describe('OpenPDF Adversarial Browser Chaos, Malformed File, XSS & Monkey F
     const canvasStudios = ['edit-pdf', 'sign-pdf', 'crop-pdf', 'redact-pdf'] as const;
 
     for (const slug of canvasStudios) {
-      await page.goto(`./${slug}/`);
+      if (slug === canvasStudios[0]) {
+        await gotoInitialRoute(page, `./${slug}/`);
+      } else {
+        await page.goto(`./${slug}/`);
+      }
 
       // 1. 0-byte PDF via file input
       await page.getByTestId('visual-file-input').setInputFiles({
@@ -487,7 +503,7 @@ test.describe('OpenPDF Adversarial Browser Chaos, Malformed File, XSS & Monkey F
     expect(long10k.length).toBe(10_000);
 
     // 1. Hub Search Input
-    await page.goto('./');
+    await gotoInitialRoute(page, './');
     const hubSearch = page.getByTestId('hub-tool-search');
     for (const payload of [...xssPayloads, unicodeNullPayload, long10k]) {
       await hubSearch.fill(payload);
@@ -725,7 +741,7 @@ test.describe('OpenPDF Adversarial Browser Chaos, Malformed File, XSS & Monkey F
 
     // 1. Rapid SPA route jumping (Hub -> Edit PDF -> Sign PDF -> Merge PDF -> Back -> Forward)
     //    while sample/PDF rendering & inspection are still in flight!
-    await page.goto('./');
+    await gotoInitialRoute(page, './');
     await expect(page.getByTestId('brand-title')).toHaveText('OpenPDF');
 
     await page.getByTestId('tool-card-edit-pdf').click();
@@ -920,7 +936,7 @@ test.describe('OpenPDF Adversarial Browser Chaos, Malformed File, XSS & Monkey F
     ];
     const keyPool = ['Escape', 'Delete', 'Backspace', 'Enter', 'Control+z', 'Control+y'];
 
-    await page.goto('./');
+    await gotoInitialRoute(page, './');
     await expect(page.getByTestId('brand-title')).toHaveText('OpenPDF');
 
     for (let step = 0; step < MONKEY_ACTION_COUNT; step++) {
@@ -1038,7 +1054,7 @@ test.describe('OpenPDF Adversarial Browser Chaos, Malformed File, XSS & Monkey F
     const monitor = await attachChaosMonitor(page);
     const validPdfBuf = await createValidTestPdfBuffer('Offline Chaos Recovery', 1);
 
-    await page.goto('./');
+    await gotoInitialRoute(page, './');
     await expect(page.getByTestId('brand-title')).toHaveText('OpenPDF');
 
     await page.evaluate(async () => {
