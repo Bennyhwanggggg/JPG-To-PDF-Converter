@@ -65,5 +65,6 @@ VITE_BASE_PATH=/JPG-To-PDF-Converter/ CI=true npm run test:e2e
 - [Product Requirements (`docs/PRD.md`)](docs/PRD.md)
 - [System Architecture (`docs/ARCHITECTURE.md`)](docs/ARCHITECTURE.md)
 - [Testing & QA Strategy (`docs/TESTING.md`)](docs/TESTING.md)
+- [Complete User Journeys (`docs/USER_JOURNEYS.md`)](docs/USER_JOURNEYS.md)
 - [Competitive Research (`docs/COMPETITIVE_RESEARCH.md`)](docs/COMPETITIVE_RESEARCH.md)
 - [Changelog (`docs/CHANGELOG.md`)](docs/CHANGELOG.md)

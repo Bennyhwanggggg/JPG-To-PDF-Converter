@@ -14,6 +14,7 @@ import {
   findTextRedactionMatches,
   type RedactionRegion,
 } from '../../lib/pdfCompressUnlockRedact';
+import { parseUrlDeepLinkParams } from '../../lib/urlDeepLinks';
 import {
   isImeComposingKeyEvent,
   useCanvasKeyboardShortcuts,
@@ -95,7 +96,11 @@ export const RedactPdfStudio: React.FC<RedactPdfStudioProps> = ({
   const [pdfDoc, setPdfDoc] = useState<PDFDocumentProxy | null>(null);
   const [pageCount, setPageCount] = useState<number>(1);
   const [currentPage, setCurrentPage] = useState<number>(0);
-  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [searchQuery, setSearchQuery] = useState<string>(() =>
+    typeof window !== 'undefined'
+      ? (parseUrlDeepLinkParams(window.location.search).searchQuery ?? '')
+      : '',
+  );
   const [isSearching, setIsSearching] = useState<boolean>(false);
   const [fillColor, setFillColor] = useState<'#000000' | '#ffffff'>('#000000');
   const [selectedBoxId, setSelectedBoxId] = useState<string | null>(null);
@@ -131,7 +136,7 @@ export const RedactPdfStudio: React.FC<RedactPdfStudioProps> = ({
     setSelectedBoxId(null);
 
     openPdfJsDocument(pdfBytes)
-      .then((doc) => {
+      .then(async (doc) => {
         if (cancelled) {
           void doc.destroy();
           return;
@@ -139,6 +144,27 @@ export const RedactPdfStudio: React.FC<RedactPdfStudioProps> = ({
         docRef = doc;
         setPdfDoc(doc);
         setPageCount(doc.numPages);
+
+        if (typeof window !== 'undefined') {
+          const initialSearch = parseUrlDeepLinkParams(window.location.search).searchQuery;
+          if (initialSearch) {
+            const matches = await findTextRedactionMatches(pdfBytes, initialSearch);
+            if (!cancelled && matches.length > 0) {
+              const addedItems: RedactBoxItem[] = matches.map((m) => ({
+                id: nextRedactId(),
+                pageIndex: m.pageIndex,
+                x: Math.max(0, m.x - 0.004),
+                y: Math.max(0, m.y - 0.003),
+                width: Math.min(1 - Math.max(0, m.x - 0.004), m.width + 0.008),
+                height: Math.min(1 - Math.max(0, m.y - 0.003), m.height + 0.006),
+                label: m.text,
+                matchedText: m.text,
+              }));
+              reset(addedItems);
+              setCurrentPage(matches[0].pageIndex);
+            }
+          }
+        }
       })
       .catch(() => {
         if (!cancelled) {
