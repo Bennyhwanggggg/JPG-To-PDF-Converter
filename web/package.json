@@ -18,6 +18,7 @@
     "test:fuzz": "vitest run src/lib/__tests__/fuzzEngines.test.ts",
     "test:watch": "vitest",
     "build": "tsc -b --noEmit && vite build && node scripts/generate-seo-pages.mjs",
+    "prepreview": "node scripts/ensure-dist-build.mjs",
     "preview": "vite preview --host 127.0.0.1 --port 4173",
     "pretest:journeys": "node scripts/ensure-playwright-browsers.mjs",
     "test:journeys": "playwright test e2e/user-journeys-complete.spec.ts",
