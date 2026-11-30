@@ -306,7 +306,7 @@ function parseCssColor(raw: string | undefined): Rgb01 | null {
 }
 
 function safeCodePointToChar(cp: number): string {
-  if (!Number.isFinite(cp) || cp < 0 || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) {
+  if (!Number.isFinite(cp) || cp < 1 || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) {
     return '\uFFFD';
   }
   try {
@@ -484,11 +484,20 @@ function parseCssFontSizePt(val: string | undefined, parentSize: number): number
   if (!val) return null;
   const clean = val.trim().toLowerCase();
   const pxMatch = clean.match(/^([\d.]+)px$/);
-  if (pxMatch) return Math.max(6, Math.min(72, Number(pxMatch[1]) * 0.75));
+  if (pxMatch) {
+    const num = Number(pxMatch[1]);
+    return Number.isFinite(num) ? Math.max(6, Math.min(72, num * 0.75)) : null;
+  }
   const ptMatch = clean.match(/^([\d.]+)pt$/);
-  if (ptMatch) return Math.max(6, Math.min(72, Number(ptMatch[1])));
+  if (ptMatch) {
+    const num = Number(ptMatch[1]);
+    return Number.isFinite(num) ? Math.max(6, Math.min(72, num)) : null;
+  }
   const emMatch = clean.match(/^([\d.]+)r?em$/);
-  if (emMatch) return Math.max(6, Math.min(72, Number(emMatch[1]) * parentSize));
+  if (emMatch) {
+    const num = Number(emMatch[1]);
+    return Number.isFinite(num) ? Math.max(6, Math.min(72, num * parentSize)) : null;
+  }
   return null;
 }
 
@@ -519,11 +528,11 @@ export async function convertHtmlToPdfBytes(
   const isLandscape = options?.orientation === 'landscape';
   const pageWidth = isLandscape ? baseDims[1] : baseDims[0];
   const pageHeight = isLandscape ? baseDims[0] : baseDims[1];
-  const rawMargin =
-    typeof options?.marginPt === 'number' && Number.isFinite(options.marginPt)
-      ? options.marginPt
+  const rawMarginPt = options?.marginPt;
+  const marginPt =
+    typeof rawMarginPt === 'number' && Number.isFinite(rawMarginPt)
+      ? Math.max(18, Math.min(120, rawMarginPt))
       : 44;
-  const marginPt = Math.max(18, Math.min(120, rawMargin));
   const contentWidth = Math.max(80, pageWidth - marginPt * 2);
 
   const safeHtml = typeof html === 'string' ? html : '';
@@ -1156,7 +1165,10 @@ export async function convertHtmlToPdfBytes(
 
     if (tag === 'ul' || tag === 'ol') {
       cursorY -= 3;
-      let idx = Number(node.attrs.start ?? 1) || 1;
+      const parsedStart = Number(node.attrs.start ?? 1);
+      let idx = Number.isFinite(parsedStart)
+        ? Math.max(-99999, Math.min(999999, Math.trunc(parsedStart)))
+        : 1;
       for (const child of node.children) {
         if (child.kind === 'element' && child.tag === 'li') {
           const liStyle = resolveElementStyle(child, elStyle);

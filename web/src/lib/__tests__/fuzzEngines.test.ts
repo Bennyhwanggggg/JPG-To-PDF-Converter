@@ -712,7 +712,7 @@ describe('OpenPDF Core Engines — Seeded Property-Based & Adversarial Input Fuz
     expect(chunkPageIndices(Number.NaN, 2)).toEqual([]);
     expect(chunkPageIndices(4, Number.NaN)).toHaveLength(4);
     expect(chunkPageIndices(4, -5)).toHaveLength(4);
-    expect(sanitizeOutputStem('a'.repeat(1000))).toHaveLength(180);
+    expect(sanitizeOutputStem('a'.repeat(1000))).toHaveLength(120);
     expect(sanitizeOutputStem(null as never, 'safe-default')).toBe('safe-default');
 
     // `exportSplitWorkspace` with invalid ranges and empty selection

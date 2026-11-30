@@ -306,7 +306,8 @@ export interface StampPageNumbersOptions {
 }
 
 export function toRomanNumeral(value: number, uppercase: boolean = true): string {
-  const n = Math.max(1, Math.min(3999, Math.floor(value)));
+  const safeInput = Number.isFinite(value) ? value : 1;
+  const n = Math.max(1, Math.min(3999, Math.floor(safeInput)));
   const pairs: Array<[number, string]> = [
     [1000, 'M'],
     [900, 'CM'],
@@ -386,14 +387,14 @@ export async function stampPageNumbers(
   const format: PageNumberFormatStyle = options.format ?? 'page-x-of-n';
   const startPage = Math.max(
     1,
-    Math.floor(clampFinite(options.startPage, 1, 1_000_000, 1)),
+    Math.floor(clampFinite(options.startPage, 1, 100_000, 1)),
   );
   const startNumber = Math.max(
     1,
     Math.floor(clampFinite(options.startNumber, 1, 1_000_000, 1)),
   );
   const fontSize = clampFinite(options.fontSize, 6, 72, 10);
-  const marginPt = clampFinite(options.marginPt, 4, 200, 24);
+  const marginPt = clampFinite(options.marginPt, 4, 144, 24);
   const [r, g, b] = parseHexToRgb01(options.color, [0.2, 0.25, 0.33]);
   const textColor = rgb(r, g, b);
 
@@ -560,7 +561,7 @@ export async function stampWatermark(
   const opacity = clampFinite(options.opacity, 0.05, 1, 0.22);
   const defaultRot = placement === 'diagonal' || placement === 'tile' ? 35 : 0;
   const rotationDeg = clampFinite(options.rotationDeg, -360, 360, defaultRot);
-  const marginPt = clampFinite(options.marginPt, 8, 200, 28);
+  const marginPt = clampFinite(options.marginPt, 8, 144, 28);
   const targetSet = options.pageIndices ? new Set(options.pageIndices) : null;
 
   const embeddedImage = hasImage
@@ -572,7 +573,8 @@ export async function stampWatermark(
         options.bold !== false ? StandardFonts.HelveticaBold : StandardFonts.Helvetica,
       )
     : null;
-  const rawSafeText = hasText && font ? toWinAnsiSafe(options.text ?? '', font).trim() : '';
+  const rawSafeText =
+    hasText && font ? toWinAnsiSafe((options.text ?? '').slice(0, 500), font).trim() : '';
   if (!embeddedImage && !rawSafeText) {
     throw new Error('Watermark text contains no printable characters.');
   }

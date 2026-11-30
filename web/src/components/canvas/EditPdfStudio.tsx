@@ -42,6 +42,7 @@ import {
   useUndoRedoHistory,
 } from './canvasHistory';
 import {
+  cancelCanvasPdfRender,
   clampDimensionsForWebKit,
   openPdfJsDocument,
   renderPdfPageOntoCanvas,
@@ -408,11 +409,15 @@ function nextEditId(prefix: string): string {
 }
 
 function clamp(v: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, v));
+  const safeMin = Number.isFinite(min) ? min : 0;
+  const safeMax = Number.isFinite(max) ? Math.max(safeMin, max) : safeMin;
+  if (!Number.isFinite(v)) return safeMin;
+  return Math.max(safeMin, Math.min(safeMax, v));
 }
 
 function formatPtLabel(pt: number): string {
-  const rounded = Math.round(pt * 10) / 10;
+  const safePt = Number.isFinite(pt) ? clamp(pt, 6, 72) : 12;
+  const rounded = Math.round(safePt * 10) / 10;
   return Number.isInteger(rounded) ? `${rounded}pt` : `${rounded.toFixed(1)}pt`;
 }
 
@@ -452,6 +457,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
   const [activeColor, setActiveColor] = useState<string>('#000000');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editingTextId, setEditingTextId] = useState<string | null>(null);
+  const [fontSizeDraft, setFontSizeDraft] = useState<string | null>(null);
 
   const [draftBox, setDraftBox] = useState<{
     x: number;
@@ -529,7 +535,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
     openPdfJsDocument(pdfBytes)
       .then((doc) => {
         if (cancelled) {
-          void doc.destroy();
+          void doc.destroy().catch(() => {});
           return;
         }
         openedDoc = doc;
@@ -546,19 +552,20 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
     return () => {
       cancelled = true;
       if (openedDoc) {
-        void openedDoc.destroy();
+        void openedDoc.destroy().catch(() => {});
       }
     };
   }, [pdfBytes, reset]);
 
   useEffect(() => {
     let cancelled = false;
+    const abortController = new AbortController();
     const canvas = pageCanvasRef.current;
     if (!pdfDoc || !canvas) return;
 
     const desiredW = Math.max(680, Math.round(pageStageRef.current?.clientWidth || 820));
 
-    renderPdfPageOntoCanvas(pdfDoc, currentPage, canvas, desiredW)
+    renderPdfPageOntoCanvas(pdfDoc, currentPage, canvas, desiredW, abortController.signal)
       .then(async (metrics) => {
         if (cancelled) return;
         setPageSizePt({
@@ -600,6 +607,8 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
 
     return () => {
       cancelled = true;
+      abortController.abort();
+      cancelCanvasPdfRender(canvas);
     };
   }, [pdfDoc, currentPage, docStateRef, setPresentLive]);
 
@@ -2584,20 +2593,34 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                         backgroundColor?: string;
                       }>
                     ) => {
+                      const normalizedPatch = {
+                        ...patch,
+                        ...(patch.fontSizePt !== undefined
+                          ? {
+                              fontSizePt: clamp(
+                                Number.isFinite(patch.fontSizePt)
+                                  ? Math.round(patch.fontSizePt * 10) / 10
+                                  : txtObj.fontSizePt,
+                                6,
+                                72
+                              ),
+                            }
+                          : {}),
+                      };
                       updateCurrentPageCommit((p) => ({
                         ...p,
                         existingTexts: p.existingTexts.map((t) =>
                           t.id === txtObj.id
                             ? {
                                 ...t,
-                                ...patch,
+                                ...normalizedPatch,
                                 styleModified: true,
                               }
                             : t
                         ),
                         addedItems: p.addedItems.map((ad) =>
                           ad.id === txtObj.id && ad.kind === 'added-text'
-                            ? { ...ad, ...patch }
+                            ? { ...ad, ...normalizedPatch }
                             : ad
                         ),
                       }));
@@ -2643,12 +2666,58 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                           >
                             <Minus className="h-3 w-3" />
                           </button>
-                          <span
-                            data-testid="contextual-font-size"
-                            className="min-w-10 text-center text-[11px] font-semibold tabular-nums text-slate-700 dark:text-slate-200"
-                          >
-                            {formatPtLabel(txtObj.fontSizePt)}
-                          </span>
+                          {fontSizeDraft !== null ? (
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              aria-label="Font size in points"
+                              data-testid="contextual-font-size-input"
+                              autoFocus
+                              value={fontSizeDraft}
+                              onChange={(e) => setFontSizeDraft(e.target.value)}
+                              onBlur={() => {
+                                const parsed = Number.parseFloat(
+                                  fontSizeDraft.replace(/pt$/i, '').trim()
+                                );
+                                if (Number.isFinite(parsed)) {
+                                  applyTextPatch({ fontSizePt: clamp(parsed, 6, 72) });
+                                }
+                                setFontSizeDraft(null);
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  const parsed = Number.parseFloat(
+                                    fontSizeDraft.replace(/pt$/i, '').trim()
+                                  );
+                                  if (Number.isFinite(parsed)) {
+                                    applyTextPatch({ fontSizePt: clamp(parsed, 6, 72) });
+                                  }
+                                  setFontSizeDraft(null);
+                                } else if (e.key === 'Escape') {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  setFontSizeDraft(null);
+                                }
+                              }}
+                              className="h-6 w-12 rounded bg-white px-1 text-center text-[11px] font-semibold tabular-nums text-slate-900 focus:outline-none dark:bg-slate-900 dark:text-white"
+                            />
+                          ) : (
+                            <button
+                              type="button"
+                              data-testid="contextual-font-size"
+                              title="Click to enter custom font size (6–72pt)"
+                              onClick={() =>
+                                setFontSizeDraft(
+                                  String(Math.round(txtObj.fontSizePt * 10) / 10)
+                                )
+                              }
+                              className="min-w-10 text-center text-[11px] font-semibold tabular-nums text-slate-700 hover:text-indigo-600 dark:text-slate-200 dark:hover:text-indigo-400"
+                            >
+                              {formatPtLabel(txtObj.fontSizePt)}
+                            </button>
+                          )}
                           <button
                             type="button"
                             aria-label="Increase font size"

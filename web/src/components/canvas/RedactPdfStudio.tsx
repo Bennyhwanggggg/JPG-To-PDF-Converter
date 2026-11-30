@@ -21,6 +21,7 @@ import {
   useUndoRedoHistory,
 } from './canvasHistory';
 import {
+  cancelCanvasPdfRender,
   openPdfJsDocument,
   renderPdfPageOntoCanvas,
 } from './pdfCanvasRenderer';
@@ -84,6 +85,7 @@ function nextRedactId(): string {
 }
 
 function clamp01(v: number): number {
+  if (!Number.isFinite(v)) return 0;
   return Math.max(0, Math.min(1, v));
 }
 
@@ -138,7 +140,7 @@ export const RedactPdfStudio: React.FC<RedactPdfStudioProps> = ({
     openPdfJsDocument(pdfBytes)
       .then(async (doc) => {
         if (cancelled) {
-          void doc.destroy();
+          void doc.destroy().catch(() => {});
           return;
         }
         docRef = doc;
@@ -175,15 +177,22 @@ export const RedactPdfStudio: React.FC<RedactPdfStudioProps> = ({
 
     return () => {
       cancelled = true;
-      if (docRef) void docRef.destroy();
+      if (docRef) void docRef.destroy().catch(() => {});
     };
   }, [pdfBytes, reset]);
 
   useEffect(() => {
+    const abortController = new AbortController();
     const canvas = canvasRef.current;
     if (!pdfDoc || !canvas) return;
     const desiredW = Math.max(640, Math.round(stageRef.current?.clientWidth || 760));
-    renderPdfPageOntoCanvas(pdfDoc, currentPage, canvas, desiredW).catch(() => {});
+    renderPdfPageOntoCanvas(pdfDoc, currentPage, canvas, desiredW, abortController.signal).catch(
+      () => {}
+    );
+    return () => {
+      abortController.abort();
+      cancelCanvasPdfRender(canvas);
+    };
   }, [pdfDoc, currentPage]);
 
   const removeBoxById = useCallback(

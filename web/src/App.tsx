@@ -24,6 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import { PDFDocument, rgb } from 'pdf-lib';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { InstallAppModal } from './components/InstallAppModal';
 import { InspectorControls } from './components/InspectorControls';
 import { LightboxModal } from './components/LightboxModal';
@@ -263,6 +264,8 @@ export const App: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const dragDepthRef = useRef(0);
   const toastTimerRef = useRef<number | null>(null);
+  const importingRef = useRef(false);
+  const exportingRef = useRef(false);
 
   const initialHubQuery = useMemo(() => {
     if (typeof window === 'undefined') return '';
@@ -559,6 +562,7 @@ export const App: React.FC = () => {
       const fileArray = Array.from(incoming);
       if (fileArray.length === 0) return;
 
+      importingRef.current = true;
       setIsImporting(true);
       setExportError(null);
       setLastExport(null);
@@ -573,6 +577,8 @@ export const App: React.FC = () => {
 
         if (result.issues.length > 0) {
           setIssues((prev) => [...result.issues, ...prev].slice(0, 6));
+        } else if (result.pages.length > 0 && !options?.silent) {
+          setIssues([]);
         }
 
         if (result.pages.length > 0) {
@@ -595,6 +601,7 @@ export const App: React.FC = () => {
           );
         }
       } finally {
+        importingRef.current = false;
         setIsImporting(false);
         setProgressText(null);
         if (fileInputRef.current) {
@@ -606,9 +613,14 @@ export const App: React.FC = () => {
   );
 
   const handleLoadSampleFiles = useCallback(async () => {
-    if (isImporting) return;
-    const samples = await generateSampleFiles();
-    await handleFilesSelected(samples);
+    if (isImporting || importingRef.current) return;
+    importingRef.current = true;
+    try {
+      const samples = await generateSampleFiles();
+      await handleFilesSelected(samples);
+    } finally {
+      importingRef.current = false;
+    }
   }, [handleFilesSelected, isImporting]);
 
   useEffect(() => {
@@ -877,7 +889,8 @@ export const App: React.FC = () => {
   }, []);
 
   const handleExport = useCallback(async () => {
-    if (pages.length === 0 || isExporting) return;
+    if (pages.length === 0 || isExporting || exportingRef.current) return;
+    exportingRef.current = true;
     setIsExporting(true);
     setExportError(null);
     setProgressText('Synthesizing output locally…');
@@ -911,6 +924,7 @@ export const App: React.FC = () => {
         err instanceof Error ? err.message : 'Unable to synthesize output.',
       );
     } finally {
+      exportingRef.current = false;
       setIsExporting(false);
       setProgressText(null);
     }
@@ -1041,6 +1055,10 @@ export const App: React.FC = () => {
         e.preventDefault();
         dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
         if (dragDepthRef.current === 0) setIsViewportDragOver(false);
+      }}
+      onDropCapture={() => {
+        dragDepthRef.current = 0;
+        setIsViewportDragOver(false);
       }}
       onDrop={(e) => {
         if (!e.dataTransfer.types.includes('Files')) return;
@@ -1449,6 +1467,19 @@ export const App: React.FC = () => {
           </div>
         )}
 
+        <ErrorBoundary
+          resetKey={activeToolSlug ?? 'hub'}
+          onReset={() => {
+            setExportError(null);
+            setIssues([]);
+            setLastExport(null);
+            setPreviewPageId(null);
+            setSelectedIds(new Set());
+            setMobileSheetOpen(false);
+            setHistory(createInitialHistoryState());
+            navigateToTool(null);
+          }}
+        >
         {/* VIEW 1: ALL-TOOLS HOME HUB */}
         {activeToolSlug === null && pages.length === 0 && (
           <ToolHub
@@ -1505,9 +1536,11 @@ export const App: React.FC = () => {
               initialPdf={sharedFirstPdf}
               onSyncSharedPdf={handleSyncSharedPdf}
               onExportComplete={handleVisualExportComplete}
-              onToast={(type, title) => {
+              onToast={(type, title, detail) => {
                 if (type === 'error') {
-                  setExportError(title);
+                  setExportError(detail ? `${title}: ${detail}` : title);
+                } else if (type === 'success') {
+                  setExportError(null);
                 }
               }}
             />
@@ -1522,7 +1555,7 @@ export const App: React.FC = () => {
             sharedWorkspacePageCount={pages.length}
             onSyncSharedPdf={handleSyncSharedPdf}
             onExportComplete={handleStandaloneExportComplete}
-            onError={(msg) => setExportError(msg)}
+            onError={(msg) => setExportError(msg ? msg : null)}
           />
         )}
 
@@ -1776,6 +1809,7 @@ export const App: React.FC = () => {
             )}
           </>
         )}
+        </ErrorBoundary>
       </main>
 
       {toast && (

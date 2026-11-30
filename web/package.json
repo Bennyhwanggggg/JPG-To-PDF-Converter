@@ -22,7 +22,9 @@
     "pretest:journeys": "node scripts/ensure-playwright-browsers.mjs",
     "test:journeys": "playwright test e2e/user-journeys-complete.spec.ts",
     "pretest:e2e": "node scripts/ensure-playwright-browsers.mjs",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "pretest:chaos": "node scripts/ensure-playwright-browsers.mjs",
+    "test:chaos": "playwright test e2e/fuzz-ui-chaos.spec.ts"
   },
   "dependencies": {
     "jszip": "^3.10.1",

@@ -1327,7 +1327,7 @@ export function renderTypedSignatureDataUrl(
   width: number;
   height: number;
 } | null {
-  const trimmed = text.trim();
+  const trimmed = text.replace(/\u0000/g, '').trim().slice(0, 180);
   if (!trimmed) return null;
 
   const isJsdom =

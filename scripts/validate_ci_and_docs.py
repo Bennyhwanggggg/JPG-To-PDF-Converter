@@ -41,6 +41,7 @@ USER_JOURNEYS_SPEC = REPO_ROOT / "web" / "e2e" / "user-journeys-complete.spec.ts
 PYTHON_FUZZ_SUITE = REPO_ROOT / "tests" / "test_fuzz_cli_and_engine.py"
 WEB_ENGINE_FUZZ_SUITE = REPO_ROOT / "web" / "src" / "lib" / "__tests__" / "fuzzEngines.test.ts"
 FUZZ_TESTING_DOC = REPO_ROOT / "docs" / "FUZZ_TESTING.md"
+WEB_CHAOS_E2E_SPEC = REPO_ROOT / "web" / "e2e" / "fuzz-ui-chaos.spec.ts"
 REMOVED_AGENT_MODAL = REPO_ROOT / "web" / "src" / "components" / "AgentGuideModal.tsx"
 
 GITHUB_PAGES_ORIGIN = "https://bennyhwanggggg.github.io"
@@ -191,6 +192,15 @@ EXPECTED_DOC_SECTIONS: dict[str, list[str]] = {
         "## 4. Mobile Safari (`390×844` & `320×568`) & Offline PWA (`context.setOffline(true)`) Journeys",
         "## 5. Bugs Uncovered & Fixed via User Journey Verification",
         "## 6. GitHub Actions CI Enforcement & Local Commands",
+    ],
+    "docs/UI_CHAOS_TESTING.md": [
+        "# UI Chaos, Malformed-File & Deterministic Monkey Testing",
+        "## 1. Architecture & Invariant Harness",
+        "## 2. Adversarial & Malformed File Upload Corpus",
+        "## 3. XSS, Unicode & Extreme Input Fuzzing",
+        "## 4. Race Conditions & Seeded Deterministic UI Monkey",
+        "## 5. Crash-Prevention Guards & Vulnerabilities Fixed",
+        "## 6. CI Enforcement & Verification Commands",
     ],
     "docs/CHANGELOG.md": [
         "# Changelog",
@@ -837,6 +847,45 @@ class WorkflowValidationTests(unittest.TestCase):
             f"User journeys Playwright step must run with `VITE_BASE_PATH={GITHUB_PAGES_BASE_PATH}`",
         )
 
+    def test_ci_executes_ui_chaos_and_monkey_fuzzing_suite(self) -> None:
+        """Ensure `web/e2e/fuzz-ui-chaos.spec.ts` exists, `test:chaos` is defined, and `ci.yml` executes it."""
+        self.assertTrue(
+            WEB_CHAOS_E2E_SPEC.is_file(),
+            f"Missing browser UI chaos & monkey fuzzing spec: {WEB_CHAOS_E2E_SPEC}",
+        )
+        chaos_source = WEB_CHAOS_E2E_SPEC.read_text(encoding="utf-8")
+        self.assertGreater(len(chaos_source), 1000, "fuzz-ui-chaos.spec.ts is unexpectedly empty")
+        self.assertIn("20261130", chaos_source, "fuzz-ui-chaos.spec.ts must include deterministic seed 20261130")
+
+        pkg = json.loads(WEB_PACKAGE_JSON.read_text(encoding="utf-8"))
+        chaos_script = str(pkg.get("scripts", {}).get("test:chaos", ""))
+        self.assertTrue(bool(chaos_script), "web/package.json missing `scripts[\"test:chaos\"]`")
+        self.assertIn(
+            "e2e/fuzz-ui-chaos.spec.ts",
+            chaos_script,
+            "`test:chaos` in web/package.json must invoke `e2e/fuzz-ui-chaos.spec.ts`",
+        )
+
+        ci = load_workflow(CI_WORKFLOW)
+        web_steps = ci["jobs"]["web-studio"]["steps"]
+        chaos_step = next(
+            (
+                s
+                for s in web_steps
+                if "npm run test:chaos" in str(s.get("run", ""))
+                or "fuzz-ui-chaos.spec.ts" in str(s.get("run", ""))
+            ),
+            None,
+        )
+        self.assertIsNotNone(
+            chaos_step,
+            "ci.yml web-studio job must explicitly execute `npm run test:chaos` (`e2e/fuzz-ui-chaos.spec.ts`)",
+        )
+        assert chaos_step is not None
+        self.assertEqual(chaos_step.get("working-directory"), "web")
+        self.assertEqual(str(chaos_step.get("env", {}).get("CI")).lower(), "true")
+        self.assertEqual(chaos_step.get("env", {}).get("VITE_BASE_PATH"), GITHUB_PAGES_BASE_PATH)
+
     def test_ci_installs_both_chromium_and_webkit_for_playwright_e2e(self) -> None:
         ci = load_workflow(CI_WORKFLOW)
         web_steps = ci["jobs"]["web-studio"]["steps"]
@@ -1178,6 +1227,7 @@ class DocumentationValidationTests(unittest.TestCase):
             "build",
             "test:e2e",
             "test:journeys",
+            "test:chaos",
         ):
             self.assertIn(
                 required_script,

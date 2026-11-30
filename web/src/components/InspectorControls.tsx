@@ -146,9 +146,12 @@ export const InspectorControls: React.FC<InspectorControlsProps> = ({
               max={100}
               step={2}
               value={Math.round(imageOptions.jpegQuality * 100)}
-              onChange={(e) =>
-                onChangeImageOptions({ jpegQuality: Number(e.target.value) / 100 })
-              }
+              onChange={(e) => {
+                const n = Number(e.target.value);
+                onChangeImageOptions({
+                  jpegQuality: Number.isFinite(n) ? Math.max(0.4, Math.min(1, n / 100)) : 0.92,
+                });
+              }}
               className="h-6 w-full accent-blue-600"
             />
           </div>
@@ -304,9 +307,12 @@ export const InspectorControls: React.FC<InspectorControlsProps> = ({
               min={1}
               max={Math.max(1, totalPages)}
               value={splitOptions.everyNPages}
-              onChange={(e) =>
-                onChangeSplitOptions({ everyNPages: Math.max(1, Number(e.target.value) || 1) })
-              }
+              onChange={(e) => {
+                const n = Number(e.target.value);
+                onChangeSplitOptions({
+                  everyNPages: Number.isFinite(n) ? Math.max(1, Math.min(10000, Math.trunc(n))) : 1,
+                });
+              }}
               className={INPUT_CLASS}
             />
           </div>
@@ -547,9 +553,14 @@ export const InspectorControls: React.FC<InspectorControlsProps> = ({
                   min={8}
                   max={75}
                   value={Math.round(pdfOptions.watermarkOpacity * 100)}
-                  onChange={(e) =>
-                    onChangePdfOptions({ watermarkOpacity: Number(e.target.value) / 100 })
-                  }
+                  onChange={(e) => {
+                    const n = Number(e.target.value);
+                    onChangePdfOptions({
+                      watermarkOpacity: Number.isFinite(n)
+                        ? Math.max(0.08, Math.min(0.75, n / 100))
+                        : 0.22,
+                    });
+                  }}
                   className="h-5 w-full accent-blue-600"
                 />
               </div>

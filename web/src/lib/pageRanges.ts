@@ -182,7 +182,7 @@ export function sanitizeOutputStem(raw: string, fallback = 'studio-export'): str
     .replace(/\s+/g, '-')
     .replace(/-+/g, '-')
     .replace(/^[.-]+|[.-]+$/g, '')
-    .slice(0, 180)
+    .slice(0, 120)
     .replace(/[.-]+$/g, '');
   return cleaned || fallback;
 }
