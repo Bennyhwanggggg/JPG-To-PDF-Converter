@@ -6,6 +6,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [3.6.2] - 2026-11-30
+
+### Overview
+**Live GitHub Pages Documentation, Package Metadata & Validation Guardrails Release** — prominently linking the live GitHub Pages deployment **[https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/)** (and deep-linked tool routes `/edit-pdf/`, `/sign-pdf/`, `/merge-pdf/`, `/jpg-to-pdf/`, `/redact-pdf/`, `/compress-pdf/`) across `README.md`, root `AGENTS.md`, `pyproject.toml`, `web/package.json`, and every document in `docs/*.md`, while aligning all technical specs with the exact shipped OpenPDF application and CLI on `master`.
+
+### Added
+- **Repository Agent & Contributor Guide (`AGENTS.md`):**
+  - Added root `AGENTS.md` linking the live GitHub Pages web studio (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/`), machine-readable discovery endpoints (`llms.txt`, `llms-full.txt`, `agent-tools.json`, `openapi.json`, `/.well-known/agent-skills/index.json`), all 17 canonical tool slugs (`merge-pdf` through `compare-pdf`), and non-negotiable engineering invariants (`context.setOffline(true)` host-network safety, `VITE_BASE_PATH=/JPG-To-PDF-Converter/` with zero `CNAME`, and calm zero-footer / zero-`Agents`-button UI).
+- **Package Metadata Links & `npm run lint` Script (`pyproject.toml`, `web/package.json`):**
+  - Added PEP 621 `readme = "README.md"` and `[project.urls]` (`Homepage`, `Live App`, `Repository`, `Documentation`, `Changelog`, `Issues`) to `pyproject.toml` pointing to `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/` and `https://github.com/Bennyhwanggggg/JPG-To-PDF-Converter`.
+  - Added `"homepage": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/"`, `"repository"`, and `"lint": "tsc -b --noEmit"` to `web/package.json` while keeping `web/vite.config.ts` strictly `VITE_BASE_PATH`-driven (`base: process.env.VITE_BASE_PATH || '/'`).
+- **Expanded Automated Documentation & Metadata Guardrails (`scripts/validate_ci_and_docs.py`):**
+  - Added regression assertions verifying `README.md`, `AGENTS.md`, `pyproject.toml`, `web/package.json`, and all `docs/*.md` (`CLI.md`, `WEB_STUDIO.md`, `PWA_OFFLINE.md`, `AGENTIC_DESIGN.md`, `SEO_STRATEGY.md`, `MOBILE_UX.md`, `PRD.md`, `ARCHITECTURE.md`, `TESTING.md`, `COMPETITIVE_RESEARCH.md`, `CHANGELOG.md`) reference `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/`, contain zero `CNAME` or custom-domain regressions, contain zero removed agent-guide modal artifacts, and list all 17 tool slugs accurately.
+
+### Changed
+- **Root `README.md` & `docs/*.md` Live-Site & Shipped-Feature Alignment (`README.md`, `docs/{CLI,WEB_STUDIO,PRD,ARCHITECTURE,SEO_STRATEGY,AGENTIC_DESIGN,MOBILE_UX,PWA_OFFLINE,TESTING,COMPETITIVE_RESEARCH}.md`):**
+  - Featured `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/` in a top-of-README hero callout, shields badges, quick-launch deep links, and all 17 rows of the tools table, plus added the live Web Studio cross-link header to `docs/CLI.md`.
+  - Updated `Edit PDF` (`edit-pdf`) and `Sign PDF` (`sign-pdf`) documentation across `README.md`, `docs/WEB_STUDIO.md`, `docs/PRD.md`, `docs/ARCHITECTURE.md`, and `docs/COMPETITIVE_RESEARCH.md` to reflect direct WYSIWYG in-place PDF text/image editing (`sans`/`serif`/`mono` font families, weight/bold, italic, `0.1pt` size control, ink color sampling, paragraph width-handle reflow, two-pass background source masking, floating contextual pill toolbar) and auto-cropped drawn signature 1-click placement.
+  - Updated `docs/SEO_STRATEGY.md` to reflect the zero-`<footer>`, `sr-only` `[data-seo-prerender]` landmark architecture (`document.querySelectorAll('footer').length === 0`), aligned `docs/AGENTIC_DESIGN.md` with the exact shipped `window.openpdf` SDK (`listTools`, `inspectPdf`, `run`, `openTool`, `loadSample`, `getState`), WebMCP (`openpdf_inspect_pdf` + 17 `openpdf_<tool_slug>` tools), and `/openapi.json`, and aligned CLI documentation with the exact shipped `imgpdf` subcommands (`img2pdf`, `pdf2img`, `merge`, `split`, `rotate`, `info --json`).
+
+---
+
 ## [3.6.1] - 2026-11-29
 
 ### Overview

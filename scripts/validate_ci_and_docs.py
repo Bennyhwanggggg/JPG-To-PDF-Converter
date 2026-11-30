@@ -20,6 +20,11 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 
+try:
+    import tomllib  # Python 3.11+
+except ModuleNotFoundError:  # pragma: no cover - Python 3.10 fallback
+    tomllib = None  # type: ignore[assignment]
+
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -28,10 +33,16 @@ CI_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "ci.yml"
 PAGES_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "deploy-pages.yml"
 WEB_DIST = REPO_ROOT / "web" / "dist"
 WEB_PUBLIC_CNAME = REPO_ROOT / "web" / "public" / "CNAME"
+ROOT_CNAME = REPO_ROOT / "CNAME"
+PYPROJECT_TOML = REPO_ROOT / "pyproject.toml"
+WEB_PACKAGE_JSON = REPO_ROOT / "web" / "package.json"
+WEB_VITE_CONFIG = REPO_ROOT / "web" / "vite.config.ts"
+REMOVED_AGENT_MODAL = REPO_ROOT / "web" / "src" / "components" / "AgentGuideModal.tsx"
 
 GITHUB_PAGES_ORIGIN = "https://bennyhwanggggg.github.io"
 GITHUB_PAGES_BASE_PATH = "/JPG-To-PDF-Converter/"
 CANONICAL_BASE_URL = f"{GITHUB_PAGES_ORIGIN}{GITHUB_PAGES_BASE_PATH}"
+GITHUB_REPO_URL = "https://github.com/Bennyhwanggggg/JPG-To-PDF-Converter"
 FORBIDDEN_CUSTOM_DOMAIN_TOKEN = "bennyhwang" + ".me"
 
 PNG_MAGIC_BYTES = b"\x89PNG\r\n\x1a\n"
@@ -42,13 +53,7 @@ EXPECTED_PWA_PNG_ICONS: dict[str, tuple[int, int]] = {
     "icon-maskable-512.png": (512, 512),
 }
 
-# Sibling parallel PR targets that may be linked before or after merge into master.
-SIBLING_PR_ALLOWLIST = {
-    (REPO_ROOT / "docs" / "CLI.md").resolve(),
-    (REPO_ROOT / "docs" / "WEB_STUDIO.md").resolve(),
-    CI_WORKFLOW.resolve(),
-    PAGES_WORKFLOW.resolve(),
-}
+SIBLING_PR_ALLOWLIST: set[Path] = set()
 
 ALL_17_TOOL_SLUGS: tuple[str, ...] = (
     "merge-pdf",
@@ -76,7 +81,27 @@ EXPECTED_DOC_SECTIONS: dict[str, list[str]] = {
         "## All 17 Free Client-Side OpenPDF Tools",
         "## Key Capabilities",
         "## Quickstart",
+        "## CI/CD & Automatic GitHub Pages Deployment",
         "## Documentation Index",
+    ],
+    "AGENTS.md": [
+        "# AGENTS.md",
+        "## 1. Architecture & Repository Surfaces",
+        "## 2. Non-Negotiable Engineering & Safety Rules",
+        "## 3. Verification Commands",
+        "## 4. Documentation Map",
+    ],
+    "docs/WEB_STUDIO.md": [
+        "# OpenPDF Web Studio",
+        "## 1. Architectural Overview & Calm Design Principles",
+        "## 2. All 17 Free Client-Side OpenPDF Tools",
+        "## 3. Verification Commands",
+    ],
+    "docs/CLI.md": [
+        "# `imgpdf` CLI Architecture & Reference",
+        "## 1. Package Architecture",
+        "## 2. Format Compatibility Matrix",
+        "## 3. Subcommand Reference",
     ],
     "docs/PWA_OFFLINE.md": [
         "# Offline PWA & Native App Architecture: OpenPDF v3.3",
@@ -156,6 +181,7 @@ EXPECTED_DOC_SECTIONS: dict[str, list[str]] = {
     ],
     "docs/CHANGELOG.md": [
         "# Changelog",
+        "## [3.6.2]",
         "## [3.6.1]",
         "## [3.6.0]",
         "## [3.5.0]",
@@ -1013,16 +1039,28 @@ class DocumentationValidationTests(unittest.TestCase):
         validate_built_pwa_dist(WEB_DIST, self)
 
     def test_default_github_pages_canonicals_and_zero_cname_or_custom_domain(self) -> None:
-        """Ensure CNAME is absent and README.md + docs/*.md reference default GitHub Pages URL."""
+        """Ensure CNAME is absent and README.md, AGENTS.md, metadata, and all docs/*.md reference live GitHub Pages."""
         self.assertFalse(
             WEB_PUBLIC_CNAME.exists(),
             f"{WEB_PUBLIC_CNAME} must not exist when deploying to default GitHub Pages",
         )
-        md_files = [REPO_ROOT / "README.md", *sorted((REPO_ROOT / "docs").glob("*.md"))]
-        cli_doc = (REPO_ROOT / "docs" / "CLI.md").resolve()
+        self.assertFalse(
+            ROOT_CNAME.exists(),
+            f"{ROOT_CNAME} must not exist when deploying to default GitHub Pages",
+        )
+        self.assertFalse(
+            REMOVED_AGENT_MODAL.exists(),
+            f"{REMOVED_AGENT_MODAL} must remain removed (no visible Agents modal clutter)",
+        )
 
-        for md_file in md_files:
-            resolved = md_file.resolve()
+        doc_files = [
+            REPO_ROOT / "README.md",
+            REPO_ROOT / "AGENTS.md",
+            REPO_ROOT / "web" / "public" / "AGENTS.md",
+            *sorted((REPO_ROOT / "docs").glob("*.md")),
+        ]
+        for md_file in doc_files:
+            self.assertTrue(md_file.is_file(), f"Missing expected documentation file: {md_file}")
             text = md_file.read_text(encoding="utf-8")
             rel = md_file.relative_to(REPO_ROOT)
             self.assertNotIn(
@@ -1030,12 +1068,66 @@ class DocumentationValidationTests(unittest.TestCase):
                 text,
                 f"{rel} still contains legacy custom domain reference",
             )
-            if resolved != cli_doc:
-                self.assertIn(
-                    CANONICAL_BASE_URL,
-                    text,
-                    f"{rel} must reference canonical GitHub Pages URL `{CANONICAL_BASE_URL}`",
-                )
+            self.assertNotIn(
+                "AgentGuideModal",
+                text,
+                f"{rel} must not reference removed AgentGuideModal.tsx component",
+            )
+            self.assertIn(
+                CANONICAL_BASE_URL,
+                text,
+                f"{rel} must reference canonical GitHub Pages URL `{CANONICAL_BASE_URL}`",
+            )
+
+        # Verify README.md features the live GitHub Pages URL in its top hero section plus popular deep links
+        readme_text = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+        top_hero = "\n".join(readme_text.splitlines()[:20])
+        self.assertIn(
+            CANONICAL_BASE_URL,
+            top_hero,
+            f"README.md must prominently feature `{CANONICAL_BASE_URL}` in its top hero section",
+        )
+        for deep_slug in ("edit-pdf", "sign-pdf", "merge-pdf", "jpg-to-pdf", "redact-pdf"):
+            deep_url = f"{CANONICAL_BASE_URL}{deep_slug}/"
+            self.assertIn(
+                deep_url,
+                readme_text,
+                f"README.md missing direct deep link `{deep_url}`",
+            )
+
+    def test_package_metadata_and_vite_base_path_safety(self) -> None:
+        """Verify pyproject.toml [project.urls], web/package.json metadata, and VITE_BASE_PATH-safe Vite config."""
+        self.assertTrue(PYPROJECT_TOML.is_file(), f"Missing {PYPROJECT_TOML}")
+        pyproject_raw = PYPROJECT_TOML.read_text(encoding="utf-8")
+        self.assertNotIn(FORBIDDEN_CUSTOM_DOMAIN_TOKEN, pyproject_raw)
+        self.assertIn(CANONICAL_BASE_URL, pyproject_raw)
+        if tomllib is not None:
+            pyproject_data = tomllib.loads(pyproject_raw)
+            urls = pyproject_data.get("project", {}).get("urls", {})
+            self.assertEqual(urls.get("Homepage"), CANONICAL_BASE_URL)
+            self.assertEqual(urls.get("Live App"), CANONICAL_BASE_URL)
+            self.assertEqual(urls.get("Repository"), GITHUB_REPO_URL)
+            self.assertIn("/docs", str(urls.get("Documentation", "")))
+
+        self.assertTrue(WEB_PACKAGE_JSON.is_file(), f"Missing {WEB_PACKAGE_JSON}")
+        pkg = json.loads(WEB_PACKAGE_JSON.read_text(encoding="utf-8"))
+        self.assertNotIn(FORBIDDEN_CUSTOM_DOMAIN_TOKEN, json.dumps(pkg))
+        self.assertEqual(pkg.get("homepage"), CANONICAL_BASE_URL)
+        scripts = pkg.get("scripts", {})
+        for required_script in ("lint", "typecheck", "test", "build", "test:e2e"):
+            self.assertIn(
+                required_script,
+                scripts,
+                f"web/package.json missing `scripts.{required_script}`",
+            )
+
+        self.assertTrue(WEB_VITE_CONFIG.is_file(), f"Missing {WEB_VITE_CONFIG}")
+        vite_cfg = WEB_VITE_CONFIG.read_text(encoding="utf-8")
+        self.assertIn(
+            "process.env.VITE_BASE_PATH || '/'",
+            vite_cfg,
+            "web/vite.config.ts must resolve `base` from `process.env.VITE_BASE_PATH || '/'`",
+        )
 
     def test_agentic_design_spec_covers_is_agentic_sdk_webmcp_and_cli(self) -> None:
         agentic = (REPO_ROOT / "docs" / "AGENTIC_DESIGN.md").read_text(encoding="utf-8")
@@ -1044,6 +1136,8 @@ class DocumentationValidationTests(unittest.TestCase):
             "is-agentic-site-type",
             "llms.txt",
             "llms-full.txt",
+            "AGENTS.md",
+            "openapi.json",
             ".md",
             ".nojekyll",
             ".well-known/agent-skills/index.json",
@@ -1061,8 +1155,9 @@ class DocumentationValidationTests(unittest.TestCase):
             "listTools",
             "inspectPdf",
             "run(",
-            "loadIntoUi",
-            "exportCurrentUi",
+            "openTool",
+            "loadSample",
+            "getState",
             "document.modelContext",
             "navigator.modelContext",
             "data-agent-",
@@ -1084,12 +1179,15 @@ class DocumentationValidationTests(unittest.TestCase):
 
         docs_requiring_all_17_slugs = (
             "README.md",
+            "AGENTS.md",
+            "docs/WEB_STUDIO.md",
             "docs/PWA_OFFLINE.md",
             "docs/AGENTIC_DESIGN.md",
             "docs/PRD.md",
             "docs/ARCHITECTURE.md",
             "docs/COMPETITIVE_RESEARCH.md",
             "docs/SEO_STRATEGY.md",
+            "docs/TESTING.md",
             "docs/CHANGELOG.md",
         )
         for rel_path in docs_requiring_all_17_slugs:
@@ -1098,7 +1196,7 @@ class DocumentationValidationTests(unittest.TestCase):
             self.assertIn(
                 CANONICAL_BASE_URL,
                 text,
-                f"{rel_path} must include the canonical OpenPDF custom domain URL `{CANONICAL_BASE_URL}`",
+                f"{rel_path} must include the canonical OpenPDF GitHub Pages URL `{CANONICAL_BASE_URL}`",
             )
             for slug in ALL_17_TOOL_SLUGS:
                 self.assertIn(
@@ -1363,7 +1461,11 @@ class DocumentationValidationTests(unittest.TestCase):
             )
 
     def test_all_relative_markdown_links_resolve(self) -> None:
-        md_files = [REPO_ROOT / "README.md", *sorted((REPO_ROOT / "docs").glob("*.md"))]
+        md_files = [
+            REPO_ROOT / "README.md",
+            REPO_ROOT / "AGENTS.md",
+            *sorted((REPO_ROOT / "docs").glob("*.md")),
+        ]
         broken_links: list[str] = []
 
         for md_file in md_files:

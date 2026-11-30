@@ -1,9 +1,9 @@
 # Product Requirements Document (PRD): OpenPDF v3.0 & Multi-Format CLI Suite
 
-> **Document Status:** Approved (OpenPDF v3.3 — 17 Client-Side PDF Tools, 100% Offline PWA, Custom Domain & Agent-First Architecture)  
-> **Brand:** **OpenPDF** (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/`)  
-> **Repository:** `Bennyhwanggggg/JPG-To-PDF-Converter`  
-> **Related Docs:** [Offline PWA (`PWA_OFFLINE.md`)](./PWA_OFFLINE.md) · [Agent-First Design (`AGENTIC_DESIGN.md`)](./AGENTIC_DESIGN.md) · [SEO Strategy (`SEO_STRATEGY.md`)](./SEO_STRATEGY.md) · [Competitive Research (`COMPETITIVE_RESEARCH.md`)](./COMPETITIVE_RESEARCH.md) · [Mobile & Responsive UX (`MOBILE_UX.md`)](./MOBILE_UX.md) · [Architecture (`ARCHITECTURE.md`)](./ARCHITECTURE.md) · [Testing Strategy (`TESTING.md`)](./TESTING.md) · [Changelog (`CHANGELOG.md`)](./CHANGELOG.md)
+> **Document Status:** Approved (OpenPDF v3.6 — 17 Client-Side PDF Tools, Direct WYSIWYG Edit & Sign, 100% Offline PWA, Default GitHub Pages & Agent-First Architecture)  
+> **Brand & Live Web App:** **OpenPDF** ([https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/))  
+> **Repository:** [`Bennyhwanggggg/JPG-To-PDF-Converter`](https://github.com/Bennyhwanggggg/JPG-To-PDF-Converter)  
+> **Related Docs:** [Web Studio (`WEB_STUDIO.md`)](./WEB_STUDIO.md) · [Offline PWA (`PWA_OFFLINE.md`)](./PWA_OFFLINE.md) · [Agent-First Design (`AGENTIC_DESIGN.md`)](./AGENTIC_DESIGN.md) · [SEO Strategy (`SEO_STRATEGY.md`)](./SEO_STRATEGY.md) · [CLI Reference (`CLI.md`)](./CLI.md) · [Competitive Research (`COMPETITIVE_RESEARCH.md`)](./COMPETITIVE_RESEARCH.md) · [Mobile & Responsive UX (`MOBILE_UX.md`)](./MOBILE_UX.md) · [Architecture (`ARCHITECTURE.md`)](./ARCHITECTURE.md) · [Testing Strategy (`TESTING.md`)](./TESTING.md) · [Changelog (`CHANGELOG.md`)](./CHANGELOG.md)
 
 ---
 
@@ -115,20 +115,20 @@ Every tool below is required to operate **100% client-side in the browser** with
 ### 4.3 Annotate, Sign & Brand Tools (Tools 9–12)
 
 #### 9. Edit PDF (`edit-pdf`)
-- **Requirements:** Interactive WYSIWYG overlay editor over rendered PDF pages supporting:
-  - **Text Boxes** (customizable text, font family, font size, and hex color, draggable/positioned on any page),
-  - **Freehand Pen** (`PointerEvent` smooth polyline ink with configurable stroke width and color),
-  - **Highlighter** (semi-transparent marker strokes over text),
-  - **Shapes** (**Rectangles**, **Ellipses**, and **Lines** with stroke/fill color and thickness),
-  - **Image Stamps** (upload `PNG`/`JPG`/`SVG` graphics and position/resize on page).
-- Full per-annotation selection/deletion, Undo/Redo support, and crisp flattening into output PDF pages via `pdf-lib`.
+- **Requirements:** Direct WYSIWYG PDF editor (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/edit-pdf/`) over rendered PDF pages supporting both **in-place inspection & editing of existing PDF text and images** and **new annotations**:
+  - **Direct In-Place PDF Text & Image Editing:** Automatically extracts existing PDF text runs and embedded images (`pdfPageInspector.ts`), preserving font family (`sans`, `serif`, `mono`), bold/weight (`400`/`600`/`700`), italic, `0.1pt`-precision font size, sampled ink color, paragraph reflow with draggable width handles, two-pass clean background source masking (erasing moved/edited/deleted original elements cleanly), and a floating contextual pill toolbar.
+  - **Added Text Boxes** (drag marquee or click placement with customizable `sans`/`serif`/`mono` font family, `0.1pt` size stepper, bold/italic, and hex color),
+  - **Freehand Pen & Highlighter** (`PointerEvent` smooth polyline ink and semi-transparent marker strokes),
+  - **Shapes, Whiteout & Region Lift** (**Rectangles**, **Ellipses**, **Lines**, opaque **Whiteout** masks, and **Lift Region** cut/move tool),
+  - **Image Stamps** (upload `PNG`/`JPG`/`SVG` graphics and position/resize on any page).
+- Full per-element selection/duplication/deletion, 40-step Undo/Redo support, and crisp vector/bitmap synthesis via `pdf-lib`.
 
 #### 10. Sign PDF (`sign-pdf`)
-- **Requirements:** Frictionless client-side electronic signing with three creation modes:
-  1. **Draw Signature Pad:** Smooth touch/pen/mouse canvas (`touch-action: none` inside pad) with ink color selector (black, dark blue, red) and clear/undo.
+- **Requirements:** Frictionless client-side electronic signing (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/sign-pdf/`) with three creation modes:
+  1. **Draw Signature Pad:** Smooth touch/pen/mouse canvas (`touch-action: none` inside pad) with ink color selector (black, blue, crimson), stroke width presets, **automatic transparent bounding-box cropping**, and **1-click placement onto the active PDF page**.
   2. **Typed Signature:** Live cursive/script and classic serif signature rendering from typed name.
   3. **Uploaded Signature / Stamp:** Import transparent `PNG`/`JPG`/`SVG` signature or company seal.
-- **Additional Fields:** Support reusable **Initials** and formatted **Date Stamp** (e.g., `2026-11-29`) items that can be dragged, scaled, and placed visually on **any page** (or applied across pages) and baked permanently into the exported PDF.
+- **Additional Fields:** Support reusable **Initials**, optional **Signer Name & Date Caption** (`YYYY-MM-DD`), standalone **Date Stamp**, and **Apply to all pages** baked permanently into the exported PDF.
 
 #### 11. Add Page Numbers (`page-numbers`)
 - **Requirements:** Stamp vector page numbers via `pdf-lib` with:

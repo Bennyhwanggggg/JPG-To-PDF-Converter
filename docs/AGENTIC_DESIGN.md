@@ -1,9 +1,9 @@
 # Agent-First Architecture & `Is Agentic` Specification: OpenPDF v3.1
 
-> **Document Status:** Approved (OpenPDF Agent-Readiness, Programmatic Browser SDK, WebMCP & Static Discovery Architecture)  
-> **Brand & Production Origin:** **OpenPDF** (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/`)  
+> **Document Status:** Approved (OpenPDF v3.6 Agent-Readiness, Programmatic Browser SDK, WebMCP & Static Discovery Architecture)  
+> **Brand & Live Web App:** **OpenPDF** ([https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/))  
 > **Repository:** [`https://github.com/Bennyhwanggggg/JPG-To-PDF-Converter`](https://github.com/Bennyhwanggggg/JPG-To-PDF-Converter)  
-> **Related Docs:** [SEO Strategy (`SEO_STRATEGY.md`)](./SEO_STRATEGY.md) · [Product Requirements (`PRD.md`)](./PRD.md) · [System Architecture (`ARCHITECTURE.md`)](./ARCHITECTURE.md) · [Competitive Research (`COMPETITIVE_RESEARCH.md`)](./COMPETITIVE_RESEARCH.md) · [Mobile & Responsive UX (`MOBILE_UX.md`)](./MOBILE_UX.md) · [Testing Strategy (`TESTING.md`)](./TESTING.md) · [Changelog (`CHANGELOG.md`)](./CHANGELOG.md)
+> **Related Docs:** [Agent Guide (`AGENTS.md`)](../AGENTS.md) · [Web Studio (`WEB_STUDIO.md`)](./WEB_STUDIO.md) · [Offline PWA (`PWA_OFFLINE.md`)](./PWA_OFFLINE.md) · [SEO Strategy (`SEO_STRATEGY.md`)](./SEO_STRATEGY.md) · [CLI Reference (`CLI.md`)](./CLI.md) · [Product Requirements (`PRD.md`)](./PRD.md) · [System Architecture (`ARCHITECTURE.md`)](./ARCHITECTURE.md) · [Competitive Research (`COMPETITIVE_RESEARCH.md`)](./COMPETITIVE_RESEARCH.md) · [Mobile & Responsive UX (`MOBILE_UX.md`)](./MOBILE_UX.md) · [Testing Strategy (`TESTING.md`)](./TESTING.md) · [Changelog (`CHANGELOG.md`)](./CHANGELOG.md)
 
 ---
 
@@ -14,31 +14,31 @@ Modern AI agents — HTTP retrieval crawlers, LLM search indexers (`OAI-SearchBo
 **OpenPDF** (`https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/`) is engineered from the ground up to be the web's most **agent-ready, zero-backend PDF utility suite**:
 
 1. **Zero Friction & Zero Gatekeepers:** 100% Free Forever, Unlimited Files & Pages, No Sign-Ups, No Ads, No Watermarks Added Behind Your Back, zero CAPTCHAs, zero API keys, and **100% Client-Side In-Browser Processing (Zero Server Uploads)**.
-2. **Static-Pages `Is Agentic` Excellence (`is-agentic.com`):** Ships complete machine-readable discovery artifacts (`llms.txt`, `llms-full.txt`, `llms.md`, `agents.md`, `/index.md` + `/<tool-slug>.md` Markdown twins with YAML frontmatter, `.well-known/` ARD/AI-Catalog/Agent-Skills/A2A/API-Catalog manifests, `agent-tools.json` JSON Schema catalog, permissive AI-bot `robots.txt`, ISO-8601 `<lastmod>` `sitemap.xml`, trust-anchor pages, and rich semantic static HTML) directly from static GitHub Pages at root `/` on `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/`.
+2. **Static-Pages `Is Agentic` Excellence (`is-agentic.com`):** Ships complete machine-readable discovery artifacts (`llms.txt`, `llms-full.txt`, `llms.md`, `AGENTS.md` / `agents.md`, `openapi.json`, `/index.md` + `/<tool-slug>.md` Markdown twins with YAML frontmatter, `.well-known/` ARD/AI-Catalog/Agent-Skills/A2A/API-Catalog manifests, `agent-tools.json` JSON Schema catalog, permissive AI-bot `robots.txt`, ISO-8601 `<lastmod>` `sitemap.xml`, trust-anchor pages, and rich semantic static HTML) directly from static GitHub Pages at `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/`.
 3. **Four First-Class Headless Agent Execution Interfaces (Zero Human UI Clutter):**
-   - Per human-first UX design, OpenPDF renders **zero** `"Agents"`, `"Agent API"`, or `"For AI Agents"` buttons in `<header>`, `<ToolHub />`, or `<footer>` — keeping the visual interface 100% jargon-free for everyday users while exposing every machine-readable capability silently under the hood:
-   - **`window.openpdf` Global JavaScript SDK:** 1-call headless in-browser execution (`run(toolSlug, input)`) returning typed `{ blob, bytes, fileName, mimeType, stats }` without fragile multi-step DOM clicking.
-   - **WebMCP (`document.modelContext` & `navigator.modelContext`):** Standards-aligned in-page tool registration for native browser agents.
-   - **Deterministic `data-agent-*` DOM & URL Query Deep-Linking:** Stable selectors and query presets (`?sample=1`, `?level=extreme`, `?dpi=300`, `?q=...`) for UI-driven browser agents.
-   - **Companion Python CLI (`imgpdf` / `jpg2pdf`):** Deterministic local OS execution for terminal-only coding agents without a browser runtime.
+   - Per human-first UX design, OpenPDF renders **zero** `"Agents"`, `"Agent API"`, or `"For AI Agents"` buttons (and zero agent-guide modals or `<footer>` elements) in `<header>` or `<ToolHub />` — keeping the visual interface 100% jargon-free for everyday users while exposing every machine-readable capability silently under the hood:
+   - **`window.openpdf` Global JavaScript SDK:** 1-call headless in-browser execution (`run(toolSlug, params)`) returning typed `{ ok, tool, filename, mimeType, sizeBytes, bytes, base64, details }` without fragile multi-step DOM clicking.
+   - **WebMCP (`navigator.modelContext` & `document.modelContext`):** Standards-aligned in-page tool registration for native browser agents.
+   - **Deterministic `data-agent-*` DOM & URL Query Deep-Linking:** Stable selectors and query presets (`?sample=1`, `?level=extreme`, `?dpi=300`, `?mode=agent`, `?q=...`) for UI-driven browser agents.
+   - **Companion Python CLI (`imgpdf` / `jpg2pdf`):** Deterministic local OS execution (`img2pdf`, `pdf2img`, `merge`, `split`, `rotate`, `info --json`) for terminal-only coding agents without a browser runtime.
 
 ```mermaid
 flowchart TB
     subgraph Discovery["Layer 1: Static HTTP Discovery (https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/)"]
-        LLMS["/llms.txt · /llms-full.txt<br/>/llms.md · /agents.md · /pricing.md"]
+        LLMS["/llms.txt · /llms-full.txt<br/>/llms.md · /AGENTS.md · /pricing.md"]
         MD["Markdown Twins (YAML Frontmatter)<br/>/index.md + /&lt;tool-slug&gt;.md × 17"]
         WK["/.well-known/ Manifests (.nojekyll)<br/>agent-skills/index.json · ard.json · ai-catalog.json<br/>agent-card.json · api-catalog"]
-        SCHEMA["/agent-tools.json + JSON-LD @graph<br/>WebApplication + Organization + ItemList + FAQPage"]
+        SCHEMA["/agent-tools.json · /openapi.json + JSON-LD @graph<br/>WebApplication + Organization + ItemList + FAQPage"]
     end
 
     subgraph BrowserRuntime["Layer 2: Client-Side Browser Agent Execution (Zero Uploads)"]
-        SDK["window.openpdf Global JS SDK<br/>listTools() · inspectPdf() · run() · loadIntoUi() · exportCurrentUi()"]
-        WEBMCP["WebMCP Tool Registry<br/>document.modelContext + navigator.modelContext"]
+        SDK["window.openpdf Global JS SDK<br/>listTools() · inspectPdf() · run() · openTool() · loadSample() · getState()"]
+        WEBMCP["WebMCP Tool Registry<br/>navigator.modelContext + document.modelContext"]
         DOM["Deterministic DOM & URL Deep-Links<br/>data-agent-* + ?sample=1&amp;level=extreme&amp;dpi=300"]
     end
 
     subgraph TerminalRuntime["Layer 3: Local OS Terminal Agent Execution"]
-        CLI["Python CLI (imgpdf / jpg2pdf)<br/>img2pdf · pdf2img · merge · split · rotate · stamp · info"]
+        CLI["Python CLI (imgpdf / jpg2pdf)<br/>img2pdf · pdf2img · merge · split · rotate · info --json"]
     end
 
     Discovery --> BrowserRuntime
@@ -163,8 +163,9 @@ const res = await window.openpdf.run('compress-pdf', {
 | `/.well-known/agent-skills/openpdf/SKILL.md` | Agent Skills `SKILL.md` | Teaches coding and browser agents how to invoke `window.openpdf`, WebMCP tools, URL presets, and the `imgpdf` Python CLI. |
 | `/.well-known/ard.json` & `/.well-known/ai-catalog.json` | ARD v0.91 & AI Catalog `specVersion: "1.0"` | Advertises `urn:air:bennyhwanggggg.github.io:skill:openpdf`, `urn:air:bennyhwanggggg.github.io:api:agent-tools`, and `urn:air:bennyhwanggggg.github.io:docs:llms-txt` with `displayName`, `type`, and `url`. |
 | `/.well-known/agent-card.json` | A2A Agent Card | Describes OpenPDF's 17 zero-upload document capabilities, input/output MIME types, and browser SDK / WebMCP invocation contract. |
-| `/.well-known/api-catalog` | RFC 9727 Linkset | Points automated API discovery clients to `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/agent-tools.json` (`service-desc`) and documentation (`service-doc`). |
-| `/agent-tools.json` | JSON Schema Draft 2020-12 | Complete machine-readable catalog of all 17 tools (`slug`, `operationId`, `title`, `description`, `acceptedMimeTypes`, `outputMimeTypes`, `inputSchema`, `urlDeepLinkParams`, `cliEquivalent`, and `errorCodes`). |
+| `/.well-known/api-catalog` | RFC 9727 Linkset | Points automated API discovery clients to `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/agent-tools.json` (`service-desc`), `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/openapi.json`, and documentation (`service-doc`). |
+| `/openapi.json` | OpenAPI 3.1.0 | Machine-readable OpenAPI 3.1 description for OpenPDF static discovery endpoints under `/JPG-To-PDF-Converter/`. |
+| `/agent-tools.json` | JSON Schema Draft 2020-12 | Complete machine-readable catalog of all 17 tools (`slug`, `webMcpName`, `name`, `category`, `description`, `acceptedMimeTypes`, `inputSchema`, `outputSchema`, `urlDeepLinkParams`, and `example`). |
 
 ### 3.5 Permissive AI-Bot `robots.txt`
 
@@ -211,79 +212,75 @@ Sitemap: https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/sitemap.xml
 
 ## 4. `window.openpdf` Global JavaScript SDK (1-Call Browser-Agent API)
 
-Clicking through file pickers, sliders, and canvas coordinates is slow and error-prone for browser agents. OpenPDF exposes a synchronous-boot, Promise-based global SDK at **`window.openpdf`** on every route of `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/`:
+Clicking through file pickers, sliders, and canvas coordinates is slow and error-prone for browser agents. OpenPDF (`web/src/lib/agentApi.ts`) exposes a synchronous-boot, Promise-based global SDK at **`window.openpdf`** on every route of `https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/`:
 
 ### 4.1 TypeScript Interface Contract
 
 ```typescript
-export type ToolSlug =
+export type OpenPdfToolSlug =
   | 'merge-pdf' | 'split-pdf' | 'organise-pdf' | 'jpg-to-pdf' | 'pdf-to-jpg'
   | 'compress-pdf' | 'unlock-pdf' | 'pdf-scanner' | 'edit-pdf' | 'sign-pdf'
   | 'page-numbers' | 'watermark-pdf' | 'crop-pdf' | 'rotate-pdf'
   | 'html-to-pdf' | 'redact-pdf' | 'compare-pdf';
 
-export type BinaryFileInput =
-  | File
-  | Blob
-  | ArrayBuffer
+export type BinaryInputLike =
   | Uint8Array
-  | { name: string; data: ArrayBuffer | Uint8Array | string; mimeType?: string }; // base64, data: URL, or raw HTML/text
+  | ArrayBuffer
+  | ArrayBufferView
+  | Blob
+  | File
+  | readonly number[]
+  | string // base64 or data: URL
+  | {
+      bytes?: BinaryInputLike;
+      data?: BinaryInputLike;
+      base64?: string;
+      dataUrl?: string;
+      name?: string;
+      mimeType?: string;
+    };
 
-export interface OpenPdfRunInput {
-  files?: BinaryFileInput[];
-  secondaryFiles?: BinaryFileInput[]; // e.g., Document B for `compare-pdf` or watermark/stamp image
-  html?: string;                      // raw HTML string shortcut for `html-to-pdf`
-  options?: Record<string, unknown>;  // tool-specific typed options validated against agent-tools.json
-  triggerDownload?: boolean;          // default false in SDK calls so headless agents inspect bytes directly
-}
-
-export interface OpenPdfRunSuccess {
+export interface AgentRunSuccess<TDetails = Record<string, unknown>> {
   ok: true;
-  tool: ToolSlug;
-  fileName: string;
-  mimeType: 'application/pdf' | 'application/zip' | 'image/jpeg' | 'image/png' | 'image/webp' | 'image/bmp';
-  blob: Blob;
+  tool: OpenPdfToolSlug;
+  filename: string;
+  mimeType: string;
+  sizeBytes: number;
   bytes: Uint8Array;
-  byteLength: number;
-  stats: {
-    pageCount?: number;
-    beforeBytes?: number;
-    afterBytes?: number;
-    savedPercent?: number;
-    redactedMatchCount?: number;
-    changedPages?: number;
-    diffPercent?: number;
-    durationMs: number;
-  };
-  warnings: string[];
+  base64: string;
+  details: TDetails;
 }
 
-export interface OpenPdfRunFailure {
+export interface AgentRunFailure {
   ok: false;
-  tool: ToolSlug;
+  tool: string;
   code:
-    | 'INVALID_TOOL'
-    | 'MISSING_INPUT'
-    | 'CORRUPT_FILE'
+    | 'UNKNOWN_TOOL'
+    | 'INVALID_INPUT'
     | 'PASSWORD_REQUIRED'
-    | 'INVALID_PASSWORD'
-    | 'INVALID_PAGE_RANGE'
-    | 'INVALID_OPTION'
-    | 'UNSUPPORTED_CODEC';
-  message: string;
+    | 'INCORRECT_PASSWORD'
+    | 'PROCESSING_ERROR';
+  error: string;
   hint: string;
 }
 
-export type OpenPdfRunResult = OpenPdfRunSuccess | OpenPdfRunFailure;
+export type AgentRunResult<TDetails = Record<string, unknown>> =
+  | AgentRunSuccess<TDetails>
+  | AgentRunFailure;
 
-export interface OpenPdfGlobalSdk {
+export interface OpenPdfBrowserAgentSdk {
   readonly version: string;
-  readonly origin: 'https://bennyhwanggggg.github.io';
-  listTools(): AgentToolDescriptor[];
-  inspectPdf(input: BinaryFileInput, options?: { password?: string; includeText?: boolean }): Promise<PdfInspectionResult>;
-  run(toolSlug: ToolSlug, input: OpenPdfRunInput): Promise<OpenPdfRunResult>;
-  loadIntoUi(toolSlug: ToolSlug, files?: BinaryFileInput[], options?: Record<string, unknown>): Promise<void>;
-  exportCurrentUi(options?: { triggerDownload?: boolean }): Promise<OpenPdfRunResult>;
+  listTools: () => AgentToolSchemaEntry[];
+  inspectPdf: (input: BinaryInputLike) => Promise<InspectedPdfDocument>;
+  run: (toolSlug: string, params?: Record<string, unknown>) => Promise<AgentRunResult>;
+  openTool: (toolSlug: string) => { ok: boolean; tool: OpenPdfToolSlug | null; error?: string };
+  loadSample: (toolSlug?: string) => Promise<{ ok: boolean; tool: string; pageCount: number; error?: string }>;
+  getState: () => {
+    activeTool: OpenPdfToolSlug | null;
+    status: 'idle' | 'busy' | 'ready' | 'error';
+    pageCount: number;
+    lastExportFilename: string | null;
+  };
 }
 ```
 
@@ -293,54 +290,49 @@ export interface OpenPdfGlobalSdk {
 // 1. Discover all 17 tools and their JSON Schemas
 const tools = window.openpdf.listTools();
 
-// 2. Inspect a PDF (page count, dimensions, encryption status, text preview)
-const info = await window.openpdf.inspectPdf(pdfBytes, { includeText: true });
+// 2. Inspect a PDF (page count, dimensions, text bounding boxes, embedded image boxes)
+const info = await window.openpdf.inspectPdf(pdfBytes);
 
 // 3. Compress a PDF in 1 call and read exact savings
 const compressed = await window.openpdf.run('compress-pdf', {
-  files: [{ name: 'scan.pdf', data: pdfBytes, mimeType: 'application/pdf' }],
-  options: { level: 'extreme' }
+  file: pdfBytes,
+  level: 'extreme'
 });
-// -> { ok: true, fileName: 'scan-compressed.pdf', byteLength: ..., stats: { beforeBytes, afterBytes, savedPercent } }
+// -> { ok: true, filename: 'compressed.pdf', sizeBytes: ..., bytes, base64, details: { originalBytes, compressedBytes, savedPercent } }
 
 // 4. Permanently redact SSN patterns across all pages (bitmap-flattened + scrubbed metadata)
 const redacted = await window.openpdf.run('redact-pdf', {
-  files: [sensitivePdfFile],
-  options: { regex: '\\b\\d{3}-\\d{2}-\\d{4}\\b', fillColor: '#000000' }
+  file: sensitivePdfFile,
+  search: '\\b\\d{3}-\\d{2}-\\d{4}\\b',
+  useRegex: true,
+  fillColor: '#000000'
 });
 
-// 5. Hydrate the interactive UI for human review, then export current UI state
-await window.openpdf.loadIntoUi('watermark-pdf', [contractFile], {
-  text: 'CONFIDENTIAL',
-  opacity: 0.22,
-  angle: -45,
-  mode: 'tiled'
-});
-const exported = await window.openpdf.exportCurrentUi();
+// 5. Switch UI workspace, load synthetic sample files, and inspect UI state
+window.openpdf.openTool('edit-pdf');
+await window.openpdf.loadSample('edit-pdf');
+const uiState = window.openpdf.getState();
 ```
 
 ---
 
 ## 5. WebMCP (`document.modelContext` & `navigator.modelContext`) Client-Side Registration
 
-To support emerging browser-native agent hosts (`Is Agentic` check `webmcp`), OpenPDF detects WebMCP on page load and registers in-page tools on **`document.modelContext`** first, falling back cleanly to **`navigator.modelContext`** (`registerTool` or batch `provideContext`) without throwing in standard browsers:
+To support browser-native agent hosts (`Is Agentic` check `webmcp`), OpenPDF detects WebMCP on page load (`web/src/lib/agentApi.ts`) and registers **18 client-side tools** (`openpdf_inspect_pdf` plus all 17 `openpdf_<tool_slug>` tools) on **`navigator.modelContext`** or **`document.modelContext`** (`registerTool` or batch `provideContext`) without throwing in standard browsers:
 
 | Registered WebMCP Tool Name | Description (`>= 20` chars) | Backed By |
 | :--- | :--- | :--- |
-| `openpdf_list_tools` | List all 17 client-side OpenPDF tools, accepted MIME types, and JSON Schema options. | `window.openpdf.listTools()` |
-| `openpdf_inspect_pdf` | Inspect local PDF page count, dimensions, rotation, encryption state, and text content in browser RAM. | `window.openpdf.inspectPdf()` |
-| `openpdf_run_tool` | Execute any of the 17 client-side PDF/image tools (`merge-pdf` through `compare-pdf`) with zero server uploads. | `window.openpdf.run()` |
-| `openpdf_load_into_ui` | Switch the active OpenPDF browser workspace to a target tool, load sample or base64 files, and apply preset options. | `window.openpdf.loadIntoUi()` |
-| `openpdf_export_current_ui` | Run the currently active OpenPDF UI workspace export and return output metadata and byte statistics. | `window.openpdf.exportCurrentUi()` |
+| `openpdf_inspect_pdf` | Inspect a PDF document 100% client-side and return `pageCount` plus every text block and image bounding box. | `window.openpdf.inspectPdf()` |
+| `openpdf_merge_pdf` … `openpdf_compare_pdf` | Dedicated WebMCP tool for each of the 17 OpenPDF slugs (`openpdf_merge_pdf`, `openpdf_split_pdf`, `openpdf_organise_pdf`, `openpdf_jpg_to_pdf`, `openpdf_pdf_to_jpg`, `openpdf_compress_pdf`, `openpdf_unlock_pdf`, `openpdf_pdf_scanner`, `openpdf_edit_pdf`, `openpdf_sign_pdf`, `openpdf_page_numbers`, `openpdf_watermark_pdf`, `openpdf_crop_pdf`, `openpdf_rotate_pdf`, `openpdf_html_to_pdf`, `openpdf_redact_pdf`, `openpdf_compare_pdf`). | `window.openpdf.run('<tool-slug>', params)` |
 
 ```typescript
-const ctx =
-  (document as unknown as { modelContext?: WebMcpContext }).modelContext ??
-  (navigator as unknown as { modelContext?: WebMcpContext }).modelContext;
+const targetContext =
+  (navigator as unknown as { modelContext?: WebMcpContainerLike }).modelContext ??
+  (document as unknown as { modelContext?: WebMcpContainerLike }).modelContext;
 
-if (ctx && typeof ctx.registerTool === 'function') {
-  for (const tool of buildOpenPdfWebMcpTools()) {
-    ctx.registerTool(tool);
+if (targetContext && typeof targetContext.registerTool === 'function') {
+  for (const tool of buildWebMcpToolDefinitions(sdk)) {
+    targetContext.registerTool(tool);
   }
 }
 ```
@@ -384,14 +376,15 @@ Coding agents operating inside SSH shells, CI containers, or headless environmen
 
 | Task | Terminal Agent Command (`imgpdf`) | Browser SDK Equivalent (`window.openpdf`) |
 | :--- | :--- | :--- |
-| **Inspect PDF metadata & page count** | `imgpdf info report.pdf` | `await window.openpdf.inspectPdf(file)` |
-| **Convert mixed images -> PDF** | `imgpdf img2pdf *.jpg *.png logo.svg -o out.pdf --page-size a4 --margin 10` | `await window.openpdf.run('jpg-to-pdf', { files, options })` |
-| **Convert HEIC/HEIF -> PDF locally** | `pip install pillow-heif && imgpdf img2pdf *.heic -o photos.pdf` | Browser-dependent (native on Safari; CLI recommended on Linux/Chromium) |
-| **Render PDF -> 300 DPI PNG/JPG/WebP/BMP** | `imgpdf pdf2img report.pdf -o ./pages/ --format png --dpi 300` | `await window.openpdf.run('pdf-to-jpg', { files, options: { dpi: 300, format: 'png' } })` |
+| **Inspect PDF/image JSON metadata** | `imgpdf info report.pdf --json` | `await window.openpdf.inspectPdf(pdfBytes)` |
+| **Convert mixed images -> PDF** | `imgpdf img2pdf *.jpg *.png logo.svg -o out.pdf --page-size a4 --margin 10mm` | `await window.openpdf.run('jpg-to-pdf', { images, pageSize: 'a4' })` |
+| **Convert HEIC/HEIF -> PDF locally** | `imgpdf img2pdf *.heic -o photos.pdf` | Browser-dependent (native on Safari; CLI `pillow-heif` on Linux/Chromium) |
+| **Render PDF -> 300 DPI PNG/JPG/WebP/BMP** | `imgpdf pdf2img report.pdf -o ./pages/ --format png --dpi 300` | `await window.openpdf.run('pdf-to-jpg', { file: pdfBytes, dpi: 300, format: 'png' })` |
 | **Merge PDFs & images (with slices)** | `imgpdf merge cover.png docA.pdf:1-3 docB.pdf -o merged.pdf` | `await window.openpdf.run('merge-pdf', { files })` |
-| **Split / extract page ranges** | `imgpdf split merged.pdf --pages "1-3,5" -o excerpt.pdf` | `await window.openpdf.run('split-pdf', { files, options: { range: '1-3,5' } })` |
-| **Lossless page rotation** | `imgpdf rotate merged.pdf --angle 90 --pages "2,4" -o rotated.pdf` | `await window.openpdf.run('rotate-pdf', { files, options: { angle: 90 } })` |
-| **Stamp watermarks & page numbers** | `imgpdf stamp merged.pdf --watermark "DRAFT" --page-numbers bottom-center -o stamped.pdf` | `await window.openpdf.run('watermark-pdf', ...)` / `'page-numbers'` |
+| **Split / extract page ranges** | `imgpdf split merged.pdf --pages "1-3,5" -o excerpt.pdf` | `await window.openpdf.run('split-pdf', { file: pdfBytes, ranges: '1-3,5' })` |
+| **Lossless page rotation** | `imgpdf rotate merged.pdf 90 --pages "2,4" -o rotated.pdf` | `await window.openpdf.run('rotate-pdf', { file: pdfBytes, angle: 90 })` |
+
+*(See [`docs/CLI.md`](./CLI.md) for the complete flag-by-flag CLI reference.)*
 
 All CLI commands enforce **strictly read-only input handling** (source files are never mutated or deleted), natural alphanumeric sorting (`page2.jpg` before `page10.jpg`), and structured non-zero exit codes (`CliError`) with actionable remediation hints.
 
