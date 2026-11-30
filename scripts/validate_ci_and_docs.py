@@ -37,6 +37,9 @@ ROOT_CNAME = REPO_ROOT / "CNAME"
 PYPROJECT_TOML = REPO_ROOT / "pyproject.toml"
 WEB_PACKAGE_JSON = REPO_ROOT / "web" / "package.json"
 WEB_VITE_CONFIG = REPO_ROOT / "web" / "vite.config.ts"
+PYTHON_FUZZ_SUITE = REPO_ROOT / "tests" / "test_fuzz_cli_and_engine.py"
+WEB_ENGINE_FUZZ_SUITE = REPO_ROOT / "web" / "src" / "lib" / "__tests__" / "fuzzEngines.test.ts"
+FUZZ_TESTING_DOC = REPO_ROOT / "docs" / "FUZZ_TESTING.md"
 REMOVED_AGENT_MODAL = REPO_ROOT / "web" / "src" / "components" / "AgentGuideModal.tsx"
 
 GITHUB_PAGES_ORIGIN = "https://bennyhwanggggg.github.io"
@@ -753,8 +756,18 @@ class WorkflowValidationTests(unittest.TestCase):
         self.assertIn("scripts/validate_ci_and_docs.py", py_runs)
         self.assertIn("py_compile main.py", py_runs)
         self.assertIn("pytest", py_runs)
+        self.assertIn(
+            "tests/test_fuzz_cli_and_engine.py",
+            py_runs,
+            "python-cli CI job must explicitly execute `tests/test_fuzz_cli_and_engine.py`",
+        )
 
         web_steps = jobs["web-studio"]["steps"]
+        web_runs = "\n".join(str(s.get("run", "")) for s in web_steps)
+        self.assertTrue(
+            "test:fuzz" in web_runs or "src/lib/__tests__/fuzzEngines.test.ts" in web_runs,
+            "web-studio CI job must explicitly execute `npm run test:fuzz` (`src/lib/__tests__/fuzzEngines.test.ts`)",
+        )
         setup_node = next(
             (s for s in web_steps if str(s.get("uses", "")).startswith("actions/setup-node@v4")),
             None,
@@ -1114,11 +1127,25 @@ class DocumentationValidationTests(unittest.TestCase):
         self.assertNotIn(FORBIDDEN_CUSTOM_DOMAIN_TOKEN, json.dumps(pkg))
         self.assertEqual(pkg.get("homepage"), CANONICAL_BASE_URL)
         scripts = pkg.get("scripts", {})
-        for required_script in ("lint", "typecheck", "test", "build", "test:e2e"):
+        for required_script in ("lint", "typecheck", "test", "test:fuzz", "build", "test:e2e"):
             self.assertIn(
                 required_script,
                 scripts,
                 f"web/package.json missing `scripts.{required_script}`",
+            )
+        self.assertIn(
+            "src/lib/__tests__/fuzzEngines.test.ts",
+            str(scripts.get("test:fuzz", "")),
+            "web/package.json `scripts.test:fuzz` must run `src/lib/__tests__/fuzzEngines.test.ts`",
+        )
+
+        # Verify both Python and Web core engine fuzz test files exist and are non-empty
+        for fuzz_path in (PYTHON_FUZZ_SUITE, WEB_ENGINE_FUZZ_SUITE, FUZZ_TESTING_DOC):
+            self.assertTrue(fuzz_path.is_file(), f"Missing required fuzz artifact: {fuzz_path}")
+            self.assertGreater(
+                fuzz_path.stat().st_size,
+                500,
+                f"Fuzz artifact unexpectedly small or empty: {fuzz_path}",
             )
 
         self.assertTrue(WEB_VITE_CONFIG.is_file(), f"Missing {WEB_VITE_CONFIG}")

@@ -28,8 +28,18 @@ export function decodeBmpToRgba(bytes: Uint8Array): DecodedRgbaBitmap {
   const compression = view.getUint32(30, true);
   const colorsUsed = view.getUint32(46, true);
 
-  if (width <= 0 || height <= 0 || width > 16384 || height > 16384) {
+  if (
+    !Number.isSafeInteger(width) ||
+    !Number.isSafeInteger(height) ||
+    width <= 0 ||
+    height <= 0 ||
+    width > 16384 ||
+    height > 16384
+  ) {
     throw new Error('Invalid BMP dimensions');
+  }
+  if (dibHeaderSize > bytes.length - 14) {
+    throw new Error('Truncated BMP DIB header');
   }
   if (compression !== 0 && compression !== 3) {
     throw new Error('Compressed RLE BMP is not supported in fallback decoder');
@@ -41,7 +51,12 @@ export function decodeBmpToRgba(bytes: Uint8Array): DecodedRgbaBitmap {
   const rgba = new Uint8Array(width * height * 4);
   const rowStride = Math.floor((bpp * width + 31) / 32) * 4;
   const paletteOffset = 14 + dibHeaderSize;
-  const paletteCount = bpp <= 8 ? (colorsUsed > 0 ? colorsUsed : 1 << bpp) : 0;
+  const maxPaletteEntries = bpp <= 8 ? Math.floor(Math.max(0, bytes.length - paletteOffset) / 4) : 0;
+  const paletteCount =
+    bpp <= 8 ? Math.min(maxPaletteEntries, colorsUsed > 0 ? colorsUsed : 1 << bpp) : 0;
+  if (bpp <= 8 && paletteCount < 1) {
+    throw new Error('Truncated BMP color palette');
+  }
 
   if (pixelDataOffset + rowStride * height > bytes.length) {
     throw new Error('Truncated BMP pixel array');

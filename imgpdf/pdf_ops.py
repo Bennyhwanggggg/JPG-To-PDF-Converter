@@ -5,9 +5,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 import io
 import logging
+import math
 import os
 from pathlib import Path
+import struct
 from typing import Any, Sequence
+import warnings
+import zlib
 
 from PIL import Image, UnidentifiedImageError
 import pymupdf as fitz
@@ -31,13 +35,16 @@ from imgpdf.utils import (
     PDF_EXTENSIONS,
     PageOrientation,
     PageSize,
+    ensure_output_directory,
     expand_inputs,
     parse_color,
     parse_margin,
     parse_page_groups,
     parse_page_spec,
+    resolve_pdf_output_path,
     split_path_and_page_spec,
     validate_dpi,
+    validate_path_str,
     validate_quality,
 )
 
@@ -100,15 +107,13 @@ def merge_documents(
     validate_quality(quality)
     parse_margin(margin)
     parse_color(bg_color)
-    if rotate % 360 not in (0, 90, 180, 270):
-        raise CliError(f"rotate must be one of 0, 90, 180, 270; got {rotate}")
+    if isinstance(rotate, bool) or not isinstance(rotate, int) or rotate % 360 not in (0, 90, 180, 270):
+        raise CliError(f"rotate must be one of 0, 90, 180, 270; got {rotate!r}")
 
     if not inputs:
         raise NoInputsFoundError("No input files provided to merge.")
 
-    out_path = Path(output)
-    if out_path.suffix.lower() != ".pdf":
-        out_path = out_path.with_name(f"{out_path.name}.pdf")
+    out_path = resolve_pdf_output_path(output)
     out_resolved = out_path.resolve()
     out_existed_before = out_path.exists()
 
@@ -178,7 +183,7 @@ def merge_documents(
                                     )
                     except CliError:
                         raise
-                    except (fitz.FileDataError, RuntimeError, OSError, ValueError) as exc:
+                    except Exception as exc:
                         raise CorruptDocumentError(
                             f"Failed to open or merge PDF '{item_path}': {exc}"
                         ) from exc
@@ -220,16 +225,16 @@ def merge_documents(
 
             meta: dict[str, str] = {"creator": "imgpdf", "producer": "imgpdf (PyMuPDF)"}
             if title is not None:
-                meta["title"] = title
+                meta["title"] = str(title)
             if author is not None:
-                meta["author"] = author
+                meta["author"] = str(author)
             out_doc.set_metadata(meta)
 
             pdf_bytes = out_doc.tobytes(garbage=3, deflate=True)
             total_pages = len(out_doc)
     except CliError:
         raise
-    except (fitz.FileDataError, RuntimeError, OSError) as exc:
+    except Exception as exc:
         raise CliError(f"Failed to assemble merged PDF '{out_path}': {exc}") from exc
 
     try:
@@ -243,6 +248,26 @@ def merge_documents(
         page_count=total_pages,
         input_count=len(resolved_items),
     )
+
+
+_PYPDF_CORRUPT_EXCEPTIONS = (
+    FileNotDecryptedError,
+    PdfReadError,
+    PdfStreamError,
+    PyPdfError,
+    OSError,
+    ValueError,
+    KeyError,
+    IndexError,
+    TypeError,
+    AttributeError,
+    AssertionError,
+    ZeroDivisionError,
+    RecursionError,
+    OverflowError,
+    zlib.error,
+    struct.error,
+)
 
 
 def _open_pypdf_reader(pdf_path: Path) -> PdfReader:
@@ -264,17 +289,7 @@ def _open_pypdf_reader(pdf_path: Path) -> PdfReader:
         return reader
     except CliError:
         raise
-    except (
-        FileNotDecryptedError,
-        PdfReadError,
-        PdfStreamError,
-        PyPdfError,
-        OSError,
-        ValueError,
-        KeyError,
-        IndexError,
-        TypeError,
-    ) as exc:
+    except _PYPDF_CORRUPT_EXCEPTIONS as exc:
         raise CorruptDocumentError(f"Failed to read PDF '{pdf_path}': {exc}") from exc
 
 
@@ -283,10 +298,14 @@ def _write_pdf_subset(reader: PdfReader, indices: Sequence[int], dest: Path) -> 
         writer = PdfWriter()
         for idx in indices:
             writer.add_page(reader.pages[idx])
-        if reader.metadata:
+        try:
+            raw_meta = reader.metadata
+        except _PYPDF_CORRUPT_EXCEPTIONS:
+            raw_meta = None
+        if isinstance(raw_meta, dict):
             clean_meta = {
                 k: str(v)
-                for k, v in reader.metadata.items()
+                for k, v in raw_meta.items()
                 if isinstance(k, str) and k.startswith("/") and v is not None
             }
             if clean_meta:
@@ -295,7 +314,7 @@ def _write_pdf_subset(reader: PdfReader, indices: Sequence[int], dest: Path) -> 
         with dest.open("wb") as fh:
             writer.write(fh)
         return len(indices)
-    except (PyPdfError, OSError, ValueError) as exc:
+    except _PYPDF_CORRUPT_EXCEPTIONS as exc:
         raise CorruptDocumentError(f"Failed writing split PDF '{dest}': {exc}") from exc
 
 
@@ -311,29 +330,32 @@ def split_pdf(
     prefix: str | None = None,
 ) -> SplitResult:
     """Split or extract pages from ``pdf_path``."""
-    if every is not None and every <= 0:
-        raise CliError(f"--every must be a positive integer, got {every}")
+    if every is not None and (isinstance(every, bool) or not isinstance(every, int) or every <= 0):
+        raise CliError(f"--every must be a positive integer, got {every!r}")
     if every is not None and pages is not None:
         raise CliError("Cannot combine --every and --pages in the same split command.")
 
-    src = Path(pdf_path)
+    src = validate_path_str(pdf_path, "input PDF")
     reader = _open_pypdf_reader(src)
     total_pages = len(reader.pages)
     if total_pages == 0:
         raise CorruptDocumentError(f"PDF '{src}' contains 0 pages.")
 
-    file_prefix = prefix if prefix is not None else src.stem
+    raw_prefix = prefix if prefix is not None else src.stem
+    if "\x00" in raw_prefix:
+        raise CliError("Invalid --prefix: contains embedded NUL byte.")
+    file_prefix = Path(raw_prefix).name or src.stem or "split"
     pad_width = max(3, len(str(total_pages)))
 
     target_single_pdf: Path | None = None
     out_dir: Path
     if output_dir is not None:
-        out_dir = Path(output_dir)
+        out_dir = validate_path_str(output_dir, "output directory")
     elif output is not None:
-        cand = Path(output)
+        cand = validate_path_str(output, "output path")
         if cand.suffix.lower() == ".pdf" and not cand.is_dir():
-            target_single_pdf = cand
-            out_dir = cand.parent
+            target_single_pdf = resolve_pdf_output_path(output)
+            out_dir = target_single_pdf.parent
         else:
             out_dir = cand
     else:
@@ -347,7 +369,7 @@ def split_pdf(
             raise CliError(
                 "--every produces multiple files; pass an output directory instead of a single .pdf file."
             )
-        out_dir.mkdir(parents=True, exist_ok=True)
+        out_dir = ensure_output_directory(out_dir)
         for start in range(0, total_pages, every):
             chunk = list(range(start, min(total_pages, start + every)))
             first_p, last_p = chunk[0] + 1, chunk[-1] + 1
@@ -369,7 +391,7 @@ def split_pdf(
             written.append(target_single_pdf)
             return SplitResult(input_path=src, output_paths=tuple(written), page_counts=tuple(counts))
 
-        out_dir.mkdir(parents=True, exist_ok=True)
+        out_dir = ensure_output_directory(out_dir)
         if burst:
             seen_burst: dict[str, int] = {}
             for idx in flat_indices:
@@ -385,10 +407,6 @@ def split_pdf(
         seen_labels: dict[str, int] = {}
         for label, grp_indices in groups:
             safe_label = label.replace(" ", "")
-            if safe_label.endswith("-"):
-                safe_label = f"{safe_label}{total_pages}"
-            if safe_label.startswith("-"):
-                safe_label = f"1{safe_label}"
             stem = f"{file_prefix}_pages_{safe_label}"
             occ = seen_labels.get(stem, 0)
             seen_labels[stem] = occ + 1
@@ -407,7 +425,7 @@ def split_pdf(
             "Burst split produces multiple PDFs; specify an output directory rather than a single .pdf file."
         )
 
-    out_dir.mkdir(parents=True, exist_ok=True)
+    out_dir = ensure_output_directory(out_dir)
     for idx in range(total_pages):
         dest = out_dir / f"{file_prefix}_page_{idx + 1:0{pad_width}d}.pdf"
         counts.append(_write_pdf_subset(reader, [idx], dest))
@@ -423,12 +441,17 @@ def rotate_pdf(
     *,
     pages: str | None = "all",
 ) -> RotateResult:
-    """Rotate selected pages of ``pdf_path`` clockwise by ``degrees`` (multiple of 90)."""
-    if degrees % 90 != 0:
-        raise CliError(f"Rotation angle must be a multiple of 90 degrees, got {degrees}")
+    """Rotate selected pages of ``pdf_path`` clockwise by non-zero multiple of 90 degrees."""
+    if isinstance(degrees, bool) or not isinstance(degrees, int):
+        raise CliError(f"Rotation angle must be an integer multiple of 90 degrees, got {degrees!r}")
+    if degrees % 90 != 0 or degrees % 360 == 0:
+        raise CliError(
+            f"Rotation angle must be a non-zero multiple of 90 degrees (e.g. 90, 180, 270, -90), got {degrees}"
+        )
     normalized_deg = degrees % 360
 
-    src = Path(pdf_path)
+    src = validate_path_str(pdf_path, "input PDF")
+    out_path = resolve_pdf_output_path(output)
     reader = _open_pypdf_reader(src)
     total_pages = len(reader.pages)
     selected = parse_page_spec(pages, total_pages)
@@ -441,24 +464,24 @@ def rotate_pdf(
                 page.rotate(normalized_deg)
             writer.add_page(page)
 
-        if reader.metadata:
+        try:
+            raw_meta = reader.metadata
+        except _PYPDF_CORRUPT_EXCEPTIONS:
+            raw_meta = None
+        if isinstance(raw_meta, dict):
             clean_meta = {
                 k: str(v)
-                for k, v in reader.metadata.items()
+                for k, v in raw_meta.items()
                 if isinstance(k, str) and k.startswith("/") and v is not None
             }
             if clean_meta:
                 writer.add_metadata(clean_meta)
 
-        out_path = Path(output)
-        if out_path.suffix.lower() != ".pdf":
-            out_path = out_path.with_name(f"{out_path.name}.pdf")
-
         buf = io.BytesIO()
         writer.write(buf)
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_bytes(buf.getvalue())
-    except (PyPdfError, OSError, ValueError) as exc:
+    except _PYPDF_CORRUPT_EXCEPTIONS as exc:
         raise CorruptDocumentError(f"Failed rotating PDF '{src}': {exc}") from exc
 
     return RotateResult(
@@ -473,18 +496,26 @@ def rotate_pdf(
 def inspect_file(path: str | os.PathLike[str]) -> dict[str, Any]:
     """Return structured metadata, page/frame count, and dimensions for a PDF or image."""
     ensure_image_plugins()
-    target = Path(path)
-    if not target.exists():
-        raise CliError(f"File not found: {target}")
-    if not target.is_file():
-        raise CliError(f"Path is not a regular file: {target}")
+    target = validate_path_str(path, "file")
+    try:
+        if not target.exists():
+            raise CliError(f"File not found: {target}")
+        if not target.is_file():
+            raise CliError(f"Path is not a regular file: {target}")
+        size_bytes = target.stat().st_size
+    except OSError as exc:
+        raise CliError(f"Cannot access file '{target}': {exc}") from exc
 
-    size_bytes = target.stat().st_size
+    if size_bytes == 0:
+        raise CorruptDocumentError(f"File '{target}' is empty (0 bytes).")
 
     if is_pdf_file(target):
         reader = _open_pypdf_reader(target)
         try:
-            raw_meta = reader.metadata or {}
+            try:
+                raw_meta = reader.metadata or {}
+            except _PYPDF_CORRUPT_EXCEPTIONS:
+                raw_meta = {}
             metadata = {
                 "title": str(raw_meta.title) if getattr(raw_meta, "title", None) else None,
                 "author": str(raw_meta.author) if getattr(raw_meta, "author", None) else None,
@@ -497,6 +528,10 @@ def inspect_file(path: str | os.PathLike[str]) -> dict[str, Any]:
                 mb = page.mediabox
                 raw_w = float(mb.width)
                 raw_h = float(mb.height)
+                if not math.isfinite(raw_w) or not math.isfinite(raw_h) or raw_w <= 0 or raw_h <= 0:
+                    raise CorruptDocumentError(
+                        f"PDF '{target}' page {idx + 1} has invalid MediaBox ({raw_w}x{raw_h})."
+                    )
                 rot = int(page.get("/Rotate", 0) or 0) % 360
                 eff_w, eff_h = (raw_h, raw_w) if rot in (90, 270) else (raw_w, raw_h)
                 pages_info.append(
@@ -509,16 +544,9 @@ def inspect_file(path: str | os.PathLike[str]) -> dict[str, Any]:
                         "rotation": rot,
                     }
                 )
-        except (
-            FileNotDecryptedError,
-            PdfReadError,
-            PdfStreamError,
-            PyPdfError,
-            OSError,
-            ValueError,
-            KeyError,
-            TypeError,
-        ) as exc:
+        except CliError:
+            raise
+        except _PYPDF_CORRUPT_EXCEPTIONS as exc:
             raise CorruptDocumentError(f"Failed inspecting PDF '{target}': {exc}") from exc
 
         return {
@@ -542,10 +570,10 @@ def inspect_file(path: str | os.PathLike[str]) -> dict[str, Any]:
                 w_pt, h_pt = round(float(rect.width), 2), round(float(rect.height), 2)
         except CliError:
             raise
-        except (fitz.FileDataError, RuntimeError, ValueError, OSError) as exc:
+        except Exception as exc:
             raise CorruptDocumentError(f"Failed to inspect SVG '{target}': {exc}") from exc
 
-        if w_pt <= 0 or h_pt <= 0:
+        if not math.isfinite(w_pt) or not math.isfinite(h_pt) or w_pt <= 0 or h_pt <= 0:
             raise CorruptDocumentError(f"SVG '{target}' has invalid dimensions ({w_pt}x{h_pt}).")
 
         return {
@@ -563,23 +591,43 @@ def inspect_file(path: str | os.PathLike[str]) -> dict[str, Any]:
         }
 
     try:
-        with Image.open(target) as img:
-            fmt = img.format or target.suffix.lstrip(".").upper()
-            mode = img.mode
-            width, height = img.size
-            n_frames = int(getattr(img, "n_frames", 1) or 1)
-            raw_dpi = img.info.get("dpi")
-            dpi_val = (
-                [round(float(raw_dpi[0]), 2), round(float(raw_dpi[1]), 2)]
-                if isinstance(raw_dpi, (tuple, list)) and len(raw_dpi) >= 2
-                else None
-            )
-            exif_orient = img.getexif().get(0x0112)
-            has_alpha = (
-                mode in ("RGBA", "LA", "PA")
-                or "A" in img.getbands()
-                or (mode == "P" and "transparency" in img.info)
-            )
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", UserWarning)
+            with Image.open(target) as img:
+                img.load()
+                fmt = img.format or target.suffix.lstrip(".").upper()
+                mode = img.mode
+                width, height = img.size
+                if width <= 0 or height <= 0:
+                    raise CorruptDocumentError(
+                        f"Image '{target}' has invalid dimensions ({width}x{height})."
+                    )
+                n_frames = int(getattr(img, "n_frames", 1) or 1)
+                raw_dpi = img.info.get("dpi")
+                dpi_val: list[float] | None = None
+                if isinstance(raw_dpi, (tuple, list)) and len(raw_dpi) >= 2:
+                    try:
+                        dx, dy = float(raw_dpi[0]), float(raw_dpi[1])
+                        if math.isfinite(dx) and math.isfinite(dy) and dx > 0 and dy > 0:
+                            dpi_val = [round(dx, 2), round(dy, 2)]
+                    except (TypeError, ValueError, ZeroDivisionError, OverflowError):
+                        dpi_val = None
+
+                exif_orient: int | None = None
+                try:
+                    raw_orient = img.getexif().get(0x0112)
+                    if isinstance(raw_orient, int) and not isinstance(raw_orient, bool):
+                        exif_orient = raw_orient
+                except Exception:
+                    exif_orient = None
+
+                has_alpha = (
+                    mode in ("RGBA", "LA", "PA")
+                    or "A" in img.getbands()
+                    or (mode == "P" and "transparency" in img.info)
+                )
+    except CliError:
+        raise
     except (
         UnidentifiedImageError,
         Image.DecompressionBombError,
@@ -588,6 +636,11 @@ def inspect_file(path: str | os.PathLike[str]) -> dict[str, Any]:
         SyntaxError,
         ValueError,
         EOFError,
+        ZeroDivisionError,
+        struct.error,
+        zlib.error,
+        IndexError,
+        TypeError,
     ) as exc:
         raise CorruptDocumentError(f"Cannot inspect file '{target}': {exc}") from exc
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import gzip
 from pathlib import Path
 from typing import Any
+import zlib
 
 from PIL import features
 
@@ -110,7 +111,7 @@ def read_svg_bytes(path: Path) -> bytes:
         raw = path.read_bytes()
         if path.suffix.lower() == ".svgz" or raw[:2] == b"\x1f\x8b":
             raw = gzip.decompress(raw)
-    except (OSError, gzip.BadGzipFile, EOFError) as exc:
+    except (OSError, gzip.BadGzipFile, EOFError, zlib.error) as exc:
         raise CorruptDocumentError(f"Failed to read SVG file '{path}': {exc}") from exc
 
     snippet = raw[:4096].lstrip()

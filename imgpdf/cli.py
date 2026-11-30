@@ -39,7 +39,18 @@ SUBCOMMANDS: frozenset[str] = frozenset(
 LEGACY_DEFAULT_FOLDER = Path("./images_to_convert")
 
 _SIGNED_VALUE_FLAGS = frozenset(
-    {"--margin", "--dpi", "--quality", "--every", "--rotate", "-d", "--degrees", "--angle"}
+    {
+        "--margin",
+        "--dpi",
+        "--quality",
+        "--every",
+        "--rotate",
+        "-d",
+        "--degrees",
+        "--angle",
+        "-p",
+        "--pages",
+    }
 )
 _NEGATIVE_ARG_RE = re.compile(r"^-[0-9.]")
 
@@ -499,7 +510,7 @@ def run_cli(argv: Sequence[str] | None = None) -> int:
             records = [inspect_file(p) for p in args.inputs]
             if args.as_json:
                 payload = records[0] if len(records) == 1 else records
-                print(json.dumps(payload, indent=2))
+                print(json.dumps(payload, indent=2, allow_nan=False))
             else:
                 print("\n\n".join(format_inspection_text(rec) for rec in records))
             return 0
@@ -508,6 +519,9 @@ def run_cli(argv: Sequence[str] | None = None) -> int:
         return 0
 
     except CliError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    except (OSError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 

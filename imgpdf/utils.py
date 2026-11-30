@@ -106,6 +106,57 @@ def validate_quality(quality: int | None) -> int | None:
     return quality
 
 
+def validate_path_str(raw: str | os.PathLike[str], label: str = "path") -> Path:
+    """Validate a user-supplied filesystem path string and reject empty or NUL-byte paths."""
+    if raw is None or isinstance(raw, bool):
+        raise CliError(f"Invalid {label} {raw!r}: expected a filesystem path.")
+    try:
+        text = os.fspath(raw)
+    except TypeError as exc:
+        raise CliError(f"Invalid {label} {raw!r}: expected a filesystem path.") from exc
+    if not isinstance(text, str):
+        raise CliError(f"Invalid {label}: expected a UTF-8 string path.")
+    if "\x00" in text:
+        raise CliError(f"Invalid {label}: path contains an embedded NUL byte.")
+    if not text or not text.strip():
+        raise CliError(f"Invalid {label}: path cannot be empty.")
+    return Path(text)
+
+
+def resolve_pdf_output_path(output: str | os.PathLike[str]) -> Path:
+    """Validate and normalize an output PDF path, rejecting directories and empty names."""
+    raw_str = os.fspath(output) if not isinstance(output, (bool, type(None))) else ""
+    out_path = validate_path_str(output, "output PDF path")
+    if raw_str.strip() in (".", "..", "/") or not out_path.name or out_path.name in (".", ".."):
+        raise CliError(f"Invalid output PDF file path: {output!r}")
+    try:
+        if out_path.exists() and out_path.is_dir():
+            raise CliError(f"Output PDF path is an existing directory: '{out_path}'")
+        if out_path.suffix.lower() != ".pdf":
+            out_path = out_path.with_name(f"{out_path.name}.pdf")
+        if out_path.exists() and out_path.is_dir():
+            raise CliError(f"Output PDF path is an existing directory: '{out_path}'")
+    except (OSError, ValueError) as exc:
+        raise CliError(f"Invalid output PDF path '{output}': {exc}") from exc
+    return out_path
+
+
+def ensure_output_directory(output_dir: str | os.PathLike[str]) -> Path:
+    """Validate and create ``output_dir``, rejecting paths that point to existing regular files."""
+    out_dir = validate_path_str(output_dir, "output directory")
+    try:
+        if out_dir.exists() and not out_dir.is_dir():
+            raise CliError(
+                f"Output directory path points to an existing non-directory file: '{out_dir}'"
+            )
+        out_dir.mkdir(parents=True, exist_ok=True)
+    except CliError:
+        raise
+    except (OSError, ValueError) as exc:
+        raise CliError(f"Cannot create output directory '{out_dir}': {exc}") from exc
+    return out_dir
+
+
 def parse_color(color: str | tuple[int, int, int]) -> tuple[int, int, int]:
     """Convert a CSS/hex color string or RGB tuple into an (R, G, B) 0..255 tuple."""
     if isinstance(color, tuple):
@@ -210,10 +261,15 @@ def expand_inputs(
 
     collected: list[Path] = []
     for raw in inputs:
-        raw_str = os.fspath(raw)
-        candidate = Path(raw_str)
+        candidate = validate_path_str(raw, "input path")
+        raw_str = str(candidate)
 
-        if candidate.exists():
+        try:
+            exists = candidate.exists()
+        except OSError as exc:
+            raise CliError(f"Cannot access input path '{raw_str}': {exc}") from exc
+
+        if exists:
             if candidate.is_file():
                 collected.append(candidate)
             elif candidate.is_dir():
@@ -242,10 +298,13 @@ def expand_inputs(
             else:
                 raise CliError(f"Unsupported path object: {candidate}")
         elif _has_glob_magic(raw_str):
-            matches = sorted(
-                glob_module.glob(raw_str, recursive=True),
-                key=lambda s: natural_sort_key(Path(s)),
-            )
+            try:
+                matches = sorted(
+                    glob_module.glob(raw_str, recursive=True),
+                    key=lambda s: natural_sort_key(Path(s)),
+                )
+            except OSError as exc:
+                raise CliError(f"Invalid glob pattern '{raw_str}': {exc}") from exc
             matched_files = [
                 Path(m)
                 for m in matches
@@ -260,15 +319,24 @@ def expand_inputs(
     return sort_paths(collected, sort=sort, reverse=reverse)
 
 
-_PAGE_TOKEN_RE = re.compile(r"^(\d+)?(?:-(\d+)?)?$")
+_PAGE_RANGE_RE = re.compile(r"^(\d+)-(\d+)$")
 
 
 def parse_page_groups(spec: str | None, total_pages: int) -> list[tuple[str, list[int]]]:
     """Parse a 1-based page range specification into ``(label, zero_based_indices)`` groups."""
-    if total_pages <= 0:
+    if isinstance(total_pages, bool) or not isinstance(total_pages, int) or total_pages <= 0:
         raise InvalidPageSpecError("Document contains 0 pages.")
 
-    if spec is None or not spec.strip() or spec.strip().lower() == "all":
+    if spec is None:
+        return [("all", list(range(total_pages)))]
+
+    if not isinstance(spec, str):
+        raise InvalidPageSpecError(f"Invalid page specification: {spec!r}")
+
+    stripped = spec.strip()
+    if not stripped:
+        raise InvalidPageSpecError(f"Page specification cannot be empty: {spec!r}")
+    if stripped.lower() == "all":
         return [("all", list(range(total_pages)))]
 
     groups: list[tuple[str, list[int]]] = []
@@ -277,7 +345,7 @@ def parse_page_groups(spec: str | None, total_pages: int) -> list[tuple[str, lis
         raise InvalidPageSpecError(f"Malformed page specification: {spec!r}")
 
     for tok in tokens:
-        if tok.isdigit():
+        if tok.isdigit() and tok.isascii():
             page_num = int(tok)
             if page_num < 1 or page_num > total_pages:
                 raise InvalidPageSpecError(
@@ -286,13 +354,12 @@ def parse_page_groups(spec: str | None, total_pages: int) -> list[tuple[str, lis
             groups.append((tok, [page_num - 1]))
             continue
 
-        match = _PAGE_TOKEN_RE.match(tok)
-        if not match or tok == "-":
+        match = _PAGE_RANGE_RE.match(tok)
+        if not match or not tok.isascii():
             raise InvalidPageSpecError(f"Invalid page range token {tok!r} in {spec!r}")
 
-        start_s, end_s = match.group(1), match.group(2)
-        start_num = int(start_s) if start_s is not None else 1
-        end_num = int(end_s) if end_s is not None else total_pages
+        start_num = int(match.group(1))
+        end_num = int(match.group(2))
 
         if start_num < 1 or end_num < 1 or start_num > total_pages or end_num > total_pages:
             raise InvalidPageSpecError(
@@ -321,15 +388,18 @@ _SLICE_SUFFIX_RE = re.compile(r"^(?P<path>.+):(?P<pages>(?:all|[0-9,\-\s]+))$", 
 
 def split_path_and_page_spec(raw: str | os.PathLike[str]) -> tuple[Path, str | None]:
     """Split an input token like ``report.pdf:1-3,5`` into ``(Path('report.pdf'), '1-3,5')``."""
-    text = os.fspath(raw)
-    direct = Path(text)
-    if direct.exists():
-        return (direct, None)
+    direct = validate_path_str(raw, "input path")
+    text = str(direct)
+    try:
+        if direct.exists():
+            return (direct, None)
 
-    if ":" in text:
-        lhs_raw, rhs_raw = text.rsplit(":", 1)
-        if len(lhs_raw) > 1 and Path(lhs_raw).exists():
-            return (Path(lhs_raw), rhs_raw.strip() or "-")
+        if ":" in text:
+            lhs_raw, rhs_raw = text.rsplit(":", 1)
+            if len(lhs_raw) > 1 and Path(lhs_raw).exists():
+                return (Path(lhs_raw), rhs_raw.strip() or "-")
+    except OSError as exc:
+        raise CliError(f"Cannot access input path '{text}': {exc}") from exc
 
     match = _SLICE_SUFFIX_RE.match(text)
     if match:

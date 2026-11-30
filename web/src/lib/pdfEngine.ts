@@ -206,10 +206,14 @@ async function importPdfDocument(
   }
 
   // jsdom unit-test environment fallback using pdf-lib structural inspection
-  const rawHead = new TextDecoder('latin1').decode(
-    bytes.subarray(0, Math.min(bytes.length, 65536))
-  );
-  if (/\/Encrypt\b/.test(rawHead)) {
+  const sampleLen = Math.min(bytes.length, 65536);
+  const rawHead = new TextDecoder('latin1').decode(bytes.subarray(0, sampleLen));
+  const rawTail =
+    bytes.length > sampleLen
+      ? new TextDecoder('latin1').decode(bytes.subarray(bytes.length - sampleLen))
+      : '';
+  const combinedHeadTail = `${rawHead}\n${rawTail}`;
+  if (/\/Encrypt\b/.test(combinedHeadTail) && !/\/StmF\s*\/Identity\b/.test(combinedHeadTail)) {
     throw new EncryptedPdfError(filename);
   }
 
@@ -409,11 +413,23 @@ export async function renderPageHighResPreview(
   });
 }
 
+function clampFinite(value: number | undefined, min: number, max: number, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.max(min, Math.min(max, value));
+}
+
+function sanitizePdfMetadataString(raw: string): string {
+  return (typeof raw === 'string' ? raw : '')
+    .replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '?')
+    .replace(/[\u0000-\u001F\u007F]+/g, ' ')
+    .trim();
+}
+
 function resolveMarginPoints(options: PdfExportOptions): number {
   if (options.marginPreset === 'custom') {
-    return Math.max(0, Math.min(80, options.customMarginMm || 0)) * MM_TO_PT;
+    return clampFinite(options.customMarginMm, 0, 80, 0) * MM_TO_PT;
   }
-  return MARGIN_MM_PRESETS[options.marginPreset] * MM_TO_PT;
+  return (MARGIN_MM_PRESETS[options.marginPreset] ?? 0) * MM_TO_PT;
 }
 
 function hexToPdfRgb(hex: string) {
@@ -422,31 +438,34 @@ function hexToPdfRgb(hex: string) {
 }
 
 const SYMBOL_TRANSLITERATIONS: readonly [RegExp, string][] = [
-  [/[✓✔☑]/g, '[OK]'],
-  [/[✗✘]/g, '[X]'],
-  [/↔/g, '<->'],
-  [/→/g, '->'],
-  [/←/g, '<-'],
+  [/[✓✔☑✅]/g, '[OK]'],
+  [/[✗✘❌☒]/g, '[X]'],
+  [/↔|⟷/g, '<->'],
+  [/→|➔|➜|⟶/g, '->'],
+  [/←|⟵/g, '<-'],
   [/⇒/g, '=>'],
-  [/—/g, '--'],
+  [/—|―|−/g, '--'],
   [/–/g, '-'],
   [/…/g, '...'],
   [/[‘’‚]/g, "'"],
   [/[“”„]/g, '"'],
-  [/•/g, '-'],
+  [/•|●|▪/g, '-'],
 ];
 
 /**
  * Transliterates common symbols and filters characters against `font.getCharacterSet()`
  * so `pdf-lib` WinAnsi standard fonts (`Helvetica` / `HelveticaBold`) never throw
- * `Error: WinAnsi cannot encode "..."` on emojis, symbols, or CJK text.
+ * `Error: WinAnsi cannot encode "..."` on emojis, symbols, lone surrogates, or CJK text.
  */
 export function sanitizeTextForPdfFont(
   raw: string,
   font: PDFFont,
   fallback = ''
 ): string {
-  let normalized = raw.normalize('NFC');
+  if (typeof raw !== 'string' || !raw) return fallback;
+  let normalized = raw
+    .replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '?')
+    .normalize('NFC');
   for (const [pattern, replacement] of SYMBOL_TRANSLITERATIONS) {
     normalized = normalized.replace(pattern, replacement);
   }
@@ -456,12 +475,22 @@ export function sanitizeTextForPdfFont(
   for (const ch of normalized) {
     const code = ch.codePointAt(0);
     if (code === undefined) continue;
-    if (code < 0x20) {
+    if (code < 0x20 || (code >= 0x7f && code <= 0x9f)) {
       out += ' ';
       continue;
     }
     if (supported.has(code)) {
       out += ch;
+      continue;
+    }
+    const stripped = ch.normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
+    if (stripped && stripped !== ch) {
+      for (const sCh of stripped) {
+        const sCode = sCh.codePointAt(0);
+        if (sCode !== undefined && supported.has(sCode)) {
+          out += sCh;
+        }
+      }
     }
   }
 
@@ -478,11 +507,13 @@ async function synthesizePdfBytesForPages(
   const outPdf = await PDFDocument.create();
   outPdf.setCreator('PDF & Image Studio (100% Client-Side)');
   outPdf.setProducer('pdf-lib / JPG-To-PDF-Converter v2.0');
-  if (options.metadataTitle.trim()) {
-    outPdf.setTitle(options.metadataTitle.trim());
+  const cleanTitle = sanitizePdfMetadataString(options.metadataTitle);
+  if (cleanTitle) {
+    outPdf.setTitle(cleanTitle);
   }
-  if (options.metadataAuthor.trim()) {
-    outPdf.setAuthor(options.metadataAuthor.trim());
+  const cleanAuthor = sanitizePdfMetadataString(options.metadataAuthor);
+  if (cleanAuthor) {
+    outPdf.setAuthor(cleanAuthor);
   }
 
   const loadedSourcePdfs = new Map<string, PDFDocument>();
@@ -591,10 +622,11 @@ async function synthesizePdfBytesForPages(
       const wantLossless = options.compression === 'lossless';
       const outputMime: 'image/png' | 'image/jpeg' =
         wantLossless && item.sourceFormat !== 'jpeg' ? 'image/png' : 'image/jpeg';
+      const safeJpegQuality = clampFinite(options.jpegQuality, 0.1, 1, 0.9);
       const quality =
         options.compression === 'compact'
-          ? Math.min(0.68, options.jpegQuality)
-          : options.jpegQuality;
+          ? Math.min(0.68, safeJpegQuality)
+          : safeJpegQuality;
 
       const rendered = await renderImageForExport({
         sourceBytes: sourceDoc.bytes,
@@ -677,9 +709,9 @@ async function synthesizePdfBytesForPages(
       const { width: pW, height: pH } = p.getSize();
 
       if (hasWatermark && wmText.length > 0) {
-        const wmSize = Math.max(12, Math.min(120, options.watermarkFontSize || 44));
+        const wmSize = clampFinite(options.watermarkFontSize, 12, 120, 44);
         const textWidth = fontBold.widthOfTextAtSize(wmText, wmSize);
-        const opacity = Math.max(0.05, Math.min(0.95, options.watermarkOpacity));
+        const opacity = clampFinite(options.watermarkOpacity, 0.05, 0.95, 0.22);
         if (options.watermarkStyle === 'diagonal') {
           const rad = (38 * Math.PI) / 180;
           const x = pW / 2 - (textWidth * Math.cos(rad)) / 2;
@@ -706,7 +738,7 @@ async function synthesizePdfBytesForPages(
       }
 
       if (options.pageNumbersEnabled) {
-        const numSize = Math.max(8, Math.min(24, options.pageNumberFontSize || 10));
+        const numSize = clampFinite(options.pageNumberFontSize, 8, 24, 10);
         const rawLabel = options.pageNumberTemplate
           .replace('{n}', String(idx + 1))
           .replace('{total}', String(total));

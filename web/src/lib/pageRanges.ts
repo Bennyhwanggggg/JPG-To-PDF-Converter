@@ -36,22 +36,24 @@ export function parsePageRangeExpression(
 ): PageRangeValidationResult {
   const deduplicate = options?.deduplicate ?? false;
   const allowEmptyAsAll = options?.allowEmptyAsAll ?? true;
-  const trimmed = expression.trim();
+  const safeExpr = typeof expression === 'string' ? expression : String(expression ?? '');
+  const trimmed = safeExpr.trim();
 
-  if (totalPages <= 0) {
+  if (!Number.isFinite(totalPages) || Math.floor(totalPages) <= 0) {
     return { valid: false, error: 'Workspace has no pages yet.' };
   }
+  const safeTotal = Math.floor(totalPages);
 
   if (!trimmed) {
     if (!allowEmptyAsAll) {
       return { valid: false, error: 'Enter at least one page or range (e.g. 1-3, 5).' };
     }
-    const all = Array.from({ length: totalPages }, (_, idx) => idx);
+    const all = Array.from({ length: safeTotal }, (_, idx) => idx);
     return {
       valid: true,
       parsed: {
         indices: all,
-        segments: [{ label: `1-${totalPages}`, indices: all }],
+        segments: [{ label: `1-${safeTotal}`, indices: all }],
       },
     };
   }
@@ -73,16 +75,16 @@ export function parsePageRangeExpression(
     const singleMatch = /^(\d+)$/.exec(token);
     if (singleMatch) {
       const pageNum = Number(singleMatch[1]);
-      if (pageNum < 1) {
+      if (!Number.isSafeInteger(pageNum) || pageNum < 1) {
         return {
           valid: false,
           error: `Page numbers start at 1 (got "${token}").`,
         };
       }
-      if (pageNum > totalPages) {
+      if (pageNum > safeTotal) {
         return {
           valid: false,
-          error: `Page ${pageNum} exceeds workspace page count (${totalPages}).`,
+          error: `Page ${pageNum} exceeds workspace page count (${safeTotal}).`,
         };
       }
       const zeroIdx = pageNum - 1;
@@ -98,7 +100,7 @@ export function parsePageRangeExpression(
     if (rangeMatch) {
       const start = Number(rangeMatch[1]);
       const end = Number(rangeMatch[2]);
-      if (start < 1 || end < 1) {
+      if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end < 1) {
         return {
           valid: false,
           error: `Page numbers start at 1 (got "${token}").`,
@@ -110,10 +112,10 @@ export function parsePageRangeExpression(
           error: `Invalid descending range "${token}" — start page must be <= end page.`,
         };
       }
-      if (end > totalPages) {
+      if (end > safeTotal) {
         return {
           valid: false,
-          error: `Range "${token}" exceeds workspace page count (${totalPages}).`,
+          error: `Range "${token}" exceeds workspace page count (${safeTotal}).`,
         };
       }
       const segIndices: number[] = [];
@@ -151,10 +153,15 @@ export function chunkPageIndices(
   totalPages: number,
   chunkSize: number
 ): { label: string; indices: number[] }[] {
-  const safeSize = Math.max(1, Math.floor(chunkSize));
+  if (!Number.isFinite(totalPages) || Math.floor(totalPages) <= 0) {
+    return [];
+  }
+  const safeTotal = Math.floor(totalPages);
+  const safeSize =
+    Number.isFinite(chunkSize) && Math.floor(chunkSize) >= 1 ? Math.floor(chunkSize) : 1;
   const chunks: { label: string; indices: number[] }[] = [];
-  for (let start = 0; start < totalPages; start += safeSize) {
-    const end = Math.min(totalPages, start + safeSize);
+  for (let start = 0; start < safeTotal; start += safeSize) {
+    const end = Math.min(safeTotal, start + safeSize);
     const indices: number[] = [];
     for (let i = start; i < end; i++) {
       indices.push(i);
@@ -168,11 +175,14 @@ export function chunkPageIndices(
 }
 
 export function sanitizeOutputStem(raw: string, fallback = 'studio-export'): string {
-  const withoutExt = raw.trim().replace(/\.(pdf|zip|png|jpe?g|webp)$/i, '');
+  const safeRaw = typeof raw === 'string' ? raw : '';
+  const withoutExt = safeRaw.trim().replace(/\.(pdf|zip|png|jpe?g|webp)$/i, '');
   const cleaned = withoutExt
-    .replace(/[<>:"/\\|?*\u0000-\u001F]+/g, '-')
+    .replace(/[<>:"/\\|?*\u0000-\u001F\u007F]+/g, '-')
     .replace(/\s+/g, '-')
     .replace(/-+/g, '-')
-    .replace(/^[.-]+|[.-]+$/g, '');
+    .replace(/^[.-]+|[.-]+$/g, '')
+    .slice(0, 180)
+    .replace(/[.-]+$/g, '');
   return cleaned || fallback;
 }
