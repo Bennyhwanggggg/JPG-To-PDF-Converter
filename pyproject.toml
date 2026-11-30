@@ -11,7 +11,7 @@ requires-python = ">=3.10"
 dependencies = [
     "Pillow>=10.3.0",
     "pypdf>=4.2.0",
-    "pymupdf>=1.24.0",
+    "pymupdf>=1.24.0,<2.0.0",
     "pillow-heif>=0.16.0",
 ]
 
@@ -26,6 +26,7 @@ Issues = "https://github.com/Bennyhwanggggg/JPG-To-PDF-Converter/issues"
 [project.optional-dependencies]
 dev = [
     "pytest>=8.0.0",
+    "pyyaml>=6.0",
 ]
 
 [project.scripts]

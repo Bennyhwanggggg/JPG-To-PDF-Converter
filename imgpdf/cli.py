@@ -3,22 +3,16 @@
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 from pathlib import Path
 import re
+import shlex
 import sys
-from typing import NoReturn, Sequence
+from typing import TYPE_CHECKING, Any, Literal, NoReturn, Sequence
 
-from imgpdf.image_to_pdf import AllFramesPolicy, images_to_pdf
-from imgpdf.pdf_ops import (
-    format_inspection_text,
-    inspect_file,
-    merge_documents,
-    rotate_pdf,
-    split_pdf,
-)
-from imgpdf.pdf_to_image import pdf_to_images
-from imgpdf.utils import CliError
+if TYPE_CHECKING:
+    from imgpdf.image_to_pdf import AllFramesPolicy
 
 __version__ = "1.0.0"
 
@@ -54,12 +48,69 @@ _SIGNED_VALUE_FLAGS = frozenset(
 )
 _NEGATIVE_ARG_RE = re.compile(r"^-[0-9.]")
 
+_DEPENDENCY_PACKAGES: dict[str, str] = {
+    "PIL": "Pillow",
+    "pymupdf": "PyMuPDF",
+    "fitz": "PyMuPDF",
+    "pypdf": "pypdf",
+    "pillow_heif": "pillow-heif",
+}
+
+_LEGACY_CLI_EXPORTS: dict[str, str] = {
+    "AllFramesPolicy": "imgpdf.image_to_pdf",
+    "images_to_pdf": "imgpdf.image_to_pdf",
+    "format_inspection_text": "imgpdf.pdf_ops",
+    "inspect_file": "imgpdf.pdf_ops",
+    "merge_documents": "imgpdf.pdf_ops",
+    "rotate_pdf": "imgpdf.pdf_ops",
+    "split_pdf": "imgpdf.pdf_ops",
+    "pdf_to_images": "imgpdf.pdf_to_image",
+    "CliError": "imgpdf.utils",
+}
+
+
+class _BootstrapCliError(Exception):
+    """Fallback CLI error used when third-party libraries are not installed."""
+
+
+def _resolve_cli_error_cls() -> type[Exception]:
+    try:
+        from imgpdf.utils import CliError
+
+        return CliError
+    except ModuleNotFoundError:
+        return _BootstrapCliError
+
+
+def _caught_cli_error_types() -> tuple[type[Exception], ...]:
+    cli_err = _resolve_cli_error_cls()
+    if cli_err is _BootstrapCliError:
+        return (_BootstrapCliError,)
+    return (cli_err, _BootstrapCliError)
+
+
+def _format_missing_dependency_message(
+    exc: ModuleNotFoundError,
+    cli_args: Sequence[str],
+) -> str:
+    missing_mod = (exc.name or "").split(".")[0] or str(exc)
+    pkg_name = _DEPENDENCY_PACKAGES.get(missing_mod, missing_mod)
+    arg_tail = f" {shlex.join(cli_args)}" if cli_args else ""
+    return (
+        f"error: Missing required Python dependency '{pkg_name}' (module '{missing_mod}').\n"
+        "Run in one command with automatic dependency setup:\n"
+        f"  ./start.sh cli{arg_tail}\n"
+        f"  uv run main.py{arg_tail}\n"
+        "Or install into a local virtual environment:\n"
+        "  python3 -m venv .venv && .venv/bin/pip install -e ."
+    )
+
 
 class CliArgumentParser(argparse.ArgumentParser):
     """ArgumentParser subclass that converts parse errors into clean ``CliError`` exceptions."""
 
     def error(self, message: str) -> NoReturn:
-        raise CliError(message)
+        raise _resolve_cli_error_cls()(message)
 
 
 def _normalize_signed_flag_args(argv: Sequence[str]) -> list[str]:
@@ -154,7 +205,7 @@ def _add_image_layout_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--author", default=None, help="Set PDF document Author metadata.")
 
 
-def _resolve_frames_policy(args: argparse.Namespace) -> AllFramesPolicy:
+def _resolve_frames_policy(args: argparse.Namespace) -> AllFramesPolicy | Literal["auto"] | bool:
     if getattr(args, "all_frames", False):
         return True
     if getattr(args, "single_frame", False):
@@ -385,7 +436,8 @@ def build_parser() -> CliArgumentParser:
 
 
 def run_cli(argv: Sequence[str] | None = None) -> int:
-    raw_args = list(sys.argv[1:] if argv is None else argv)
+    user_args = list(sys.argv[1:] if argv is None else argv)
+    raw_args = list(user_args)
 
     if not raw_args:
         if LEGACY_DEFAULT_FOLDER.is_dir():
@@ -405,6 +457,8 @@ def run_cli(argv: Sequence[str] | None = None) -> int:
         cmd = args.command
 
         if cmd in ("img2pdf", "images-to-pdf", "convert"):
+            from imgpdf.image_to_pdf import images_to_pdf
+
             res = images_to_pdf(
                 args.inputs,
                 args.output,
@@ -429,6 +483,8 @@ def run_cli(argv: Sequence[str] | None = None) -> int:
             return 0
 
         if cmd in ("pdf2img", "pdf-to-images"):
+            from imgpdf.pdf_to_image import pdf_to_images
+
             res_img = pdf_to_images(
                 args.input,
                 args.output_dir,
@@ -446,6 +502,8 @@ def run_cli(argv: Sequence[str] | None = None) -> int:
             return 0
 
         if cmd == "merge":
+            from imgpdf.pdf_ops import merge_documents
+
             res_merge = merge_documents(
                 args.inputs,
                 args.output,
@@ -471,6 +529,8 @@ def run_cli(argv: Sequence[str] | None = None) -> int:
             return 0
 
         if cmd == "split":
+            from imgpdf.pdf_ops import split_pdf
+
             res_split = split_pdf(
                 args.input,
                 output=args.output,
@@ -490,9 +550,11 @@ def run_cli(argv: Sequence[str] | None = None) -> int:
         if cmd == "rotate":
             deg = args.degrees_flag if args.degrees_flag is not None else args.degrees
             if deg is None:
-                raise CliError(
+                raise _resolve_cli_error_cls()(
                     "rotation angle is required (e.g. 'imgpdf rotate in.pdf 90 -o out.pdf' or '--degrees 90')."
                 )
+            from imgpdf.pdf_ops import rotate_pdf
+
             res_rot = rotate_pdf(
                 args.input,
                 args.output,
@@ -507,6 +569,8 @@ def run_cli(argv: Sequence[str] | None = None) -> int:
             return 0
 
         if cmd == "info":
+            from imgpdf.pdf_ops import format_inspection_text, inspect_file
+
             records = [inspect_file(p) for p in args.inputs]
             if args.as_json:
                 payload = records[0] if len(records) == 1 else records
@@ -518,7 +582,10 @@ def run_cli(argv: Sequence[str] | None = None) -> int:
         parser.print_help()
         return 0
 
-    except CliError as exc:
+    except ModuleNotFoundError as exc:
+        print(_format_missing_dependency_message(exc, user_args or raw_args), file=sys.stderr)
+        return 1
+    except _caught_cli_error_types() as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     except (OSError, ValueError) as exc:
@@ -528,3 +595,13 @@ def run_cli(argv: Sequence[str] | None = None) -> int:
 
 def entrypoint() -> None:
     raise SystemExit(run_cli())
+
+
+def __getattr__(name: str) -> Any:
+    target_module = _LEGACY_CLI_EXPORTS.get(name)
+    if target_module is not None:
+        module = importlib.import_module(target_module)
+        value = getattr(module, name)
+        globals()[name] = value
+        return value
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
