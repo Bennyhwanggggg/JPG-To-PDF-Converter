@@ -1,0 +1,28 @@
+{
+  "name": "openpdf-monorepo-launcher",
+  "private": true,
+  "version": "3.6.4",
+  "type": "module",
+  "description": "Root one-command local launcher for OpenPDF Web Studio (web/) and companion Python CLI (imgpdf) — https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/",
+  "homepage": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Bennyhwanggggg/JPG-To-PDF-Converter.git"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node scripts/run-web.mjs dev",
+    "dev": "node scripts/run-web.mjs dev",
+    "build": "node scripts/run-web.mjs build",
+    "preview": "node scripts/run-web.mjs preview",
+    "lint": "node scripts/run-web.mjs lint",
+    "typecheck": "node scripts/run-web.mjs typecheck",
+    "test": "node scripts/run-web.mjs test",
+    "test:fuzz": "node scripts/run-web.mjs test:fuzz",
+    "test:e2e": "node scripts/run-web.mjs test:e2e",
+    "test:journeys": "node scripts/run-web.mjs test:journeys",
+    "test:chaos": "node scripts/run-web.mjs test:chaos"
+  }
+}

@@ -35,7 +35,17 @@ WEB_DIST = REPO_ROOT / "web" / "dist"
 WEB_PUBLIC_CNAME = REPO_ROOT / "web" / "public" / "CNAME"
 ROOT_CNAME = REPO_ROOT / "CNAME"
 PYPROJECT_TOML = REPO_ROOT / "pyproject.toml"
+ROOT_PACKAGE_JSON = REPO_ROOT / "package.json"
+ROOT_RUN_WEB_SCRIPT = REPO_ROOT / "scripts" / "run-web.mjs"
+ROOT_START_SH = REPO_ROOT / "start.sh"
+ROOT_MAKEFILE = REPO_ROOT / "Makefile"
+ROOT_NVMRC = REPO_ROOT / ".nvmrc"
+ROOT_NODE_VERSION = REPO_ROOT / ".node-version"
+ROOT_PYTHON_VERSION = REPO_ROOT / ".python-version"
 WEB_PACKAGE_JSON = REPO_ROOT / "web" / "package.json"
+WEB_ENSURE_DIST_SCRIPT = REPO_ROOT / "web" / "scripts" / "ensure-dist-build.mjs"
+WEB_ROOT_LAUNCHER_TEST = REPO_ROOT / "web" / "tests" / "rootLauncher.test.ts"
+LOCAL_DEV_DOC = REPO_ROOT / "docs" / "LOCAL_DEVELOPMENT.md"
 WEB_VITE_CONFIG = REPO_ROOT / "web" / "vite.config.ts"
 USER_JOURNEYS_SPEC = REPO_ROOT / "web" / "e2e" / "user-journeys-complete.spec.ts"
 PYTHON_FUZZ_SUITE = REPO_ROOT / "tests" / "test_fuzz_cli_and_engine.py"
@@ -58,7 +68,9 @@ EXPECTED_PWA_PNG_ICONS: dict[str, tuple[int, int]] = {
     "icon-maskable-512.png": (512, 512),
 }
 
-SIBLING_PR_ALLOWLIST: set[Path] = set()
+SIBLING_PR_ALLOWLIST: set[Path] = {
+    REPO_ROOT / "docs" / "CLI_REFERENCE.md",
+}
 
 ALL_17_TOOL_SLUGS: tuple[str, ...] = (
     "merge-pdf",
@@ -101,6 +113,15 @@ EXPECTED_DOC_SECTIONS: dict[str, list[str]] = {
         "## 1. Architectural Overview & Calm Design Principles",
         "## 2. All 17 Free Client-Side OpenPDF Tools",
         "## 3. Verification Commands",
+    ],
+    "docs/LOCAL_DEVELOPMENT.md": [
+        "# Local Development & Full-Stack Setup Guide",
+        "## 1. Architecture & Frontend / Backend Topology (Read First)",
+        "## 2. Frontend Web Studio (`web/` — Dev Mode & HMR)",
+        "## 3. Full Production Parity Locally (Offline PWA, `sw.js`, Prerendered SEO Routes & Subpath)",
+        "## 4. Python CLI & Batch Engine (`imgpdf` / `jpg2pdf` / `main.py`)",
+        "## 5. All Local Test, Fuzz & Validation Suites",
+        "## 6. Prerequisites, Runtime Pins & Troubleshooting",
     ],
     "docs/CLI.md": [
         "# `imgpdf` CLI Architecture & Reference",
@@ -917,6 +938,35 @@ class WorkflowValidationTests(unittest.TestCase):
             "Playwright install step must install `webkit` for Mobile Safari E2E",
         )
 
+    def test_ci_verifies_root_launcher_and_prepreview_guard(self) -> None:
+        """Ensure ci.yml verifies root npm script wiring, `./start.sh --help`, and `prepreview` / `ensure-dist-build.mjs`."""
+        ci = load_workflow(CI_WORKFLOW)
+        web_steps = ci["jobs"]["web-studio"]["steps"]
+        smoke_step = next(
+            (
+                s
+                for s in web_steps
+                if "./start.sh --help" in str(s.get("run", ""))
+                and (
+                    "prepreview" in str(s.get("run", ""))
+                    or "ensure-dist-build.mjs" in str(s.get("run", ""))
+                )
+            ),
+            None,
+        )
+        self.assertIsNotNone(
+            smoke_step,
+            "ci.yml web-studio job missing smoke-check step for `./start.sh --help`, root `npm` scripts, and `prepreview` / `ensure-dist-build.mjs`",
+        )
+        assert smoke_step is not None
+        self.assertIsNone(
+            smoke_step.get("working-directory"),
+            "Root launcher smoke-check step in ci.yml must execute from the repository root",
+        )
+        smoke_run = str(smoke_step.get("run", ""))
+        self.assertIn("npm run lint", smoke_run, "Root launcher smoke check must verify root `npm run lint` delegation")
+        self.assertIn("ensure-dist-build.mjs", smoke_run, "Root launcher smoke check must verify `web/scripts/ensure-dist-build.mjs`")
+
     def test_deploy_pages_dual_mode_gh_pages_and_workflow_deployment(self) -> None:
         pages = load_workflow(PAGES_WORKFLOW)
         perms = pages.get("permissions", {})
@@ -1261,6 +1311,139 @@ class DocumentationValidationTests(unittest.TestCase):
             vite_cfg,
             "web/vite.config.ts must resolve `base` from `process.env.VITE_BASE_PATH || '/'`",
         )
+
+    def test_root_one_command_launcher_pins_and_prepreview_contracts(self) -> None:
+        """Verify root one-command launcher files, runtime version pins, prepreview guard, and LOCAL_DEVELOPMENT.md."""
+        self.assertTrue(ROOT_PACKAGE_JSON.is_file(), f"Missing root {ROOT_PACKAGE_JSON}")
+        root_pkg = json.loads(ROOT_PACKAGE_JSON.read_text(encoding="utf-8"))
+        self.assertIs(root_pkg.get("private"), True, "Root package.json must set `private: true`")
+        for forbidden_key in ("workspaces", "dependencies", "devDependencies"):
+            self.assertNotIn(
+                forbidden_key,
+                root_pkg,
+                f"Root package.json must omit `{forbidden_key}` so root requires zero node_modules",
+            )
+        root_scripts = root_pkg.get("scripts", {})
+        expected_root_scripts = {
+            "start": "dev",
+            "dev": "dev",
+            "build": "build",
+            "preview": "preview",
+            "lint": "lint",
+            "test": "test",
+            "test:fuzz": "test:fuzz",
+            "test:e2e": "test:e2e",
+            "test:journeys": "test:journeys",
+            "test:chaos": "test:chaos",
+        }
+        for script_key, target_script in expected_root_scripts.items():
+            self.assertEqual(
+                root_scripts.get(script_key),
+                f"node scripts/run-web.mjs {target_script}",
+                f"Root package.json `scripts.{script_key}` must delegate via `node scripts/run-web.mjs {target_script}`",
+            )
+
+        self.assertTrue(ROOT_RUN_WEB_SCRIPT.is_file(), f"Missing {ROOT_RUN_WEB_SCRIPT}")
+        run_web_src = ROOT_RUN_WEB_SCRIPT.read_text(encoding="utf-8")
+        for required_token in ("node_modules", "vite", "--prefix", "ci", "install"):
+            self.assertIn(
+                required_token,
+                run_web_src,
+                f"scripts/run-web.mjs missing required token `{required_token}`",
+            )
+
+        self.assertTrue(ROOT_START_SH.is_file(), f"Missing {ROOT_START_SH}")
+        self.assertNotEqual(
+            ROOT_START_SH.stat().st_mode & 0o111,
+            0,
+            "start.sh must be marked executable (`chmod +x`)",
+        )
+        start_sh_src = ROOT_START_SH.read_text(encoding="utf-8")
+        for required_token in ("scripts/run-web.mjs", "preview", "cli", "--help", "uv run main.py"):
+            self.assertIn(
+                required_token,
+                start_sh_src,
+                f"start.sh missing required launcher token `{required_token}`",
+            )
+
+        self.assertTrue(ROOT_MAKEFILE.is_file(), f"Missing {ROOT_MAKEFILE}")
+        makefile_src = ROOT_MAKEFILE.read_text(encoding="utf-8")
+        for target in ("dev:", "start:", "preview:", "build:", "cli:", "test:", "lint:"):
+            self.assertIn(target, makefile_src, f"Makefile missing required target `{target}`")
+
+        self.assertEqual(ROOT_NVMRC.read_text(encoding="utf-8").strip(), "22")
+        self.assertEqual(ROOT_NODE_VERSION.read_text(encoding="utf-8").strip(), "22")
+        self.assertEqual(ROOT_PYTHON_VERSION.read_text(encoding="utf-8").strip(), "3.12")
+
+        web_pkg = json.loads(WEB_PACKAGE_JSON.read_text(encoding="utf-8"))
+        self.assertEqual(
+            web_pkg.get("scripts", {}).get("prepreview"),
+            "node scripts/ensure-dist-build.mjs",
+            "web/package.json must set `scripts.prepreview` to `node scripts/ensure-dist-build.mjs`",
+        )
+        self.assertTrue(WEB_ENSURE_DIST_SCRIPT.is_file(), f"Missing {WEB_ENSURE_DIST_SCRIPT}")
+        ensure_src = WEB_ENSURE_DIST_SCRIPT.read_text(encoding="utf-8")
+        for dist_artifact in ("index.html", "404.html", "sw.js"):
+            self.assertIn(
+                dist_artifact,
+                ensure_src,
+                f"web/scripts/ensure-dist-build.mjs must check `{dist_artifact}`",
+            )
+
+        self.assertTrue(WEB_ROOT_LAUNCHER_TEST.is_file(), f"Missing {WEB_ROOT_LAUNCHER_TEST}")
+        self.assertGreater(WEB_ROOT_LAUNCHER_TEST.stat().st_size, 1000)
+
+        self.assertTrue(LOCAL_DEV_DOC.is_file(), f"Missing {LOCAL_DEV_DOC}")
+        local_dev_text = LOCAL_DEV_DOC.read_text(encoding="utf-8")
+        for doc_token in (
+            "ZERO backend server",
+            "pdf-lib",
+            "pdfjs-dist",
+            "window.openpdf",
+            "modelContext",
+            "http://localhost:5173/",
+            "http://127.0.0.1:4173/",
+            "?sample=1",
+            "npm start",
+            "./start.sh",
+            "make dev",
+            "npm run preview",
+            "prepreview",
+            "ensure-dist-build.mjs",
+            "unregisterDevServiceWorkers",
+            "VITE_BASE_PATH=/JPG-To-PDF-Converter/",
+            "./start.sh cli",
+            "uv run main.py",
+            "python3 -m venv .venv",
+            "pillow-heif",
+            "python3-venv",
+            "pytest -v",
+            "npm run test:fuzz",
+            "npm run test:e2e",
+            "npm run test:journeys",
+            "npm run test:chaos",
+            "scripts/validate_ci_and_docs.py -v",
+            ".nvmrc",
+            ".node-version",
+            ".python-version",
+        ):
+            self.assertIn(
+                doc_token,
+                local_dev_text,
+                f"docs/LOCAL_DEVELOPMENT.md missing `{doc_token}`",
+            )
+        for rel_doc in (
+            "README.md",
+            "AGENTS.md",
+            "docs/WEB_STUDIO.md",
+            "docs/TESTING.md",
+            "docs/ARCHITECTURE.md",
+        ):
+            self.assertIn(
+                "LOCAL_DEVELOPMENT.md",
+                (REPO_ROOT / rel_doc).read_text(encoding="utf-8"),
+                f"{rel_doc} must link to `docs/LOCAL_DEVELOPMENT.md`",
+            )
 
     def test_agentic_design_spec_covers_is_agentic_sdk_webmcp_and_cli(self) -> None:
         agentic = (REPO_ROOT / "docs" / "AGENTIC_DESIGN.md").read_text(encoding="utf-8")

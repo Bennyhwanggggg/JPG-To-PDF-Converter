@@ -67,7 +67,26 @@ Every tool launches instantly inside the calm **OpenPDF** workspace (`OpenPDF / 
 
 ## Quickstart
 
-### 1. Launch OpenPDF in Your Browser or Install as an Offline PWA
+### 1. Clone & Run Locally in One Command (Zero `.env` · Zero Backend)
+
+```bash
+git clone https://github.com/Bennyhwanggggg/JPG-To-PDF-Converter.git
+cd JPG-To-PDF-Converter
+
+# Launch OpenPDF Web Studio in 1 command (auto-installs web/node_modules on first run -> http://localhost:5173/)
+npm start          # or: ./start.sh  |  make dev  |  npm run dev
+
+# Or preview the full pre-rendered offline PWA production build (auto-builds web/dist if missing -> http://127.0.0.1:4173/)
+npm run preview    # or: ./start.sh preview  |  make preview
+
+# Or run the companion Python CLI in 1 command (auto-bootstraps .venv or delegates to `uv run main.py`)
+./start.sh cli --help
+./start.sh cli img2pdf ./scans/*.jpg -o packet.pdf --page-size a4
+```
+
+*(Requires **Node.js 20+** [pinned to `22` in `.nvmrc` / `.node-version`] for Web Studio and **Python 3.10+** [pinned to `3.12` in `.python-version`] for the CLI — zero `.env` files, API keys, or external services needed. See [`docs/LOCAL_DEVELOPMENT.md`](docs/LOCAL_DEVELOPMENT.md) for full details.)*
+
+### 2. Launch OpenPDF in Your Browser or Install as an Offline PWA
 
 1. **Open the Live Web Studio:** Visit **[https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/)** — or jump straight into [Edit PDF](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/edit-pdf/), [Sign PDF](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/sign-pdf/), [Merge PDF](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/merge-pdf/), [JPG to PDF](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/jpg-to-pdf/), or [Redact PDF](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/redact-pdf/).
 2. **Install for 100% Offline Use:** Click **Install** in the top header (or use Safari **Share -> Add to Home Screen** on iOS/iPadOS / **File -> Add to Dock** on macOS). OpenPDF's Service Worker ([`sw.js`](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/sw.js)) precaches all 17 tool routes, hashed JS/CSS bundles, and the `pdfjs-dist` Web Worker (`pdf.worker`) so every tool runs completely offline with OS `.pdf`/image **Open With** file-handler support (see [`docs/PWA_OFFLINE.md`](docs/PWA_OFFLINE.md)).
@@ -75,19 +94,18 @@ Every tool launches instantly inside the calm **OpenPDF** workspace (`OpenPDF / 
    - **Discovery:** [`llms.txt`](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/llms.txt) · [`llms-full.txt`](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/llms-full.txt) · [`AGENTS.md`](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/AGENTS.md) · [`agent-tools.json`](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/agent-tools.json) · [`openapi.json`](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/openapi.json) · [`/.well-known/agent-skills/index.json`](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/.well-known/agent-skills/index.json) · [`/.well-known/ard.json`](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/.well-known/ard.json) · [`/.well-known/agent-card.json`](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/.well-known/agent-card.json)
    - **In-Browser Execution:** Call `await window.openpdf.inspectPdf(pdfBytes)` or `await window.openpdf.run('compress-pdf', { file: pdfBytes, level: 'extreme' })`, invoke WebMCP tools (`navigator.modelContext` / `document.modelContext`), or deep-link via `?sample=1` / `?mode=agent` (see [`docs/AGENTIC_DESIGN.md`](docs/AGENTIC_DESIGN.md) and [`AGENTS.md`](AGENTS.md)).
 
-### 2. Python CLI (`imgpdf` / `jpg2pdf` / `python main.py`)
+### 3. Python CLI (`imgpdf` / `jpg2pdf` / `python main.py`)
 
-Requires **Python 3.10+** (tested in CI on **Python 3.12**).
+Requires **Python 3.10+** (pinned to **Python 3.12** in `.python-version` and CI). Run directly in one command via `./start.sh cli ...` (or `uv run main.py ...` when `uv` is installed), or set up an editable `.venv` manually:
 
 ```bash
-# Clone and install dependencies (includes Pillow, pypdf, pymupdf, pillow-heif)
-git clone https://github.com/Bennyhwanggggg/JPG-To-PDF-Converter.git
-cd JPG-To-PDF-Converter
+# One-command CLI execution from repo root (auto-creates .venv and installs -e . on first run)
+./start.sh cli --help
+
+# Or manual virtual environment setup (includes Pillow, pypdf, pymupdf, pillow-heif)
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-
-# Install editable package for `imgpdf` and `jpg2pdf` console commands
 pip install -e .
 ```
 
@@ -112,11 +130,15 @@ imgpdf info full-report.pdf --json
 
 *(See [`docs/CLI.md`](docs/CLI.md) for the complete flag-by-flag CLI reference.)*
 
-### 3. Local OpenPDF Web Development (`web/`)
+### 4. Local OpenPDF Web Development (`web/` or Repo Root)
 
-Requires **Node.js 20+** (tested in CI on **Node.js 22**).
+Requires **Node.js 20+** (pinned to **Node.js 22** in `.nvmrc` / `.node-version` and CI). Run directly from the repository root (`npm start`, `npm run preview`, `npm test`, `npm run lint`), or inside `web/`:
 
 ```bash
+# From repo root (1 command — auto-bootstraps web/node_modules when absent)
+npm start
+
+# Or directly inside web/ for full CI verification
 cd web
 npm ci
 
@@ -150,6 +172,10 @@ VITE_BASE_PATH=/JPG-To-PDF-Converter/ CI=true npm run test:e2e
 ```text
 JPG-To-PDF-Converter/
 ├── AGENTS.md                            # Coding & browser agent guide and safety invariants
+├── package.json                         # Zero-dependency root 1-command launcher (`npm start`, `npm run preview`, `npm test`)
+├── start.sh                             # POSIX 1-command launcher (`./start.sh`, `./start.sh preview`, `./start.sh cli`)
+├── Makefile                             # Root targets (`make dev`, `make preview`, `make build`, `make cli`, `make test`, `make lint`)
+├── .nvmrc / .node-version / .python-version # Toolchain version pins (Node 22, Python 3.12)
 ├── main.py                              # Direct Python CLI entrypoint
 ├── pyproject.toml                       # PEP 621 package metadata, live URLs & `imgpdf`/`jpg2pdf` scripts
 ├── imgpdf/                              # Modular Python conversion & PDF operations package
@@ -163,8 +189,9 @@ JPG-To-PDF-Converter/
 │   └── utils.py                         # Natural sorting, range/margin/color parsing & `CliError` guards
 ├── web/                                 # OpenPDF Web Studio: 17 client-side PDF tools + offline PWA + SDK
 ├── scripts/
+│   ├── run-web.mjs                      # Auto-bootstraps `web/node_modules` & forwards root `npm` scripts
 │   └── validate_ci_and_docs.py          # Automated YAML workflow, live URL, 17-slug, PWA/SEO & link validator
-├── docs/                                # Product, Web Studio, CLI, PWA, Agentic, SEO, Mobile UX & QA specs
+├── docs/                                # Local dev, Product, Web Studio, CLI, PWA, Agentic, SEO, Mobile UX & QA specs
 └── .github/workflows/
     ├── ci.yml                           # Multi-layer CI (Docs/YAML, Python CLI, OpenPDF Web + Chromium/WebKit E2E)
     └── deploy-pages.yml                 # Automatic GitHub Pages deployment to bennyhwanggggg.github.io/JPG-To-PDF-Converter/
@@ -175,6 +202,7 @@ JPG-To-PDF-Converter/
 ## Documentation Index
 
 - **[Live OpenPDF Web App](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/)** — Instant zero-upload access to all 17 browser PDF & image tools.
+- **[One-Command Local Development (`docs/LOCAL_DEVELOPMENT.md`)](docs/LOCAL_DEVELOPMENT.md)** — Zero-dependency root launcher (`npm start`, `./start.sh`, `Makefile`), `prepreview` build guard, runtime pins, and zero-`.env` setup.
 - **[Agent & Contributor Guide (`AGENTS.md`)](AGENTS.md)** — Repository overview, headless agent SDK/WebMCP entrypoints, hard safety rules, and verification commands.
 - **[Web Studio UI & UX Architecture (`docs/WEB_STUDIO.md`)](docs/WEB_STUDIO.md)** — Calm zero-footer aesthetic, `OpenPDF / <Tool>` sticky glass header, WYSIWYG `Edit PDF` & `Sign PDF` studios, and live Service Worker sync.
 - **[Offline PWA & Native App Architecture (`docs/PWA_OFFLINE.md`)](docs/PWA_OFFLINE.md)** — Build-time `sw.js` precache injection covering all 17 routes + `pdf.worker*.mjs`, immediate `skipWaiting()` updates, raster PNG icons, `manifest.webmanifest` `shortcuts` & OS `file_handlers` (`launchQueue`), and Safari install UX.

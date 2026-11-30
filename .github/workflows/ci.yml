@@ -100,6 +100,25 @@ jobs:
         working-directory: web
         run: npm run test:fuzz
 
+      - name: Verify root one-command launcher & prepreview build guard
+        if: steps.check_web.outputs.exists == 'true'
+        env:
+          VITE_BASE_PATH: /JPG-To-PDF-Converter/
+        run: |
+          ./start.sh --help
+          make -n dev
+          make -n preview
+          make -n cli ARGS="--help"
+          npm run lint
+          rm -rf web/dist
+          npm --prefix web run prepreview
+          test -f web/dist/index.html
+          test -f web/dist/404.html
+          test -f web/dist/sw.js
+          test ! -e web/dist/CNAME
+          node web/scripts/ensure-dist-build.mjs
+          rm -rf web/dist
+
       - name: Build Web Studio for GitHub Pages
         if: steps.check_web.outputs.exists == 'true'
         working-directory: web
