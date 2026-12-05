@@ -65,6 +65,22 @@ Every tool launches instantly inside the calm **OpenPDF** workspace (`OpenPDF / 
 
 ---
 
+## Tech Stack at a Glance
+
+> **Full Reference & Architectural Diagrams:** See **[`docs/TECH_STACK.md`](docs/TECH_STACK.md)** for the complete layer-by-layer specification, version constraints, Mermaid routing/sequence diagrams, and 17-tool vector vs. raster engine breakdown.
+
+![OpenPDF Full-Stack Technology & Execution Architecture](docs/assets/tech-stack-layers.svg)
+
+| Layer | Technologies & Pins | Execution Boundary |
+| :--- | :--- | :--- |
+| **Web UI & Static Build (`web/`)** | `React ^19.0.0`, `TypeScript ^5.7.3`, `Vite ^6.2.0`, `Tailwind CSS ^4.0.9`, `lucide-react ^0.475.0`, `generate-seo-pages.mjs` (Node `22`) | Static ES2022 bundle + 18 pre-rendered `HTTP 200` routes |
+| **In-Browser PDF & Raster Engines** | `pdf-lib ^1.17.1`, `pdfjs-dist ^4.10.38` (`pdf.worker.min.mjs`), `utif ^3.1.0`, `jszip ^3.10.1`, HTML5 `<canvas>`, pure-TS BMP/PNG/JPEG/EXIF codecs | **100% Client-Side Browser RAM** (zero server uploads) |
+| **Offline PWA & Agent SDK** | `sw.js` SHA-256 precacher, `manifest.webmanifest`, `launchQueue`, Web Share API, `window.openpdf`, WebMCP (`modelContext`), `llms.txt`, `openapi.json`, `.well-known/*` | Offline Service Worker + Headless Browser / Agent Context |
+| **Python CLI & Library (`imgpdf/`)** | `Python >=3.10` (pin `3.12`), PEP 723 (`uv run main.py`), stdlib `argparse` fast path, `Pillow >=10.3.0`, `pypdf >=4.2.0`, `PyMuPDF >=1.24,<2.0`, `pillow-heif >=0.16.0` | **100% Local OS Process** (read-only on source files) |
+| **DX, Fuzzing, E2E & Hosting** | Root `package.json` + `scripts/run-web.mjs` + `start.sh` + `Makefile`, `pytest >=8.0.0`, `Vitest ^3.0.7`, `Playwright ^1.51.0` (`chromium` + `webkit`), GitHub Actions + GitHub Pages OIDC | Local Shell -> `ubuntu-latest` CI -> GitHub Pages Fastly CDN |
+
+---
+
 ## Quickstart
 
 ### 1. Clone & Run Locally in One Command (Zero `.env` · Zero Backend)
@@ -190,8 +206,9 @@ JPG-To-PDF-Converter/
 ├── web/                                 # OpenPDF Web Studio: 17 client-side PDF tools + offline PWA + SDK
 ├── scripts/
 │   ├── run-web.mjs                      # Auto-bootstraps `web/node_modules` & forwards root `npm` scripts
-│   └── validate_ci_and_docs.py          # Automated YAML workflow, live URL, 17-slug, PWA/SEO & link validator
-├── docs/                                # Local dev, Product, Web Studio, CLI, PWA, Agentic, SEO, Mobile UX & QA specs
+│   └── validate_ci_and_docs.py          # Automated YAML workflow, live URL, 17-slug, SVG/Mermaid, PWA/SEO & link validator
+├── docs/                                # Tech Stack, Architecture, Local Dev, Web Studio, CLI, PWA, Agentic, SEO, Mobile UX & QA specs
+│   └── assets/                          # Self-contained architectural SVG diagrams (`tech-stack-layers.svg`, `client-pdf-pipeline.svg`, `testing-cicd-pipeline.svg`)
 └── .github/workflows/
     ├── ci.yml                           # Multi-layer CI (Docs/YAML, Python CLI, OpenPDF Web + Chromium/WebKit E2E)
     └── deploy-pages.yml                 # Automatic GitHub Pages deployment to bennyhwanggggg.github.io/JPG-To-PDF-Converter/
@@ -202,6 +219,7 @@ JPG-To-PDF-Converter/
 ## Documentation Index
 
 - **[Live OpenPDF Web App](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/)** — Instant zero-upload access to all 17 browser PDF & image tools.
+- **[Tech Stack & Runtime Architecture (`docs/TECH_STACK.md`)](docs/TECH_STACK.md)** — Complete high-level to deep-dive tech stack guide with custom SVG & Mermaid architecture diagrams, exact version constraints, and 17-tool engine mappings.
 - **[One-Command Local Development (`docs/LOCAL_DEVELOPMENT.md`)](docs/LOCAL_DEVELOPMENT.md)** — Zero-dependency root launcher (`npm start`, `./start.sh`, `Makefile`), `prepreview` build guard, runtime pins, and zero-`.env` setup.
 - **[Agent & Contributor Guide (`AGENTS.md`)](AGENTS.md)** — Repository overview, headless agent SDK/WebMCP entrypoints, hard safety rules, and verification commands.
 - **[Web Studio UI & UX Architecture (`docs/WEB_STUDIO.md`)](docs/WEB_STUDIO.md)** — Calm zero-footer aesthetic, `OpenPDF / <Tool>` sticky glass header, WYSIWYG `Edit PDF` & `Sign PDF` studios, and live Service Worker sync.

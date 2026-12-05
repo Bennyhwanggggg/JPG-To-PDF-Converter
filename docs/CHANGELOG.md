@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [3.6.6] - 2026-12-06
+
+### Overview
+**Canonical Tech Stack & Runtime Architecture Guide (`docs/TECH_STACK.md`), Custom SVG & Mermaid Visual Diagrams (`docs/assets/`), and Automated Stack/Diagram Validation (`scripts/validate_ci_and_docs.py`)** — establishing a single authoritative high-level to deep-dive reference covering every technology, version constraint, runtime pin, and client-side/CLI execution pipeline across **OpenPDF** ([https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/)).
+
+### Added
+- **Authoritative Tech Stack Specification (`docs/TECH_STACK.md`):**
+  - Added executive dual-surface overview, stack-wide version/boundary matrix, and seven deep-dive engineering subsections covering Web Studio UI & responsive layout (`React ^19.0.0`, `TypeScript ^5.7.3`, `Vite ^6.2.0`, `Tailwind CSS ^4.0.9`, `lucide-react ^0.475.0`), client-side PDF/image/codec engines (`pdf-lib ^1.17.1`, `pdfjs-dist ^4.10.38` Worker, `utif ^3.1.0`, `jszip ^3.10.1`, pure-TS BMP/PNG/JPEG/EXIF/RC4-fixture codecs, and complete 17-tool vector vs. raster vs. hybrid mapping), Offline PWA & privacy (`sw.js`, `manifest.webmanifest`, `launchQueue`), AI/WebMCP & static discovery (`window.openpdf`, `modelContext`, `llms.txt`, `openapi.json`, `.well-known/*`), Python CLI (`Python >=3.10` / `3.12`, PEP 723 `uv run main.py`, stdlib fast path, `Pillow`, `pypdf`, `PyMuPDF`, `pillow-heif`), one-command local DX (`scripts/run-web.mjs`, `start.sh`, `Makefile`, `prepreview`), and 4-layer CI/fuzzing/mobile/OIDC deployment.
+- **Custom SVG Architectural Illustrations (`docs/assets/`):**
+  - Added [`docs/assets/tech-stack-layers.svg`](./assets/tech-stack-layers.svg) (layered full-stack map across Surface A Web Studio, Surface B Python CLI, and Layer 5 DX/CI/CD), [`docs/assets/client-pdf-pipeline.svg`](./assets/client-pdf-pipeline.svg) (4-stage zero-upload in-browser PDF/image data-flow inside the zero-egress firewall boundary), and [`docs/assets/testing-cicd-pipeline.svg`](./assets/testing-cicd-pipeline.svg) (4-layer verification pyramid + dual-mode OIDC GitHub Pages deployment), paired with 4 Mermaid topology, routing, sequence, and CI/CD diagrams.
+- **Automated Tech Stack, SVG, Mermaid & Dependency-Pin Validation (`scripts/validate_ci_and_docs.py`):**
+  - Added automated checks verifying `docs/TECH_STACK.md` structure and cross-links from `README.md` and `docs/ARCHITECTURE.md`, well-formed XML/SVG parsing with explicit `viewBox` and visual element thresholds across `docs/assets/*.svg`, balanced Mermaid code blocks with valid diagram type headers across `docs/*.md`, and live dependency/version alignment between `docs/TECH_STACK.md`, `web/package.json`, `pyproject.toml`, and `main.py` PEP 723 metadata.
+
+### Changed
+- **Tech Stack at a Glance & Discoverability Links (`README.md`, `docs/ARCHITECTURE.md`, `AGENTS.md`, `docs/LOCAL_DEVELOPMENT.md`):**
+  - Added concise **Tech Stack at a Glance** sections embedding `tech-stack-layers.svg` and linking to [`docs/TECH_STACK.md`](./TECH_STACK.md) in `README.md` and `docs/ARCHITECTURE.md`, plus navigation links in `AGENTS.md` and `docs/LOCAL_DEVELOPMENT.md`.
+
+---
+
 ## [3.6.5] - 2026-12-05
 
 ### Overview

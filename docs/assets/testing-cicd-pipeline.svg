@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="620" viewBox="0 0 1200 620" role="img" aria-labelledby="tc-title tc-desc">
+  <title id="tc-title">OpenPDF 4-Layer Verification Pyramid and Dual-Mode OIDC GitHub Pages Pipeline</title>
+  <desc id="tc-desc">Left side shows the 4-layer CI verification pyramid in ci.yml (Layer 1 Docs/SVG/Mermaid/YAML validator, Layer 2 Python 3.12 pytest and CLI fuzzing, Layer 3 TypeScript 5.7, Vitest 3.0, and core engine fuzzing, Layer 4 Playwright 1.51 Chromium + WebKit E2E, 458-state mobile regression, Complete User Journeys, and Chaos Monkey). Right side shows deploy-pages.yml static prerendering, unconditional gh-pages orphan branch snapshot, and conditional OIDC deploy-pages@v4 publishing.</desc>
+
+  <defs>
+    <linearGradient id="tcBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b1120" />
+      <stop offset="100%" stop-color="#0f172a" />
+    </linearGradient>
+    <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#60a5fa" />
+    </marker>
+    <marker id="arrowGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#34d399" />
+    </marker>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace; }
+    </style>
+  </defs>
+
+  <!-- Outer Self-Contained Card -->
+  <rect x="4" y="4" width="1192" height="612" rx="20" fill="url(#tcBg)" stroke="#334155" stroke-width="2" />
+
+  <!-- Header -->
+  <rect x="40" y="22" width="76" height="4" rx="2" fill="#38bdf8" />
+  <text x="40" y="54" class="sans" font-size="22" font-weight="700" fill="#f8fafc">OpenPDF — 4-Layer Quality, Fuzzing &amp; OIDC Deployment Pipeline</text>
+  <text x="40" y="78" class="sans" font-size="13" fill="#94a3b8">Automated Verification Across Docs, Python 3.12, TypeScript 5.7, Chromium + WebKit Mobile Safari &amp; GitHub Pages</text>
+
+  <!-- ======================================================================= -->
+  <!-- LEFT PANEL: 4-LAYER CI PYRAMID (.github/workflows/ci.yml)               -->
+  <!-- ======================================================================= -->
+  <rect x="40" y="102" width="548" height="486" rx="14" fill="#131c31" stroke="#3b82f6" stroke-width="1.4" />
+  <rect x="40" y="102" width="548" height="38" rx="14" fill="#1e3a8a" />
+  <text x="60" y="126" class="sans" font-size="13.5" font-weight="700" fill="#dbeafe">Continuous Integration Gate (.github/workflows/ci.yml)</text>
+  <text x="570" y="126" text-anchor="end" class="mono" font-size="11" fill="#93c5fd">push + pull_request</text>
+
+  <!-- Layer 4 (Top of Pyramid) -->
+  <rect x="58" y="154" width="512" height="98" rx="10" fill="#0f172a" stroke="#ec4899" stroke-width="1.3" />
+  <rect x="58" y="154" width="6" height="98" rx="3" fill="#ec4899" />
+  <text x="76" y="176" class="mono" font-size="12" font-weight="700" fill="#f9a8d4">LAYER 4 • Playwright ^1.51 Dual-Engine E2E (Chromium + WebKit)</text>
+  <text x="76" y="196" class="sans" font-size="11.5" fill="#cbd5e1">• test:e2e + test:mobile (458 states: 320x568, 390x844, 844x390, &gt;=44px)</text>
+  <text x="76" y="214" class="sans" font-size="11.5" fill="#cbd5e1">• test:journeys (byte-verified exports across all 17 tools + 0 egress)</text>
+  <text x="76" y="232" class="sans" font-size="11.5" fill="#94a3b8">• test:chaos (165-step PRNG Monkey + XSS) + context.setOffline(true) PWA</text>
+
+  <!-- Layer 3 -->
+  <rect x="58" y="264" width="512" height="92" rx="10" fill="#0f172a" stroke="#8b5cf6" stroke-width="1.3" />
+  <rect x="58" y="264" width="6" height="92" rx="3" fill="#8b5cf6" />
+  <text x="76" y="286" class="mono" font-size="12" font-weight="700" fill="#c4b5fd">LAYER 3 • TypeScript ^5.7.3 + Vitest ^3.0.7 + Engine Fuzzing</text>
+  <text x="76" y="306" class="sans" font-size="11.5" fill="#cbd5e1">• tsc -b --noEmit strict check + jsdom ^26.0 &amp; Testing Library suites</text>
+  <text x="76" y="324" class="sans" font-size="11.5" fill="#cbd5e1">• test:fuzz (fuzzEngines.test.ts Mulberry32 seeds: Unicode, NaN, bombs)</text>
+  <text x="76" y="342" class="sans" font-size="11.5" fill="#94a3b8">• Root launcher &amp; prepreview build-guard smoke verification</text>
+
+  <!-- Layer 2 -->
+  <rect x="58" y="368" width="512" height="92" rx="10" fill="#0f172a" stroke="#f59e0b" stroke-width="1.3" />
+  <rect x="58" y="368" width="6" height="92" rx="3" fill="#f59e0b" />
+  <text x="76" y="390" class="mono" font-size="12" font-weight="700" fill="#fcd34d">LAYER 2 • Python 3.12 pytest &gt;=8.0 + CLI/Library Fuzzing</text>
+  <text x="76" y="410" class="sans" font-size="11.5" fill="#cbd5e1">• py_compile + multi-format round-trips (JPG/PNG/TIFF/SVG/HEIC &lt;-&gt; PDF)</text>
+  <text x="76" y="428" class="sans" font-size="11.5" fill="#cbd5e1">• Non-destructive SHA-256 input verification &amp; zero-setup stdlib CLI tests</text>
+  <text x="76" y="446" class="sans" font-size="11.5" fill="#94a3b8">• test_fuzz_cli_and_engine.py (Random(20261130): bit-flips, cyclic PDFs)</text>
+
+  <!-- Layer 1 (Base of Pyramid) -->
+  <rect x="58" y="472" width="512" height="100" rx="10" fill="#0f172a" stroke="#10b981" stroke-width="1.3" />
+  <rect x="58" y="472" width="6" height="100" rx="3" fill="#10b981" />
+  <text x="76" y="494" class="mono" font-size="12" font-weight="700" fill="#6ee7b7">LAYER 1 • Static Contracts, Docs, SVG &amp; Mermaid Validator</text>
+  <text x="76" y="514" class="sans" font-size="11.5" fill="#cbd5e1">• scripts/validate_ci_and_docs.py -v (PyYAML &gt;=6.0, tomllib, ElementTree)</text>
+  <text x="76" y="532" class="sans" font-size="11.5" fill="#cbd5e1">• Workflow YAML schemas, 17-slug parity, version pins &amp; link resolution</text>
+  <text x="76" y="550" class="sans" font-size="11.5" fill="#94a3b8">• Well-formed SVG XML/viewBox, Mermaid fences &amp; built dist/ PWA/SEO</text>
+
+  <!-- Center Transition Arrow -->
+  <line x1="588" y1="345" x2="624" y2="345" stroke="#60a5fa" stroke-width="2.8" marker-end="url(#arrowBlue)" />
+
+  <!-- ======================================================================= -->
+  <!-- RIGHT PANEL: STATIC BUILD & DEPLOY (.github/workflows/deploy-pages.yml) -->
+  <!-- ======================================================================= -->
+  <rect x="628" y="102" width="532" height="486" rx="14" fill="#131c31" stroke="#10b981" stroke-width="1.4" />
+  <rect x="628" y="102" width="532" height="38" rx="14" fill="#065f46" />
+  <text x="648" y="126" class="sans" font-size="13.5" font-weight="700" fill="#d1fae5">Static Build &amp; Dual-Mode Pages CD (deploy-pages.yml)</text>
+  <text x="1142" y="126" text-anchor="end" class="mono" font-size="11" fill="#6ee7b7">master / main</text>
+
+  <!-- Step 1: Build & Pre-Render -->
+  <rect x="646" y="156" width="496" height="122" rx="10" fill="#0f172a" stroke="#38bdf8" stroke-width="1.2" />
+  <text x="664" y="179" class="mono" font-size="12" font-weight="700" fill="#7dd3fc">1. Subpath Build &amp; Static Pre-Renderer (Node 22)</text>
+  <text x="664" y="199" class="mono" font-size="11" fill="#e2e8f0">VITE_BASE_PATH=/JPG-To-PDF-Converter/ npm run build</text>
+  <text x="664" y="218" class="sans" font-size="11.5" fill="#cbd5e1">• Emits dist/index.html + 17 dist/&lt;slug&gt;/index.html (HTTP 200 OK)</text>
+  <text x="664" y="236" class="sans" font-size="11.5" fill="#cbd5e1">• Injects SHA-256 PRECACHE_URLS + pdf.worker*.mjs into dist/sw.js</text>
+  <text x="664" y="254" class="sans" font-size="11.5" fill="#94a3b8">• Emits .md twins, llms.txt, openapi.json, .nojekyll (zero CNAME)</text>
+
+  <!-- Arrow Step 1 -> Step 2A -->
+  <line x1="894" y1="278" x2="894" y2="300" stroke="#34d399" stroke-width="2.2" marker-end="url(#arrowGreen)" />
+
+  <!-- Step 2A: Unconditional gh-pages Snapshot -->
+  <rect x="646" y="304" width="496" height="112" rx="10" fill="#0f172a" stroke="#34d399" stroke-width="1.2" />
+  <text x="664" y="327" class="mono" font-size="12" font-weight="700" fill="#6ee7b7">2A. Unconditional Orphan Snapshot -&gt; gh-pages Branch</text>
+  <text x="664" y="347" class="mono" font-size="11" fill="#a7f3d0">permissions: contents: write (Always Succeeds)</text>
+  <text x="664" y="366" class="sans" font-size="11.5" fill="#cbd5e1">• Verifies index.html + .nojekyll + absence of dist/CNAME</text>
+  <text x="664" y="384" class="sans" font-size="11.5" fill="#cbd5e1">• Force-pushes clean orphan commit of web/dist to refs/heads/gh-pages</text>
+  <text x="664" y="401" class="sans" font-size="11" fill="#94a3b8">• Immune to HttpError 403 when repository Pages is not yet workflow-bound</text>
+
+  <!-- Arrow Step 2A -> Step 2B -->
+  <line x1="894" y1="416" x2="894" y2="438" stroke="#34d399" stroke-width="2.2" marker-end="url(#arrowGreen)" />
+
+  <!-- Step 2B: Conditional OIDC GitHub Pages CDN -->
+  <rect x="646" y="442" width="496" height="130" rx="10" fill="#0f172a" stroke="#10b981" stroke-width="1.4" />
+  <text x="664" y="465" class="mono" font-size="12" font-weight="700" fill="#34d399">2B. OIDC GitHub Pages CDN Deploy (build_type == 'workflow')</text>
+  <text x="664" y="485" class="mono" font-size="11" fill="#a7f3d0">permissions: pages: write, id-token: write</text>
+  <text x="664" y="504" class="sans" font-size="11.5" fill="#cbd5e1">• configure-pages@v5 -&gt; upload-pages-artifact@v3 -&gt; deploy-pages@v4</text>
+  <text x="664" y="522" class="sans" font-size="11.5" fill="#cbd5e1">• Global TLS Fastly CDN with zero server compute, zero DB &amp; zero DNS</text>
+  <rect x="664" y="534" width="460" height="26" rx="6" fill="#064e3b" />
+  <text x="894" y="551" text-anchor="middle" class="mono" font-size="11" font-weight="700" fill="#a7f3d0">LIVE: https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/</text>
+</svg>

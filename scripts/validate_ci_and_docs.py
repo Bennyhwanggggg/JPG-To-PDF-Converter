@@ -46,6 +46,9 @@ WEB_PACKAGE_JSON = REPO_ROOT / "web" / "package.json"
 WEB_ENSURE_DIST_SCRIPT = REPO_ROOT / "web" / "scripts" / "ensure-dist-build.mjs"
 WEB_ROOT_LAUNCHER_TEST = REPO_ROOT / "web" / "tests" / "rootLauncher.test.ts"
 LOCAL_DEV_DOC = REPO_ROOT / "docs" / "LOCAL_DEVELOPMENT.md"
+TECH_STACK_DOC = REPO_ROOT / "docs" / "TECH_STACK.md"
+DOCS_ASSETS_DIR = REPO_ROOT / "docs" / "assets"
+MAIN_PY = REPO_ROOT / "main.py"
 WEB_VITE_CONFIG = REPO_ROOT / "web" / "vite.config.ts"
 USER_JOURNEYS_SPEC = REPO_ROOT / "web" / "e2e" / "user-journeys-complete.spec.ts"
 PYTHON_FUZZ_SUITE = REPO_ROOT / "tests" / "test_fuzz_cli_and_engine.py"
@@ -194,10 +197,26 @@ EXPECTED_DOC_SECTIONS: dict[str, list[str]] = {
     "docs/ARCHITECTURE.md": [
         "# System Architecture",
         "## 1. High-Level System Overview",
+        "### 1.1 Tech Stack at a Glance",
         "## 2. Python CLI Architecture",
         "## 3. Static Client-Side Web Studio Architecture",
         "### 3.4 Static Route Pre-Rendering & SEO Build Pipeline",
         "## 4. CI/CD & GitHub Pages Hosting Pipeline",
+    ],
+    "docs/TECH_STACK.md": [
+        "# OpenPDF Tech Stack & Runtime Architecture Guide",
+        "## 1. High-Level Overview",
+        "### 1.1 Executive Architectural Summary",
+        "### 1.2 Tech Stack Matrix at a Glance",
+        "## 2. System Topology & Visual Architecture Diagrams",
+        "## 3. Deep-Dive Stack Subsections",
+        "### 3.1 Web Studio Application & Responsive UI Layer",
+        "### 3.2 Client-Side PDF, Image & Document Engines",
+        "### 3.3 Offline PWA, Service Worker & Privacy Architecture",
+        "### 3.4 AI, WebMCP & Agent Readiness Stack",
+        "### 3.5 Python CLI & Core Image-to-PDF Engine",
+        "### 3.6 Local Developer Experience & Build Orchestration",
+        "### 3.7 Quality Engineering, Fuzzing, Mobile Regression & CI/CD Stack",
     ],
     "docs/TESTING.md": [
         "# Multi-Layer Testing & Quality Strategy",
@@ -226,6 +245,8 @@ EXPECTED_DOC_SECTIONS: dict[str, list[str]] = {
     ],
     "docs/CHANGELOG.md": [
         "# Changelog",
+        "## [3.6.6]",
+        "## [3.6.5]",
         "## [3.6.3]",
         "## [3.6.2]",
         "## [3.6.1]",
@@ -242,6 +263,31 @@ EXPECTED_DOC_SECTIONS: dict[str, list[str]] = {
 
 FENCED_CODE_BLOCK_RE = re.compile(r"```[\s\S]*?```", re.MULTILINE)
 JSON_FENCE_RE = re.compile(r"```json\s*\n([\s\S]*?)```", re.MULTILINE)
+MERMAID_OPEN_FENCE_RE = re.compile(r"^[ \t]*```mermaid[ \t]*$", re.MULTILINE)
+MERMAID_FENCE_RE = re.compile(r"^[ \t]*```mermaid[ \t]*\n([\s\S]*?)^[ \t]*```[ \t]*$", re.MULTILINE)
+VALID_MERMAID_HEADERS: tuple[str, ...] = (
+    "flowchart",
+    "graph",
+    "sequenceDiagram",
+    "classDiagram",
+    "stateDiagram",
+    "stateDiagram-v2",
+    "erDiagram",
+    "gantt",
+    "pie",
+    "mindmap",
+    "timeline",
+    "gitGraph",
+    "journey",
+    "quadrantChart",
+    "C4Context",
+    "architecture-beta",
+    "block-beta",
+)
+PEP723_BLOCK_RE = re.compile(
+    r"^# /// script\s*\n((?:#(?: .*|)\n)+)# ///\s*$",
+    re.MULTILINE,
+)
 INLINE_LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
 REF_LINK_DEF_RE = re.compile(r"^\s*\[[^\]]+\]:\s*(\S+)", re.MULTILINE)
 PLAYWRIGHT_INSTALL_RE = re.compile(r"npx\s+playwright\s+install\s+([^\n;&|]+)")
@@ -320,6 +366,132 @@ def has_balanced_code_fences(markdown_text: str) -> bool:
         elif fence[0] == open_marker[0] and len(fence) >= len(open_marker):
             open_marker = None
     return open_marker is None
+
+
+def validate_svg_diagram_file(svg_path: Path, tc: unittest.TestCase) -> None:
+    """Validate that an architectural SVG file exists, parses as XML, has an explicit positive `viewBox`, and contains non-trivial visual elements."""
+    tc.assertTrue(svg_path.is_file(), f"Missing referenced SVG diagram file: {svg_path}")
+    raw_svg = svg_path.read_text(encoding="utf-8")
+    tc.assertGreaterEqual(
+        len(raw_svg.strip()),
+        500,
+        f"SVG diagram file {svg_path} is unexpectedly small ({len(raw_svg)} chars)",
+    )
+
+    try:
+        root = ET.fromstring(raw_svg)
+    except ET.ParseError as exc:
+        tc.fail(f"SVG diagram {svg_path} is not well-formed XML: {exc}")
+        return
+
+    local_root_tag = root.tag.split("}", 1)[-1]
+    tc.assertEqual(local_root_tag, "svg", f"{svg_path} root XML element must be `<svg>`, got `{root.tag}`")
+
+    view_box_raw = (root.attrib.get("viewBox") or "").strip()
+    tc.assertTrue(bool(view_box_raw), f"{svg_path} missing explicit `viewBox` attribute on `<svg>`")
+    parts = [p for p in re.split(r"[\s,]+", view_box_raw) if p]
+    tc.assertEqual(
+        len(parts),
+        4,
+        f"{svg_path} `viewBox` must have 4 numeric components, got `{view_box_raw}`",
+    )
+    nums = [float(p) for p in parts]
+    tc.assertGreater(nums[2], 100.0, f"{svg_path} `viewBox` width must be > 100, got {nums[2]}")
+    tc.assertGreater(nums[3], 100.0, f"{svg_path} `viewBox` height must be > 100, got {nums[3]}")
+
+    visual_tags = {"rect", "path", "line", "circle", "ellipse", "polygon", "polyline", "text"}
+    visual_count = 0
+    text_count = 0
+    has_title = False
+    for elem in root.iter():
+        tag_name = elem.tag.split("}", 1)[-1]
+        if tag_name in visual_tags:
+            visual_count += 1
+        if tag_name == "text" and (elem.text or "").strip():
+            text_count += 1
+        if tag_name == "title" and (elem.text or "").strip():
+            has_title = True
+
+    tc.assertTrue(has_title, f"{svg_path} must include a non-empty accessible `<title>` element")
+    tc.assertGreaterEqual(
+        visual_count,
+        10,
+        f"{svg_path} must contain at least 10 visual SVG elements, found {visual_count}",
+    )
+    tc.assertGreaterEqual(
+        text_count,
+        5,
+        f"{svg_path} must contain at least 5 non-empty `<text>` labels, found {text_count}",
+    )
+
+
+def extract_and_validate_mermaid_blocks(
+    markdown_text: str, source_label: str, tc: unittest.TestCase
+) -> list[str]:
+    """Verify all ```mermaid fenced code blocks close cleanly and start with a valid Mermaid diagram header."""
+    tc.assertTrue(
+        has_balanced_code_fences(markdown_text),
+        f"Unbalanced code fences in {source_label}",
+    )
+    open_count = len(MERMAID_OPEN_FENCE_RE.findall(markdown_text))
+    blocks = MERMAID_FENCE_RE.findall(markdown_text)
+    tc.assertEqual(
+        open_count,
+        len(blocks),
+        f"Unclosed or malformed ```mermaid code block in {source_label} (opened {open_count}, closed {len(blocks)})",
+    )
+
+    headers_found: list[str] = []
+    for idx, block in enumerate(blocks):
+        lines = [ln.strip() for ln in block.splitlines()]
+        # Skip leading blank lines, `%%` comments, or optional `---` frontmatter config
+        i = 0
+        if i < len(lines) and lines[i] == "---":
+            i += 1
+            while i < len(lines) and lines[i] != "---":
+                i += 1
+            i += 1
+        while i < len(lines) and (not lines[i] or lines[i].startswith("%%")):
+            i += 1
+        tc.assertLess(
+            i,
+            len(lines),
+            f"Empty ```mermaid block #{idx + 1} in {source_label}",
+        )
+        first_stmt = lines[i]
+        matched_header = next(
+            (
+                h
+                for h in VALID_MERMAID_HEADERS
+                if first_stmt == h or first_stmt.startswith(f"{h} ") or first_stmt.startswith(f"{h}\t")
+            ),
+            None,
+        )
+        tc.assertIsNotNone(
+            matched_header,
+            f"Invalid Mermaid diagram header `{first_stmt}` in {source_label} block #{idx + 1} (expected one of {VALID_MERMAID_HEADERS})",
+        )
+        assert matched_header is not None
+        headers_found.append(matched_header)
+
+        non_comment_lines = [ln for ln in lines if ln and not ln.startswith("%%")]
+        tc.assertGreaterEqual(
+            len(non_comment_lines),
+            3,
+            f"Mermaid block #{idx + 1} in {source_label} is trivially short",
+        )
+        if matched_header in ("flowchart", "graph"):
+            subgraph_opens = sum(
+                1 for ln in non_comment_lines if ln == "subgraph" or ln.startswith("subgraph ")
+            )
+            subgraph_ends = sum(1 for ln in non_comment_lines if ln == "end")
+            tc.assertEqual(
+                subgraph_opens,
+                subgraph_ends,
+                f"Unbalanced `subgraph` ({subgraph_opens}) vs `end` ({subgraph_ends}) in {source_label} Mermaid block #{idx + 1}",
+            )
+
+    return headers_found
 
 
 def validate_built_seo_dist(dist_dir: Path, tc: unittest.TestCase) -> None:
@@ -1570,6 +1742,7 @@ class DocumentationValidationTests(unittest.TestCase):
         docs_requiring_all_17_slugs = (
             "README.md",
             "AGENTS.md",
+            "docs/TECH_STACK.md",
             "docs/WEB_STUDIO.md",
             "docs/PWA_OFFLINE.md",
             "docs/AGENTIC_DESIGN.md",
@@ -1883,6 +2056,181 @@ class DocumentationValidationTests(unittest.TestCase):
             "Broken relative Markdown links detected:\n  " + "\n  ".join(broken_links),
         )
 
+    def test_tech_stack_doc_cross_links_and_dependency_alignment(self) -> None:
+        """Verify `docs/TECH_STACK.md` cross-links, architectural coverage, and live dependency/pin alignment."""
+        self.assertTrue(TECH_STACK_DOC.is_file(), f"Missing {TECH_STACK_DOC}")
+        tech_stack = TECH_STACK_DOC.read_text(encoding="utf-8")
+
+        # 1. Discoverability & "Tech Stack at a Glance" cross-links
+        for rel_doc in (
+            "README.md",
+            "AGENTS.md",
+            "docs/ARCHITECTURE.md",
+            "docs/LOCAL_DEVELOPMENT.md",
+            "docs/CHANGELOG.md",
+        ):
+            doc_text = (REPO_ROOT / rel_doc).read_text(encoding="utf-8")
+            self.assertIn(
+                "TECH_STACK.md",
+                doc_text,
+                f"{rel_doc} must cross-link to `TECH_STACK.md`",
+            )
+
+        for glance_doc in ("README.md", "docs/ARCHITECTURE.md"):
+            glance_text = (REPO_ROOT / glance_doc).read_text(encoding="utf-8")
+            self.assertIn(
+                "Tech Stack at a Glance",
+                glance_text,
+                f"{glance_doc} must include a `Tech Stack at a Glance` summary section",
+            )
+
+        # 2. Align Web Studio dependencies & exact version specifiers with `web/package.json`
+        web_pkg = json.loads(WEB_PACKAGE_JSON.read_text(encoding="utf-8"))
+        all_web_deps: dict[str, str] = {
+            **web_pkg.get("dependencies", {}),
+            **web_pkg.get("devDependencies", {}),
+        }
+        tracked_web_packages = (
+            "react",
+            "react-dom",
+            "pdf-lib",
+            "pdfjs-dist",
+            "jszip",
+            "utif",
+            "lucide-react",
+            "vite",
+            "typescript",
+            "tailwindcss",
+            "vitest",
+            "jsdom",
+            "@playwright/test",
+            "pngjs",
+        )
+        for pkg_name in tracked_web_packages:
+            self.assertIn(pkg_name, all_web_deps, f"Expected `{pkg_name}` in web/package.json")
+            version_spec = str(all_web_deps[pkg_name])
+            self.assertIn(
+                pkg_name,
+                tech_stack,
+                f"docs/TECH_STACK.md missing web package `{pkg_name}`",
+            )
+            self.assertIn(
+                version_spec,
+                tech_stack,
+                f"docs/TECH_STACK.md out of sync with web/package.json `{pkg_name}` version `{version_spec}`",
+            )
+
+        # 3. Align Python runtime & dependencies across `pyproject.toml`, `main.py` PEP 723, and `docs/TECH_STACK.md`
+        main_py_text = MAIN_PY.read_text(encoding="utf-8")
+        pep723_match = PEP723_BLOCK_RE.search(main_py_text)
+        self.assertIsNotNone(pep723_match, "main.py missing PEP 723 `# /// script` metadata block")
+        assert pep723_match is not None
+        pep723_toml_raw = "\n".join(
+            line[2:] if line.startswith("# ") else line[1:]
+            for line in pep723_match.group(1).splitlines()
+        )
+
+        if tomllib is not None:
+            pyproject_data = tomllib.loads(PYPROJECT_TOML.read_text(encoding="utf-8"))
+            pep723_data = tomllib.loads(pep723_toml_raw)
+            project_tbl = pyproject_data.get("project", {})
+            req_py = str(project_tbl.get("requires-python", ""))
+            self.assertEqual(
+                pep723_data.get("requires-python"),
+                req_py,
+                "main.py PEP 723 `requires-python` must match pyproject.toml",
+            )
+            py_deps = list(project_tbl.get("dependencies", []))
+            self.assertEqual(
+                pep723_data.get("dependencies"),
+                py_deps,
+                "main.py PEP 723 `dependencies` must match pyproject.toml `[project].dependencies`",
+            )
+            self.assertIn(req_py, tech_stack, f"docs/TECH_STACK.md missing Python version spec `{req_py}`")
+            dev_deps = list(project_tbl.get("optional-dependencies", {}).get("dev", []))
+            for dep_spec in [*py_deps, *dev_deps]:
+                self.assertIn(
+                    dep_spec,
+                    tech_stack,
+                    f"docs/TECH_STACK.md missing Python dependency constraint `{dep_spec}` from pyproject.toml",
+                )
+
+        # 4. Align runtime pin files (.nvmrc, .python-version) and core architectural tokens
+        node_pin = ROOT_NVMRC.read_text(encoding="utf-8").strip()
+        py_pin = ROOT_PYTHON_VERSION.read_text(encoding="utf-8").strip()
+        for required_token in (
+            node_pin,
+            py_pin,
+            "PEP 723",
+            "uv run main.py",
+            "pdf.worker.min.mjs",
+            "sw.js",
+            "manifest.webmanifest",
+            "window.openpdf",
+            "modelContext",
+            "llms.txt",
+            "openapi.json",
+            "agent-tools.json",
+            "scripts/run-web.mjs",
+            "ensure-dist-build.mjs",
+            "deploy-pages.yml",
+            "ci.yml",
+            "context.setOffline(true)",
+        ):
+            self.assertIn(
+                required_token,
+                tech_stack,
+                f"docs/TECH_STACK.md missing required stack token `{required_token}`",
+            )
+
+    def test_svg_diagrams_and_mermaid_blocks_across_docs(self) -> None:
+        """Verify custom SVG diagrams under `docs/assets/` and all ```mermaid blocks across docs."""
+        self.assertTrue(DOCS_ASSETS_DIR.is_dir(), f"Missing {DOCS_ASSETS_DIR} directory")
+        expected_svgs = (
+            "tech-stack-layers.svg",
+            "client-pdf-pipeline.svg",
+            "testing-cicd-pipeline.svg",
+        )
+        tech_stack = TECH_STACK_DOC.read_text(encoding="utf-8")
+        for svg_name in expected_svgs:
+            svg_path = DOCS_ASSETS_DIR / svg_name
+            validate_svg_diagram_file(svg_path, self)
+            self.assertIn(
+                f"assets/{svg_name}",
+                tech_stack,
+                f"docs/TECH_STACK.md must embed `{svg_name}`",
+            )
+
+        # Validate any additional `.svg` files referenced by Markdown docs
+        md_files = [
+            REPO_ROOT / "README.md",
+            REPO_ROOT / "AGENTS.md",
+            *sorted((REPO_ROOT / "docs").glob("*.md")),
+        ]
+        for md_file in md_files:
+            md_text = md_file.read_text(encoding="utf-8")
+            rel_label = str(md_file.relative_to(REPO_ROOT))
+            extract_and_validate_mermaid_blocks(md_text, rel_label, self)
+            for target in extract_markdown_links(md_text):
+                if target.startswith(("http://", "https://", "#", "mailto:", "data:")):
+                    continue
+                clean_target = target.split("#", 1)[0].split("?", 1)[0]
+                if clean_target.lower().endswith(".svg"):
+                    resolved_svg = (md_file.parent / clean_target).resolve()
+                    if DOCS_ASSETS_DIR in resolved_svg.parents:
+                        validate_svg_diagram_file(resolved_svg, self)
+
+        tech_stack_mermaid_headers = extract_and_validate_mermaid_blocks(
+            tech_stack, "docs/TECH_STACK.md", self
+        )
+        self.assertGreaterEqual(
+            len(tech_stack_mermaid_headers),
+            3,
+            "docs/TECH_STACK.md must include at least 3 Mermaid architecture diagrams",
+        )
+        self.assertIn("flowchart", tech_stack_mermaid_headers)
+        self.assertIn("sequenceDiagram", tech_stack_mermaid_headers)
+
 
 class ValidatorHelperSelfTests(unittest.TestCase):
     """Self-tests for PyYAML `on:`, Playwright args, code fences, link extraction, SEO dist, and PWA dist."""
@@ -1906,6 +2254,77 @@ class ValidatorHelperSelfTests(unittest.TestCase):
         self.assertEqual(extracted, ["./PRD.md#vision", "docs/TESTING.md", "./ARCHITECTURE.md"])
         self.assertTrue(has_balanced_code_fences(sample))
         self.assertFalse(has_balanced_code_fences("```js\nconst x = 1;\n"))
+
+    def test_validate_svg_diagram_and_mermaid_helpers_reject_invalid_inputs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            valid_svg = tmp_dir / "valid.svg"
+            rects = "\n".join(
+                f'  <rect x="{i * 20}" y="10" width="18" height="30" fill="#1e293b" />'
+                for i in range(6)
+            )
+            texts = "\n".join(
+                f'  <text x="12" y="{40 + i * 20}">Layer {i}</text>' for i in range(6)
+            )
+            valid_svg.write_text(
+                '<?xml version="1.0" encoding="UTF-8"?>\n'
+                '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="400" viewBox="0 0 800 400">\n'
+                "  <title>Architecture Diagram</title>\n"
+                "  <desc>Valid test SVG diagram with sufficient length and primitives to pass threshold checks cleanly.</desc>\n"
+                f"{rects}\n{texts}\n</svg>\n",
+                encoding="utf-8",
+            )
+            validate_svg_diagram_file(valid_svg, self)
+
+            # Missing viewBox is rejected
+            no_vb = tmp_dir / "no_vb.svg"
+            no_vb.write_text(
+                valid_svg.read_text(encoding="utf-8").replace('viewBox="0 0 800 400"', ""),
+                encoding="utf-8",
+            )
+            with self.assertRaises(AssertionError):
+                validate_svg_diagram_file(no_vb, self)
+
+            # Malformed XML is rejected
+            broken_xml = tmp_dir / "broken.svg"
+            broken_xml.write_text("<svg viewBox='0 0 800 400'><rect>" + ("x" * 600), encoding="utf-8")
+            with self.assertRaises(AssertionError):
+                validate_svg_diagram_file(broken_xml, self)
+
+        valid_md = (
+            "# Sample\n\n"
+            "```mermaid\n"
+            "flowchart LR\n"
+            "  subgraph S1[ Core ]\n"
+            "    A --> B\n"
+            "  end\n"
+            "```\n\n"
+            "```mermaid\n"
+            "sequenceDiagram\n"
+            "  Alice->>Bob: Hello\n"
+            "  Bob-->>Alice: Hi\n"
+            "```\n"
+        )
+        self.assertEqual(
+            extract_and_validate_mermaid_blocks(valid_md, "valid.md", self),
+            ["flowchart", "sequenceDiagram"],
+        )
+
+        # Invalid diagram header rejected
+        with self.assertRaises(AssertionError):
+            extract_and_validate_mermaid_blocks(
+                "```mermaid\nnotADiagramType\n  A --> B\n  B --> C\n```\n",
+                "bad-header.md",
+                self,
+            )
+
+        # Unbalanced subgraph/end rejected
+        with self.assertRaises(AssertionError):
+            extract_and_validate_mermaid_blocks(
+                "```mermaid\nflowchart TB\n  subgraph S1\n    A --> B\n```\n",
+                "unclosed-subgraph.md",
+                self,
+            )
 
     def test_parse_playwright_install_args_distinguishes_single_vs_dual_browsers(self) -> None:
         deps_only_chromium, browsers_single = parse_playwright_install_args(

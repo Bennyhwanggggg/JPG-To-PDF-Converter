@@ -1,0 +1,223 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="860" viewBox="0 0 1200 860" role="img" aria-labelledby="ts-title ts-desc">
+  <title id="ts-title">OpenPDF Full-Stack Technology and Execution Architecture</title>
+  <desc id="ts-desc">Layered architecture map of OpenPDF showing Surface A (React 19, Vite 6, Tailwind CSS v4, pdf-lib, pdfjs-dist Web Worker, Canvas codecs, Service Worker offline PWA, and window.openpdf / WebMCP agent interfaces), Surface B (Python 3.10+ CLI built on Pillow, pillow-heif, PyMuPDF, and pypdf), and Layer 5 (one-command root launcher, seeded fuzzing, Playwright Chromium + WebKit gates, and GitHub Pages OIDC deployment).</desc>
+
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b1120" />
+      <stop offset="55%" stop-color="#0f172a" />
+      <stop offset="100%" stop-color="#111827" />
+    </linearGradient>
+    <linearGradient id="webHeaderGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#1e1b4b" />
+      <stop offset="100%" stop-color="#1e293b" />
+    </linearGradient>
+    <linearGradient id="cliHeaderGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#422006" />
+      <stop offset="100%" stop-color="#1e293b" />
+    </linearGradient>
+    <linearGradient id="cicdGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0f2922" />
+      <stop offset="100%" stop-color="#172554" />
+    </linearGradient>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace; }
+    </style>
+  </defs>
+
+  <!-- Outer Self-Contained Card (High-contrast on both GitHub Light and Dark themes) -->
+  <rect x="4" y="4" width="1192" height="852" rx="20" fill="url(#bgGrad)" stroke="#334155" stroke-width="2" />
+
+  <!-- Subtle Top Accent Line -->
+  <rect x="40" y="22" width="76" height="4" rx="2" fill="#6366f1" />
+
+  <!-- Main Header -->
+  <text x="40" y="54" class="sans" font-size="22" font-weight="700" fill="#f8fafc">OpenPDF — Full-Stack Technology &amp; Execution Architecture</text>
+  <text x="40" y="78" class="sans" font-size="13" fill="#94a3b8">Zero-Backend Monorepo • 17 Client-Side Browser PDF Tools + Standalone Python CLI • 100% Local Execution</text>
+
+  <!-- Privacy Guarantee Badge -->
+  <rect x="888" y="34" width="272" height="36" rx="18" fill="#064e3b" stroke="#10b981" stroke-width="1.5" />
+  <circle cx="910" cy="52" r="5" fill="#34d399" />
+  <text x="924" y="57" class="mono" font-size="11.5" font-weight="700" fill="#a7f3d0">ZERO SERVER UPLOADS • ZERO .ENV</text>
+
+  <!-- ======================================================================= -->
+  <!-- COLUMN HEADERS                                                          -->
+  <!-- ======================================================================= -->
+  <!-- Surface A Header -->
+  <rect x="40" y="102" width="756" height="44" rx="10" fill="url(#webHeaderGrad)" stroke="#6366f1" stroke-width="1.5" />
+  <text x="58" y="129" class="sans" font-size="14" font-weight="700" fill="#e0e7ff">SURFACE A — OpenPDF Web Studio (web/) • Browser Sandbox Runtime</text>
+  <rect x="652" y="113" width="128" height="22" rx="6" fill="#312e81" />
+  <text x="716" y="128" text-anchor="middle" class="mono" font-size="11" font-weight="600" fill="#c7d2fe">Node 22 -&gt; Static</text>
+
+  <!-- Surface B Header -->
+  <rect x="820" y="102" width="340" height="44" rx="10" fill="url(#cliHeaderGrad)" stroke="#f59e0b" stroke-width="1.5" />
+  <text x="838" y="129" class="sans" font-size="14" font-weight="700" fill="#fef3c7">SURFACE B — Python CLI (imgpdf/)</text>
+
+  <!-- ======================================================================= -->
+  <!-- SURFACE A — LAYER 1: WEB UI, SHELL & BUILD                              -->
+  <!-- ======================================================================= -->
+  <rect x="40" y="160" width="756" height="122" rx="12" fill="#131c31" stroke="#3b82f6" stroke-width="1.25" />
+  <rect x="40" y="160" width="6" height="122" rx="3" fill="#3b82f6" />
+  <text x="60" y="184" class="sans" font-size="13" font-weight="700" fill="#93c5fd">LAYER 1 • UI Framework, Responsive Shell &amp; Static Prerender Build</text>
+  <text x="780" y="184" text-anchor="end" class="mono" font-size="11" fill="#64748b">web/src/components/*</text>
+
+  <!-- L1 Subcards -->
+  <rect x="58" y="196" width="230" height="72" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.2" />
+  <text x="70" y="217" class="mono" font-size="12" font-weight="700" fill="#f8fafc">React ^19.0 + TS ^5.7.3</text>
+  <text x="70" y="236" class="sans" font-size="11.5" fill="#cbd5e1">Calm zero-footer SPA, ErrorBoundary,</text>
+  <text x="70" y="253" class="sans" font-size="11.5" fill="#94a3b8">40-step ref-counted Undo/Redo store</text>
+
+  <rect x="303" y="196" width="230" height="72" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.2" />
+  <text x="315" y="217" class="mono" font-size="12" font-weight="700" fill="#f8fafc">Vite ^6.2 + Tailwind ^4.0.9</text>
+  <text x="315" y="236" class="sans" font-size="11.5" fill="#cbd5e1">ES2022 bundle, lucide-react ^0.475,</text>
+  <text x="315" y="253" class="sans" font-size="11.5" fill="#94a3b8">18 static HTML + .md route prerender</text>
+
+  <rect x="548" y="196" width="230" height="72" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.2" />
+  <text x="560" y="217" class="mono" font-size="12" font-weight="700" fill="#f8fafc">Mobile Safari &amp; Touch UX</text>
+  <text x="560" y="236" class="sans" font-size="11.5" fill="#cbd5e1">100dvh, safe-area docks, &gt;=16px,</text>
+  <text x="560" y="253" class="sans" font-size="11.5" fill="#94a3b8">&gt;=44px targets, W3C Pointer Events</text>
+
+  <!-- ======================================================================= -->
+  <!-- SURFACE A — LAYER 2: CLIENT-SIDE PDF & IMAGE ENGINES                    -->
+  <!-- ======================================================================= -->
+  <rect x="40" y="296" width="756" height="136" rx="12" fill="#131c31" stroke="#8b5cf6" stroke-width="1.25" />
+  <rect x="40" y="296" width="6" height="136" rx="3" fill="#8b5cf6" />
+  <text x="60" y="320" class="sans" font-size="13" font-weight="700" fill="#c4b5fd">LAYER 2 • Client-Side PDF, Vector, Raster &amp; Codec Engines (All 17 Tools)</text>
+  <text x="780" y="320" text-anchor="end" class="mono" font-size="11" fill="#64748b">web/src/lib/*</text>
+
+  <!-- L2 Subcards -->
+  <rect x="58" y="332" width="230" height="86" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.2" />
+  <text x="70" y="353" class="mono" font-size="12" font-weight="700" fill="#f8fafc">pdf-lib ^1.17.1</text>
+  <text x="70" y="372" class="sans" font-size="11.5" fill="#cbd5e1">Vector copyPages, object streams,</text>
+  <text x="70" y="389" class="sans" font-size="11.5" fill="#cbd5e1">CropBox/Rotate, WYSIWYG text/ink,</text>
+  <text x="70" y="406" class="sans" font-size="11.5" fill="#94a3b8">signatures, stamps &amp; diff reports</text>
+
+  <rect x="303" y="332" width="230" height="86" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.2" />
+  <text x="315" y="353" class="mono" font-size="12" font-weight="700" fill="#f8fafc">pdfjs-dist ^4.10.38 + Worker</text>
+  <text x="315" y="372" class="sans" font-size="11.5" fill="#cbd5e1">Bundled pdf.worker.min.mjs parser,</text>
+  <text x="315" y="389" class="sans" font-size="11.5" fill="#cbd5e1">local RC4/AES password decryption,</text>
+  <text x="315" y="406" class="sans" font-size="11.5" fill="#94a3b8">getTextContent() regex &amp; DPI render</text>
+
+  <rect x="548" y="332" width="230" height="86" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.2" />
+  <text x="560" y="353" class="mono" font-size="12" font-weight="700" fill="#f8fafc">Canvas 2D + Codecs + JSZip</text>
+  <text x="560" y="372" class="sans" font-size="11.5" fill="#cbd5e1">utif ^3.1 TIFF, pure-TS BMP/PNG/JPEG</text>
+  <text x="560" y="389" class="sans" font-size="11.5" fill="#cbd5e1">&amp; EXIF, camera LUTs, pixel-burn</text>
+  <text x="560" y="406" class="sans" font-size="11.5" fill="#94a3b8">redaction, sandbox HTML, jszip ^3.10</text>
+
+  <!-- ======================================================================= -->
+  <!-- SURFACE A — LAYER 3: OFFLINE PWA & STORAGE                              -->
+  <!-- ======================================================================= -->
+  <rect x="40" y="446" width="756" height="122" rx="12" fill="#131c31" stroke="#10b981" stroke-width="1.25" />
+  <rect x="40" y="446" width="6" height="122" rx="3" fill="#10b981" />
+  <text x="60" y="470" class="sans" font-size="13" font-weight="700" fill="#6ee7b7">LAYER 3 • Offline-First PWA, Service Worker &amp; Native OS Integration</text>
+  <text x="780" y="470" text-anchor="end" class="mono" font-size="11" fill="#64748b">sw.js + pwa.ts</text>
+
+  <!-- L3 Subcards -->
+  <rect x="58" y="482" width="230" height="72" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.2" />
+  <text x="70" y="503" class="mono" font-size="12" font-weight="700" fill="#f8fafc">Service Worker (dist/sw.js)</text>
+  <text x="70" y="522" class="sans" font-size="11.5" fill="#cbd5e1">SHA-256 CACHE_NAME precaches 18</text>
+  <text x="70" y="539" class="sans" font-size="11.5" fill="#94a3b8">routes, JS/CSS &amp; pdf.worker*.mjs</text>
+
+  <rect x="303" y="482" width="230" height="72" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.2" />
+  <text x="315" y="503" class="mono" font-size="12" font-weight="700" fill="#f8fafc">manifest.webmanifest + PNGs</text>
+  <text x="315" y="522" class="sans" font-size="11.5" fill="#cbd5e1">Standalone window, 180/192/512 +</text>
+  <text x="315" y="539" class="sans" font-size="11.5" fill="#94a3b8">maskable icons, 4 Dock shortcuts</text>
+
+  <rect x="548" y="482" width="230" height="72" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.2" />
+  <text x="560" y="503" class="mono" font-size="12" font-weight="700" fill="#f8fafc">OS File Handlers &amp; Share</text>
+  <text x="560" y="522" class="sans" font-size="11.5" fill="#cbd5e1">window.launchQueue Open-With,</text>
+  <text x="560" y="539" class="sans" font-size="11.5" fill="#94a3b8">navigator.share({ files }) &amp; Safari UI</text>
+
+  <!-- ======================================================================= -->
+  <!-- SURFACE A — LAYER 4: AI, WEBMCP & AGENT READINESS                       -->
+  <!-- ======================================================================= -->
+  <rect x="40" y="582" width="756" height="122" rx="12" fill="#131c31" stroke="#06b6d4" stroke-width="1.25" />
+  <rect x="40" y="582" width="6" height="122" rx="3" fill="#06b6d4" />
+  <text x="60" y="606" class="sans" font-size="13" font-weight="700" fill="#67e8f9">LAYER 4 • AI Agent SDK, WebMCP &amp; Static Discovery Contracts</text>
+  <text x="780" y="606" text-anchor="end" class="mono" font-size="11" fill="#64748b">agentApi.ts + public/*</text>
+
+  <!-- L4 Subcards -->
+  <rect x="58" y="618" width="230" height="72" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.2" />
+  <text x="70" y="639" class="mono" font-size="12" font-weight="700" fill="#f8fafc">window.openpdf Browser SDK</text>
+  <text x="70" y="658" class="sans" font-size="11.5" fill="#cbd5e1">1-call run(), inspectPdf(), listTools(),</text>
+  <text x="70" y="675" class="sans" font-size="11.5" fill="#94a3b8">loadSample(), openTool(), getState()</text>
+
+  <rect x="303" y="618" width="230" height="72" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.2" />
+  <text x="315" y="639" class="mono" font-size="12" font-weight="700" fill="#f8fafc">WebMCP &amp; DOM Contract</text>
+  <text x="315" y="658" class="sans" font-size="11.5" fill="#cbd5e1">navigator/document.modelContext,</text>
+  <text x="315" y="675" class="sans" font-size="11" fill="#94a3b8">data-agent-* • ?sample=1 • ?mode=agent</text>
+
+  <rect x="548" y="618" width="230" height="72" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.2" />
+  <text x="560" y="639" class="mono" font-size="12" font-weight="700" fill="#f8fafc">Discovery &amp; Structured SEO</text>
+  <text x="560" y="658" class="sans" font-size="11.5" fill="#cbd5e1">llms.txt, openapi.json, agent-tools.json,</text>
+  <text x="560" y="675" class="sans" font-size="11.5" fill="#94a3b8">.well-known/*, .md twins, JSON-LD</text>
+
+  <!-- ======================================================================= -->
+  <!-- SURFACE B — PYTHON CLI & CORE ENGINE COLUMN                             -->
+  <!-- ======================================================================= -->
+  <rect x="820" y="160" width="340" height="544" rx="12" fill="#131c31" stroke="#f59e0b" stroke-width="1.25" />
+  <rect x="820" y="160" width="6" height="544" rx="3" fill="#f59e0b" />
+  <text x="840" y="184" class="sans" font-size="13" font-weight="700" fill="#fcd34d">Local OS Terminal &amp; Library Stack</text>
+  <text x="840" y="201" class="mono" font-size="11" fill="#94a3b8">Python &gt;=3.10 • Pinned 3.12 (.python-version)</text>
+
+  <!-- CLI Card 1 -->
+  <rect x="838" y="216" width="304" height="106" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.2" />
+  <text x="852" y="238" class="mono" font-size="12" font-weight="700" fill="#fde68a">Zero-Setup CLI Entrypoints</text>
+  <text x="852" y="258" class="sans" font-size="11.5" fill="#cbd5e1">• PEP 723 inline metadata (uv run main.py)</text>
+  <text x="852" y="276" class="sans" font-size="11.5" fill="#cbd5e1">• Console scripts: imgpdf &amp; jpg2pdf</text>
+  <text x="852" y="294" class="sans" font-size="11.5" fill="#cbd5e1">• Stdlib-only argparse lazy-import fast path</text>
+  <text x="852" y="311" class="mono" font-size="10.5" fill="#94a3b8">main.py • imgpdf/cli.py • start.sh cli</text>
+
+  <!-- CLI Card 2 -->
+  <rect x="838" y="336" width="304" height="114" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.2" />
+  <text x="852" y="358" class="mono" font-size="12" font-weight="700" fill="#fde68a">Pillow &gt;=10.3 + pillow-heif &gt;=0.16</text>
+  <text x="852" y="378" class="sans" font-size="11.5" fill="#cbd5e1">• Decodes JPG, PNG, WebP, GIF, BMP, ICO,</text>
+  <text x="852" y="395" class="sans" font-size="11.5" fill="#cbd5e1">  multi-IFD TIFF, Netpbm, AVIF &amp; HEIC/HEIF</text>
+  <text x="852" y="413" class="sans" font-size="11.5" fill="#cbd5e1">• EXIF auto-orient + RGBA/CMYK/I;16/F-&gt;RGB</text>
+  <text x="852" y="432" class="mono" font-size="10.5" fill="#94a3b8">imgpdf/formats.py • imgpdf/image_to_pdf.py</text>
+
+  <!-- CLI Card 3 -->
+  <rect x="838" y="464" width="304" height="114" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.2" />
+  <text x="852" y="486" class="mono" font-size="12" font-weight="700" fill="#fde68a">PyMuPDF &gt;=1.24,&lt;2.0 + pypdf &gt;=4.2</text>
+  <text x="852" y="506" class="sans" font-size="11.5" fill="#cbd5e1">• fitz: 1–2400 DPI pdf2img &amp; vector SVG/SVGZ</text>
+  <text x="852" y="524" class="sans" font-size="11.5" fill="#cbd5e1">• pypdf: lossless merge (:1-3 slices), split,</text>
+  <text x="852" y="541" class="sans" font-size="11.5" fill="#cbd5e1">  burst, --every N &amp; 90/180/270 rotation</text>
+  <text x="852" y="560" class="mono" font-size="10.5" fill="#94a3b8">imgpdf/pdf_to_image.py • imgpdf/pdf_ops.py</text>
+
+  <!-- CLI Card 4 -->
+  <rect x="838" y="592" width="304" height="98" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.2" />
+  <text x="852" y="614" class="mono" font-size="12" font-weight="700" fill="#fde68a">Non-Destructive &amp; Agent-Safe I/O</text>
+  <text x="852" y="634" class="sans" font-size="11.5" fill="#cbd5e1">• Strictly read-only on source files</text>
+  <text x="852" y="652" class="sans" font-size="11.5" fill="#cbd5e1">• Structured info --json (allow_nan=False)</text>
+  <text x="852" y="670" class="sans" font-size="11.5" fill="#cbd5e1">• Clean CliError diagnostics (0 tracebacks)</text>
+
+  <!-- ======================================================================= -->
+  <!-- LAYER 5 — FULL-WIDTH DX, FUZZING, CI/CD & GITHUB PAGES                  -->
+  <!-- ======================================================================= -->
+  <rect x="40" y="720" width="1120" height="116" rx="12" fill="url(#cicdGrad)" stroke="#38bdf8" stroke-width="1.4" />
+  <rect x="40" y="720" width="6" height="116" rx="3" fill="#38bdf8" />
+  <text x="60" y="744" class="sans" font-size="13" font-weight="700" fill="#bae6fd">LAYER 5 • One-Command Local DX, Multi-Gate CI/Fuzzing &amp; Static OIDC Deployment</text>
+  <text x="1142" y="744" text-anchor="end" class="mono" font-size="11" fill="#7dd3fc">.github/workflows/ci.yml + deploy-pages.yml</text>
+
+  <!-- L5 Subcards -->
+  <rect x="58" y="756" width="258" height="66" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.2" />
+  <text x="70" y="777" class="mono" font-size="12" font-weight="700" fill="#f8fafc">Zero-Setup Root Launcher</text>
+  <text x="70" y="795" class="sans" font-size="11.5" fill="#cbd5e1">npm start • ./start.sh • Makefile</text>
+  <text x="70" y="811" class="mono" font-size="10.5" fill="#94a3b8">run-web.mjs + prepreview guard</text>
+
+  <rect x="332" y="756" width="258" height="66" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.2" />
+  <text x="344" y="777" class="mono" font-size="12" font-weight="700" fill="#f8fafc">Docs, Unit &amp; Seeded Fuzzers</text>
+  <text x="344" y="795" class="sans" font-size="11.5" fill="#cbd5e1">validate_ci_and_docs.py • pytest &gt;=8</text>
+  <text x="344" y="811" class="mono" font-size="10.5" fill="#94a3b8">Vitest ^3.0.7 • PRNG 20261130</text>
+
+  <rect x="606" y="756" width="258" height="66" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.2" />
+  <text x="618" y="777" class="mono" font-size="12" font-weight="700" fill="#f8fafc">Dual-Browser Playwright ^1.51</text>
+  <text x="618" y="795" class="sans" font-size="11.5" fill="#cbd5e1">Chromium + WebKit Mobile Safari</text>
+  <text x="618" y="811" class="mono" font-size="10.5" fill="#94a3b8">458 mobile states • journeys • chaos</text>
+
+  <rect x="880" y="756" width="262" height="66" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.2" />
+  <text x="892" y="777" class="mono" font-size="12" font-weight="700" fill="#f8fafc">GitHub Pages OIDC Hosting</text>
+  <text x="892" y="795" class="sans" font-size="11.5" fill="#cbd5e1">gh-pages + deploy-pages@v4 CDN</text>
+  <text x="892" y="811" class="mono" font-size="10.5" fill="#94a3b8">/JPG-To-PDF-Converter/ (no CNAME)</text>
+</svg>
