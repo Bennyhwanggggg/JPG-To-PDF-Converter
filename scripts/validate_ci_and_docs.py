@@ -52,6 +52,7 @@ PYTHON_FUZZ_SUITE = REPO_ROOT / "tests" / "test_fuzz_cli_and_engine.py"
 WEB_ENGINE_FUZZ_SUITE = REPO_ROOT / "web" / "src" / "lib" / "__tests__" / "fuzzEngines.test.ts"
 FUZZ_TESTING_DOC = REPO_ROOT / "docs" / "FUZZ_TESTING.md"
 WEB_CHAOS_E2E_SPEC = REPO_ROOT / "web" / "e2e" / "fuzz-ui-chaos.spec.ts"
+WEB_MOBILE_LAYOUT_SPEC = REPO_ROOT / "web" / "e2e" / "mobile-layout.spec.ts"
 REMOVED_AGENT_MODAL = REPO_ROOT / "web" / "src" / "components" / "AgentGuideModal.tsx"
 
 GITHUB_PAGES_ORIGIN = "https://bennyhwanggggg.github.io"
@@ -906,6 +907,79 @@ class WorkflowValidationTests(unittest.TestCase):
         self.assertEqual(chaos_step.get("working-directory"), "web")
         self.assertEqual(str(chaos_step.get("env", {}).get("CI")).lower(), "true")
         self.assertEqual(chaos_step.get("env", {}).get("VITE_BASE_PATH"), GITHUB_PAGES_BASE_PATH)
+
+    def test_ci_executes_mobile_layout_regression_suite(self) -> None:
+        """Ensure `web/e2e/mobile-layout.spec.ts` exists, `test:mobile` is wired at root & web, and `ci.yml` executes it."""
+        self.assertTrue(
+            WEB_MOBILE_LAYOUT_SPEC.is_file(),
+            f"Missing Playwright mobile layout & touch regression spec: {WEB_MOBILE_LAYOUT_SPEC}",
+        )
+        mobile_source = WEB_MOBILE_LAYOUT_SPEC.read_text(encoding="utf-8")
+        for required_token in (
+            "isMobile: true",
+            "hasTouch: true",
+            "320",
+            "390",
+            "844",
+            "OPENPDF_TOOL_SLUGS",
+            "scrollWidth",
+            "15.9",
+            "43.5",
+        ):
+            self.assertIn(
+                required_token,
+                mobile_source,
+                f"web/e2e/mobile-layout.spec.ts missing required mobile regression check `{required_token}`",
+            )
+
+        web_pkg = json.loads(WEB_PACKAGE_JSON.read_text(encoding="utf-8"))
+        mobile_script = str(web_pkg.get("scripts", {}).get("test:mobile", ""))
+        self.assertTrue(bool(mobile_script), 'web/package.json missing `scripts["test:mobile"]`')
+        self.assertIn(
+            "e2e/mobile-layout.spec.ts",
+            mobile_script,
+            "`test:mobile` in web/package.json must invoke `e2e/mobile-layout.spec.ts`",
+        )
+
+        root_pkg = json.loads(ROOT_PACKAGE_JSON.read_text(encoding="utf-8"))
+        self.assertEqual(
+            root_pkg.get("scripts", {}).get("test:mobile"),
+            "node scripts/run-web.mjs test:mobile",
+            "root package.json must delegate `test:mobile` via `node scripts/run-web.mjs test:mobile`",
+        )
+        self.assertIn(
+            "'test:mobile'",
+            ROOT_RUN_WEB_SCRIPT.read_text(encoding="utf-8"),
+            "scripts/run-web.mjs ALLOWED_WEB_SCRIPTS must include `'test:mobile'`",
+        )
+
+        ci = load_workflow(CI_WORKFLOW)
+        web_steps = ci["jobs"]["web-studio"]["steps"]
+        mobile_step = next(
+            (
+                s
+                for s in web_steps
+                if "npm run test:mobile" in str(s.get("run", ""))
+                or "e2e/mobile-layout.spec.ts" in str(s.get("run", ""))
+            ),
+            None,
+        )
+        self.assertIsNotNone(
+            mobile_step,
+            "ci.yml web-studio job must explicitly execute `npm run test:mobile` (`e2e/mobile-layout.spec.ts`)",
+        )
+        assert mobile_step is not None
+        self.assertEqual(mobile_step.get("working-directory"), "web")
+        self.assertEqual(str(mobile_step.get("env", {}).get("CI")).lower(), "true")
+        self.assertEqual(mobile_step.get("env", {}).get("VITE_BASE_PATH"), GITHUB_PAGES_BASE_PATH)
+
+        for doc_rel in ("docs/TESTING.md", "docs/LOCAL_DEVELOPMENT.md", "docs/MOBILE_UX.md"):
+            doc_text = (REPO_ROOT / doc_rel).read_text(encoding="utf-8")
+            self.assertIn(
+                "test:mobile",
+                doc_text,
+                f"{doc_rel} must document `npm run test:mobile`",
+            )
 
     def test_ci_installs_both_chromium_and_webkit_for_playwright_e2e(self) -> None:
         ci = load_workflow(CI_WORKFLOW)

@@ -465,7 +465,7 @@ export const InspectorControls: React.FC<InspectorControlsProps> = ({
 
       {/* Page Numbers & Watermark */}
       <div className="space-y-3 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-800/40">
-        <label className="flex min-h-[40px] cursor-pointer items-center justify-between gap-2">
+        <label className="flex min-h-11 cursor-pointer items-center justify-between gap-2 lg:min-h-[40px]">
           <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">
             Stamp Page Numbers
           </span>
@@ -571,7 +571,7 @@ export const InspectorControls: React.FC<InspectorControlsProps> = ({
 
       {/* Optional Range Filter & Metadata */}
       <details className="group rounded-2xl border border-slate-200/80 bg-white px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-900/60">
-        <summary className="flex min-h-[36px] cursor-pointer list-none items-center justify-between text-xs font-semibold tracking-wide text-slate-600 uppercase dark:text-slate-300">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between text-xs font-semibold tracking-wide text-slate-600 uppercase lg:min-h-[36px] dark:text-slate-300">
           <span>Advanced Filter &amp; PDF Metadata</span>
           <span className="text-slate-400 transition group-open:rotate-180">▾</span>
         </summary>

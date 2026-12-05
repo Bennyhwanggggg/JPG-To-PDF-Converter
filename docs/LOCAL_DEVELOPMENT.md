@@ -212,11 +212,14 @@ npm run test:fuzz     # Runs seeded adversarial PDF/image fuzz suite (`web/src/l
 
 ### 5.4 Layer 4 — Playwright Dual-Browser E2E, Complete User Journeys & UI Chaos Monkey
 
-`web/package.json` wires `pretest:e2e`, `pretest:journeys`, and `pretest:chaos` to [`web/scripts/ensure-playwright-browsers.mjs`](../web/scripts/ensure-playwright-browsers.mjs), which **automatically installs missing `chromium` and `webkit` browsers** (with `--with-deps` on Linux) before Playwright launches:
+`web/package.json` wires `pretest:e2e`, `pretest:mobile`, `pretest:journeys`, and `pretest:chaos` to [`web/scripts/ensure-playwright-browsers.mjs`](../web/scripts/ensure-playwright-browsers.mjs), which **automatically installs missing `chromium` and `webkit` browsers** (with `--with-deps` on Linux) before Playwright launches:
 
 ```bash
 # Full Playwright E2E suite across Desktop Chromium + Mobile Safari WebKit
 npm run test:e2e
+
+# Dedicated Mobile Safari (WebKit) + Mobile Chrome (Chromium) layout & touch regression suite (`web/e2e/mobile-layout.spec.ts`)
+npm run test:mobile   # or: make test-mobile
 
 # Byte-verified 17-tool Complete User Journeys suite (`web/e2e/user-journeys-complete.spec.ts`)
 npm run test:journeys

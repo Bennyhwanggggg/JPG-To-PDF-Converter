@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Crop,
+  Hand,
   Redo2,
   RotateCcw,
   Undo2,
@@ -69,6 +70,7 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
     height: 841.89,
   });
   const [targetScope, setTargetScope] = useState<CropTargetScope>('all');
+  const [interactionMode, setInteractionMode] = useState<'adjust' | 'scroll'>('adjust');
 
   const {
     present: margins,
@@ -170,6 +172,7 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
   } | null>(null);
 
   const beginCropDrag = (e: React.PointerEvent, mode: DragMode) => {
+    if (interactionMode === 'scroll') return;
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     e.stopPropagation();
     e.preventDefault();
@@ -318,7 +321,7 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
               aria-label="Previous page"
               disabled={currentPage <= 0}
               onClick={() => setCurrentPage((p) => Math.max(0, p - 1))}
-              className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 disabled:opacity-35 dark:text-slate-300 dark:hover:bg-slate-800"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 disabled:opacity-35 lg:min-h-9 lg:min-w-9 dark:text-slate-300 dark:hover:bg-slate-800"
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
@@ -330,7 +333,7 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
               aria-label="Next page"
               disabled={currentPage >= pageCount - 1}
               onClick={() => setCurrentPage((p) => Math.min(pageCount - 1, p + 1))}
-              className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 disabled:opacity-35 dark:text-slate-300 dark:hover:bg-slate-800"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 disabled:opacity-35 lg:min-h-9 lg:min-w-9 dark:text-slate-300 dark:hover:bg-slate-800"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
@@ -346,7 +349,42 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
             </span>
           </div>
 
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1">
+            <div
+              role="group"
+              aria-label="Touch gesture mode"
+              className="inline-flex items-center rounded-xl bg-slate-100 p-0.5 lg:hidden dark:bg-slate-800"
+            >
+              <button
+                type="button"
+                data-testid="crop-mode-adjust"
+                aria-pressed={interactionMode === 'adjust'}
+                onClick={() => setInteractionMode('adjust')}
+                className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg px-2.5 text-xs font-semibold transition ${
+                  interactionMode === 'adjust'
+                    ? 'bg-white text-slate-900 shadow-2xs dark:bg-slate-900 dark:text-white'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                <Crop className="h-3.5 w-3.5" />
+                <span>Crop</span>
+              </button>
+              <button
+                type="button"
+                data-testid="crop-mode-scroll"
+                aria-pressed={interactionMode === 'scroll'}
+                onClick={() => setInteractionMode('scroll')}
+                className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg px-2.5 text-xs font-semibold transition ${
+                  interactionMode === 'scroll'
+                    ? 'bg-white text-slate-900 shadow-2xs dark:bg-slate-900 dark:text-white'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                <Hand className="h-3.5 w-3.5" />
+                <span>Scroll</span>
+              </button>
+            </div>
+
             <button
               type="button"
               aria-label="Undo crop change"
@@ -354,7 +392,7 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
               data-testid="crop-undo-btn"
               disabled={!canUndo}
               onClick={undo}
-              className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 disabled:opacity-35 dark:text-slate-300 dark:hover:bg-slate-800"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 disabled:opacity-35 lg:min-h-9 lg:min-w-9 dark:text-slate-300 dark:hover:bg-slate-800"
             >
               <Undo2 className="h-4 w-4" />
             </button>
@@ -365,14 +403,14 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
               data-testid="crop-redo-btn"
               disabled={!canRedo}
               onClick={redo}
-              className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 disabled:opacity-35 dark:text-slate-300 dark:hover:bg-slate-800"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 disabled:opacity-35 lg:min-h-9 lg:min-w-9 dark:text-slate-300 dark:hover:bg-slate-800"
             >
               <Redo2 className="h-4 w-4" />
             </button>
           </div>
         </div>
 
-        <div className="flex justify-center rounded-2xl border border-slate-200/70 bg-slate-100/75 p-3 sm:p-6 dark:border-slate-800/80 dark:bg-slate-950/70">
+        <div className="flex justify-center rounded-2xl border border-slate-200/70 bg-slate-100/75 p-4 sm:p-6 dark:border-slate-800/80 dark:bg-slate-950/70">
           <div
             ref={stageRef}
             data-testid="visual-page-stage"
@@ -380,35 +418,39 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
             onPointerMove={handleCropPointerMove}
             onPointerUp={finishCropDrag}
             onPointerCancel={finishCropDrag}
-            style={{ touchAction: 'none' }}
-            className="relative w-full max-w-[760px] cursor-crosshair select-none overflow-hidden rounded-md bg-white shadow-xl ring-1 ring-slate-900/5"
+            style={{ touchAction: interactionMode === 'scroll' ? 'pan-y' : 'none' }}
+            className={`relative w-full max-w-[760px] select-none rounded-md bg-white shadow-xl ring-1 ring-slate-900/5 ${
+              interactionMode === 'scroll' ? 'cursor-grab' : 'cursor-crosshair'
+            }`}
           >
             <canvas ref={canvasRef} className="block h-auto w-full rounded-md" />
 
-            <div
-              style={{ height: `${margins.top}%` }}
-              className="pointer-events-none absolute inset-x-0 top-0 bg-slate-950/45"
-            />
-            <div
-              style={{ height: `${margins.bottom}%` }}
-              className="pointer-events-none absolute inset-x-0 bottom-0 bg-slate-950/45"
-            />
-            <div
-              style={{
-                top: `${margins.top}%`,
-                bottom: `${margins.bottom}%`,
-                width: `${margins.left}%`,
-              }}
-              className="pointer-events-none absolute left-0 bg-slate-950/45"
-            />
-            <div
-              style={{
-                top: `${margins.top}%`,
-                bottom: `${margins.bottom}%`,
-                width: `${margins.right}%`,
-              }}
-              className="pointer-events-none absolute right-0 bg-slate-950/45"
-            />
+            <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-md">
+              <div
+                style={{ height: `${margins.top}%` }}
+                className="absolute inset-x-0 top-0 bg-slate-950/45"
+              />
+              <div
+                style={{ height: `${margins.bottom}%` }}
+                className="absolute inset-x-0 bottom-0 bg-slate-950/45"
+              />
+              <div
+                style={{
+                  top: `${margins.top}%`,
+                  bottom: `${margins.bottom}%`,
+                  width: `${margins.left}%`,
+                }}
+                className="absolute left-0 bg-slate-950/45"
+              />
+              <div
+                style={{
+                  top: `${margins.top}%`,
+                  bottom: `${margins.bottom}%`,
+                  width: `${margins.right}%`,
+                }}
+                className="absolute right-0 bg-slate-950/45"
+              />
+            </div>
 
             <div
               data-testid="crop-box-overlay"
@@ -421,7 +463,8 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
                 top: `${margins.top}%`,
                 width: `${cropWidthPct}%`,
                 height: `${cropHeightPct}%`,
-                touchAction: 'none',
+                touchAction: interactionMode === 'scroll' ? 'pan-y' : 'none',
+                pointerEvents: interactionMode === 'scroll' ? 'none' : 'auto',
               }}
               className="absolute z-20 cursor-move border-2 border-indigo-600 shadow-sm"
             >
@@ -433,14 +476,14 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
 
               {(
                 [
-                  { mode: 'nw', cls: '-left-3 -top-3 cursor-nwse-resize' },
-                  { mode: 'ne', cls: '-right-3 -top-3 cursor-nesw-resize' },
-                  { mode: 'sw', cls: '-bottom-3 -left-3 cursor-nesw-resize' },
-                  { mode: 'se', cls: '-bottom-3 -right-3 cursor-nwse-resize' },
-                  { mode: 'n', cls: 'left-1/2 -top-3 -translate-x-1/2 cursor-ns-resize' },
-                  { mode: 's', cls: '-bottom-3 left-1/2 -translate-x-1/2 cursor-ns-resize' },
-                  { mode: 'w', cls: '-left-3 top-1/2 -translate-y-1/2 cursor-ew-resize' },
-                  { mode: 'e', cls: '-right-3 top-1/2 -translate-y-1/2 cursor-ew-resize' },
+                  { mode: 'nw', cls: '-left-5 -top-5 lg:-left-3 lg:-top-3 cursor-nwse-resize' },
+                  { mode: 'ne', cls: '-right-5 -top-5 lg:-right-3 lg:-top-3 cursor-nesw-resize' },
+                  { mode: 'sw', cls: '-bottom-5 -left-5 lg:-bottom-3 lg:-left-3 cursor-nesw-resize' },
+                  { mode: 'se', cls: '-bottom-5 -right-5 lg:-bottom-3 lg:-right-3 cursor-nwse-resize' },
+                  { mode: 'n', cls: 'left-1/2 -top-5 lg:-top-3 -translate-x-1/2 cursor-ns-resize' },
+                  { mode: 's', cls: '-bottom-5 lg:-bottom-3 left-1/2 -translate-x-1/2 cursor-ns-resize' },
+                  { mode: 'w', cls: '-left-5 lg:-left-3 top-1/2 -translate-y-1/2 cursor-ew-resize' },
+                  { mode: 'e', cls: '-right-5 lg:-right-3 top-1/2 -translate-y-1/2 cursor-ew-resize' },
                 ] as const
               ).map((h) => (
                 <button
@@ -452,10 +495,10 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
                   onPointerMove={handleCropPointerMove}
                   onPointerUp={finishCropDrag}
                   onPointerCancel={finishCropDrag}
-                  style={{ touchAction: 'none' }}
-                  className={`absolute z-30 flex h-6 w-6 items-center justify-center ${h.cls}`}
+                  style={{ touchAction: interactionMode === 'scroll' ? 'pan-y' : 'none' }}
+                  className={`absolute z-30 flex h-11 w-11 items-center justify-center lg:h-6 lg:w-6 ${h.cls}`}
                 >
-                  <span className="h-3 w-3 rounded-sm border-2 border-white bg-indigo-600 shadow" />
+                  <span className="h-3.5 w-3.5 rounded-sm border-2 border-white bg-indigo-600 shadow lg:h-3 lg:w-3" />
                 </button>
               ))}
             </div>
@@ -475,7 +518,7 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
             type="button"
             data-testid="crop-reset-btn"
             onClick={() => commit({ top: 0, right: 0, bottom: 0, left: 0 })}
-            className="inline-flex min-h-8 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/40"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg px-2.5 text-xs font-semibold text-indigo-600 hover:bg-indigo-50 lg:min-h-8 lg:min-w-0 lg:px-2 dark:text-indigo-400 dark:hover:bg-indigo-950/40"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             <span>Reset</span>
@@ -497,7 +540,7 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
               onClick={() =>
                 commit({ top: p.v, right: p.v, bottom: p.v, left: p.v })
               }
-              className="min-h-9 rounded-xl border border-slate-200 bg-slate-50 px-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              className="min-h-11 rounded-xl border border-slate-200 bg-slate-50 px-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 lg:min-h-9 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
             >
               {p.label} Trim
             </button>
@@ -523,7 +566,7 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
                 value={margins[f.key]}
                 data-testid={f.testId}
                 onChange={(e) => setNumericMargin(f.key, Number(e.target.value))}
-                className="min-h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-base text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white sm:text-sm"
+                className="min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-base text-slate-900 lg:min-h-10 lg:text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
               />
             </label>
           ))}
@@ -535,7 +578,7 @@ export const CropPdfStudio: React.FC<CropPdfStudioProps> = ({
             value={targetScope}
             data-testid="select-crop-target"
             onChange={(e) => setTargetScope(e.target.value as CropTargetScope)}
-            className="min-h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-base text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white sm:text-sm"
+            className="min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-base text-slate-900 lg:min-h-10 lg:text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
           >
             <option value="all">All pages ({pageCount})</option>
             <option value="current">Page {currentPage + 1} only</option>

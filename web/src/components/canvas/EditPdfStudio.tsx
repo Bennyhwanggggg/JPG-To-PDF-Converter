@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import {
   Bold,
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -1052,12 +1053,20 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
     };
   } | null>(null);
 
+  const touchTapRef = useRef<{
+    pointerId: number;
+    itemId: string;
+    startX: number;
+    startY: number;
+  } | null>(null);
+
   const beginItemGesture = (
     e: React.PointerEvent,
     params: {
       itemId: string;
       itemCategory: 'existing-text' | 'existing-image' | 'added';
       action: ItemGestureAction;
+      forceDrag?: boolean;
       origBox: {
         x: number;
         y: number;
@@ -1078,6 +1087,24 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
       params.action === 'move' &&
       (e.target as HTMLElement).tagName === 'TEXTAREA'
     ) {
+      return;
+    }
+
+    // On touch screens, allow natural 1-finger vertical scrolling over unselected items;
+    // tapping (< 10px movement) selects / activates inline edit, and dragging selected items/handles locks pointer.
+    if (
+      e.pointerType === 'touch' &&
+      params.action === 'move' &&
+      !params.forceDrag &&
+      selectedId !== params.itemId
+    ) {
+      e.stopPropagation();
+      touchTapRef.current = {
+        pointerId: e.pointerId,
+        itemId: params.itemId,
+        startX: e.clientX,
+        startY: e.clientY,
+      };
       return;
     }
 
@@ -1233,8 +1260,28 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
 
   const finishItemGesture = (
     e: React.PointerEvent,
-    options: { activateInlineTextOnClick?: boolean } = {}
+    options: { activateInlineTextOnClick?: boolean; isCancel?: boolean } = {}
   ) => {
+    const tap = touchTapRef.current;
+    if (tap && tap.pointerId === e.pointerId) {
+      touchTapRef.current = null;
+      if (!options.isCancel) {
+        const dist = Math.hypot(e.clientX - tap.startX, e.clientY - tap.startY);
+        if (dist <= 10) {
+          e.stopPropagation();
+          if (editingTextId && editingTextId !== tap.itemId) {
+            pruneEmptyAddedTexts(editingTextId);
+            setEditingTextId(null);
+          }
+          setSelectedId(tap.itemId);
+          if (options.activateInlineTextOnClick) {
+            setEditingTextId(tap.itemId);
+          }
+        }
+      }
+      return;
+    }
+
     const g = itemGestureRef.current;
     if (!g || g.pointerId !== e.pointerId) return;
     e.stopPropagation();
@@ -1479,7 +1526,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                   }
                   setToolMode(btn.id);
                 }}
-                className={`inline-flex min-h-9 min-w-9 items-center justify-center gap-1.5 rounded-xl px-2 py-1.5 text-xs font-semibold transition sm:px-2.5 ${
+                className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition lg:min-h-9 lg:min-w-9 ${
                   active
                     ? 'bg-slate-900 text-white shadow-xs dark:bg-white dark:text-slate-900'
                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white'
@@ -1507,7 +1554,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                   setToolMode(lastShapeMode);
                 }
               }}
-              className={`inline-flex min-h-9 min-w-9 items-center justify-center gap-1 rounded-xl px-2 py-1.5 text-xs font-semibold transition sm:px-2.5 ${
+              className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition lg:min-h-9 lg:min-w-9 ${
                 shapesActive
                   ? 'bg-slate-900 text-white shadow-xs dark:bg-white dark:text-slate-900'
                   : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white'
@@ -1522,7 +1569,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
               <div
                 role="menu"
                 aria-label="Shapes and area tools"
-                className="absolute left-0 top-full z-50 mt-1.5 min-w-[148px] rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-slate-900"
+                className="absolute left-0 top-full z-50 mt-1.5 min-w-[160px] rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-slate-900"
               >
                 {(
                   [
@@ -1545,7 +1592,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                         setToolMode(sh.id);
                         setShapesMenuOpen(false);
                       }}
-                      className={`flex min-h-8 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
+                      className={`flex min-h-11 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium transition lg:min-h-8 ${
                         active
                           ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
                           : 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800'
@@ -1571,7 +1618,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
               setShapesMenuOpen(false);
               setToolMode('whiteout');
             }}
-            className={`inline-flex min-h-9 min-w-9 items-center justify-center gap-1.5 rounded-xl px-2 py-1.5 text-xs font-semibold transition sm:px-2.5 ${
+            className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition lg:min-h-9 lg:min-w-9 ${
               toolMode === 'whiteout'
                 ? 'bg-slate-900 text-white shadow-xs dark:bg-white dark:text-slate-900'
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white'
@@ -1583,11 +1630,11 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
         </div>
 
         {/* Right Cluster: Contextual Ink Swatches + Undo/Redo + Page Pill */}
-        <div className="flex items-center gap-1.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-1 sm:gap-1.5">
           {showToolColorDots && (
             <>
               <div
-                className="flex items-center gap-1"
+                className="flex flex-wrap items-center gap-0.5 sm:gap-1"
                 role="group"
                 aria-label="Ink color"
               >
@@ -1598,14 +1645,14 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                     aria-label={c.label}
                     title={c.label}
                     onClick={() => setActiveColor(c.hex)}
-                    className={`flex h-6 w-6 items-center justify-center rounded-full border transition ${
+                    className={`flex min-h-11 min-w-11 items-center justify-center rounded-full border transition lg:h-6 lg:min-h-6 lg:w-6 lg:min-w-6 ${
                       activeColor === c.hex
-                        ? 'scale-110 border-indigo-600 ring-2 ring-indigo-500/25'
+                        ? 'scale-105 border-indigo-600 ring-2 ring-indigo-500/25'
                         : 'border-slate-200 dark:border-slate-700'
                     }`}
                   >
                     <span
-                      className="h-4 w-4 rounded-full"
+                      className="h-5 w-5 rounded-full lg:h-4 lg:w-4"
                       style={{ backgroundColor: c.hex }}
                     />
                   </button>
@@ -1614,7 +1661,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
               <span
                 role="separator"
                 aria-orientation="vertical"
-                className="h-4 border-l border-slate-200 dark:border-slate-700"
+                className="hidden h-4 border-l border-slate-200 sm:inline dark:border-slate-700"
               />
             </>
           )}
@@ -1629,7 +1676,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
               setEditingTextId(null);
               undo();
             }}
-            className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-xl text-slate-600 transition hover:bg-slate-100 disabled:opacity-35 dark:text-slate-300 dark:hover:bg-slate-800"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-slate-600 transition hover:bg-slate-100 disabled:opacity-35 lg:min-h-9 lg:min-w-9 dark:text-slate-300 dark:hover:bg-slate-800"
           >
             <Undo2 className="h-4 w-4" />
           </button>
@@ -1643,7 +1690,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
               setEditingTextId(null);
               redo();
             }}
-            className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-xl text-slate-600 transition hover:bg-slate-100 disabled:opacity-35 dark:text-slate-300 dark:hover:bg-slate-800"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-slate-600 transition hover:bg-slate-100 disabled:opacity-35 lg:min-h-9 lg:min-w-9 dark:text-slate-300 dark:hover:bg-slate-800"
           >
             <Redo2 className="h-4 w-4" />
           </button>
@@ -1651,7 +1698,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
           <span
             role="separator"
             aria-orientation="vertical"
-            className="h-4 border-l border-slate-200 dark:border-slate-700"
+            className="hidden h-4 border-l border-slate-200 sm:inline dark:border-slate-700"
           />
 
           <div className="flex items-center gap-0.5">
@@ -1664,7 +1711,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                 setCurrentPage((p) => Math.max(0, p - 1));
                 setSelectedId(null);
               }}
-              className="inline-flex min-h-9 min-w-8 items-center justify-center rounded-xl text-slate-600 transition hover:bg-slate-100 disabled:opacity-35 dark:text-slate-300 dark:hover:bg-slate-800"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-slate-600 transition hover:bg-slate-100 disabled:opacity-35 lg:min-h-9 lg:min-w-8 dark:text-slate-300 dark:hover:bg-slate-800"
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
@@ -1683,7 +1730,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                 setCurrentPage((p) => Math.min(pageCount - 1, p + 1));
                 setSelectedId(null);
               }}
-              className="inline-flex min-h-9 min-w-8 items-center justify-center rounded-xl text-slate-600 transition hover:bg-slate-100 disabled:opacity-35 dark:text-slate-300 dark:hover:bg-slate-800"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-slate-600 transition hover:bg-slate-100 disabled:opacity-35 lg:min-h-9 lg:min-w-8 dark:text-slate-300 dark:hover:bg-slate-800"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
@@ -1694,7 +1741,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
       {/* Calm Studio Canvas Backdrop + Crisp Elevated PDF Page Stage */}
       <div
         data-testid="visual-page-stage"
-        className="flex justify-center rounded-2xl border border-slate-200/70 bg-slate-100/75 p-3 sm:p-6 dark:border-slate-800/80 dark:bg-slate-950/70"
+        className="flex justify-center rounded-2xl border border-slate-200/70 bg-slate-100/75 p-4 sm:p-6 dark:border-slate-800/80 dark:bg-slate-950/70"
       >
         <div
           ref={pageStageRef}
@@ -1779,13 +1826,18 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                   }
                   onPointerMove={handleItemPointerMove}
                   onPointerUp={(e) => finishItemGesture(e)}
-                  onPointerCancel={(e) => finishItemGesture(e)}
+                  onPointerCancel={(e) => finishItemGesture(e, { isCancel: true })}
                   style={{
                     left: `${img.x * 100}%`,
                     top: `${img.y * 100}%`,
                     width: `${img.width * 100}%`,
                     height: `${img.height * 100}%`,
-                    touchAction: toolMode === 'select' ? 'none' : 'auto',
+                    touchAction:
+                      toolMode === 'select'
+                        ? isSelected
+                          ? 'none'
+                          : 'manipulation'
+                        : 'auto',
                     pointerEvents: toolMode === 'select' ? 'auto' : 'none',
                   }}
                   className={`absolute z-15 rounded-[2px] transition-colors ${
@@ -1809,10 +1861,10 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                     <>
                       {(
                         [
-                          { act: 'resize-nw', cls: '-left-3 -top-3 cursor-nwse-resize' },
-                          { act: 'resize-ne', cls: '-right-3 -top-3 cursor-nesw-resize' },
-                          { act: 'resize-sw', cls: '-bottom-3 -left-3 cursor-nesw-resize' },
-                          { act: 'resize-se', cls: '-bottom-3 -right-3 cursor-nwse-resize' },
+                          { act: 'resize-nw', cls: '-left-5 -top-5 lg:-left-3 lg:-top-3 cursor-nwse-resize' },
+                          { act: 'resize-ne', cls: '-right-5 -top-5 lg:-right-3 lg:-top-3 cursor-nesw-resize' },
+                          { act: 'resize-sw', cls: '-bottom-5 -left-5 lg:-bottom-3 lg:-left-3 cursor-nesw-resize' },
+                          { act: 'resize-se', cls: '-bottom-5 -right-5 lg:-bottom-3 lg:-right-3 cursor-nwse-resize' },
                         ] as const
                       ).map((h) => (
                         <button
@@ -1835,11 +1887,11 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                           }
                           onPointerMove={handleItemPointerMove}
                           onPointerUp={(e) => finishItemGesture(e)}
-                          onPointerCancel={(e) => finishItemGesture(e)}
+                          onPointerCancel={(e) => finishItemGesture(e, { isCancel: true })}
                           style={{ touchAction: 'none' }}
-                          className={`absolute z-30 flex h-6 w-6 items-center justify-center ${h.cls}`}
+                          className={`absolute z-30 flex h-11 w-11 items-center justify-center lg:h-6 lg:w-6 ${h.cls}`}
                         >
-                          <span className="h-3 w-3 rounded-full border-2 border-white bg-indigo-600 shadow" />
+                          <span className="h-3.5 w-3.5 rounded-full border-2 border-white bg-indigo-600 shadow lg:h-3 lg:w-3" />
                         </button>
                       ))}
                     </>
@@ -1897,25 +1949,33 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                   onPointerUp={(e) =>
                     finishItemGesture(e, { activateInlineTextOnClick: true })
                   }
-                  onPointerCancel={(e) => finishItemGesture(e)}
+                  onPointerCancel={(e) => finishItemGesture(e, { isCancel: true })}
                   style={{
                     left: `${txt.x * 100}%`,
                     top: `${txt.y * 100}%`,
                     width: `${txt.width * 100}%`,
+                    minWidth:
+                      isEditing && !txt.styleModified && txt.width < 0.28 && stageCssSize.width < 520
+                        ? `min(28%, ${(1 - txt.x) * 100}%)`
+                        : undefined,
                     minHeight: `${txt.height * 100}%`,
                     backgroundColor: showOpaquePaper
                       ? txt.backgroundMaskColor || '#ffffff'
                       : 'transparent',
                     touchAction:
-                      toolMode === 'select' && !isEditing ? 'none' : 'auto',
+                      toolMode === 'select'
+                        ? isSelected && !isEditing
+                          ? 'none'
+                          : 'manipulation'
+                        : 'auto',
                     pointerEvents: toolMode === 'select' ? 'auto' : 'none',
                   }}
-                  className={`absolute z-20 rounded-[2px] transition-colors ${
+                  className={`absolute rounded-[2px] transition-colors ${
                     isSelected
-                      ? 'outline outline-2 outline-indigo-600/90 ring-3 ring-indigo-500/15'
+                      ? 'z-35 outline outline-2 outline-indigo-600/90 ring-3 ring-indigo-500/15'
                       : toolMode === 'select'
-                        ? 'cursor-text hover:outline hover:outline-1 hover:outline-indigo-500/45 hover:bg-indigo-500/[0.025]'
-                        : ''
+                        ? 'z-20 cursor-text hover:outline hover:outline-1 hover:outline-indigo-500/45 hover:bg-indigo-500/[0.025]'
+                        : 'z-20'
                   }`}
                 >
                   {isEditing ? (
@@ -1989,6 +2049,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                             itemId: txt.id,
                             itemCategory: 'existing-text',
                             action: 'move',
+                            forceDrag: true,
                             origBox: {
                               x: txt.x,
                               y: txt.y,
@@ -1999,11 +2060,13 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                         }
                         onPointerMove={handleItemPointerMove}
                         onPointerUp={(e) => finishItemGesture(e)}
-                        onPointerCancel={(e) => finishItemGesture(e)}
+                        onPointerCancel={(e) => finishItemGesture(e, { isCancel: true })}
                         style={{ touchAction: 'none' }}
-                        className="absolute -left-2.5 -top-2.5 z-30 flex h-5 w-5 cursor-grab items-center justify-center rounded-full bg-indigo-600 text-white shadow active:cursor-grabbing"
+                        className="absolute -left-5 -top-5 z-30 flex h-11 w-11 cursor-grab items-center justify-center active:cursor-grabbing lg:-left-2.5 lg:-top-2.5 lg:h-5 lg:w-5"
                       >
-                        <Move className="h-2.5 w-2.5" />
+                        <span className="flex h-5 w-5 items-center justify-center rounded-full bg-indigo-600 text-white shadow">
+                          <Move className="h-2.5 w-2.5" />
+                        </span>
                       </button>
 
                       {/* Horizontal Width Reflow Handles */}
@@ -2026,11 +2089,11 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                         }
                         onPointerMove={handleItemPointerMove}
                         onPointerUp={(e) => finishItemGesture(e)}
-                        onPointerCancel={(e) => finishItemGesture(e)}
+                        onPointerCancel={(e) => finishItemGesture(e, { isCancel: true })}
                         style={{ touchAction: 'none' }}
-                        className="absolute -left-2 top-1/2 z-30 flex h-6 w-4 -translate-y-1/2 cursor-ew-resize items-center justify-center"
+                        className="absolute -left-5 top-1/2 z-30 flex h-11 w-11 -translate-y-1/2 cursor-ew-resize items-center justify-center lg:-left-2 lg:h-6 lg:w-4"
                       >
-                        <span className="h-3.5 w-1.5 rounded-full border border-white bg-indigo-600 shadow-xs" />
+                        <span className="h-4 w-1.5 rounded-full border border-white bg-indigo-600 shadow-xs lg:h-3.5" />
                       </button>
 
                       <button
@@ -2052,11 +2115,11 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                         }
                         onPointerMove={handleItemPointerMove}
                         onPointerUp={(e) => finishItemGesture(e)}
-                        onPointerCancel={(e) => finishItemGesture(e)}
+                        onPointerCancel={(e) => finishItemGesture(e, { isCancel: true })}
                         style={{ touchAction: 'none' }}
-                        className="absolute -right-2 top-1/2 z-30 flex h-6 w-4 -translate-y-1/2 cursor-ew-resize items-center justify-center"
+                        className="absolute -right-5 top-1/2 z-30 flex h-11 w-11 -translate-y-1/2 cursor-ew-resize items-center justify-center lg:-right-2 lg:h-6 lg:w-4"
                       >
-                        <span className="h-3.5 w-1.5 rounded-full border border-white bg-indigo-600 shadow-xs" />
+                        <span className="h-4 w-1.5 rounded-full border border-white bg-indigo-600 shadow-xs lg:h-3.5" />
                       </button>
                     </>
                   )}
@@ -2095,21 +2158,29 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                   onPointerUp={(e) =>
                     finishItemGesture(e, { activateInlineTextOnClick: true })
                   }
-                  onPointerCancel={(e) => finishItemGesture(e)}
+                  onPointerCancel={(e) => finishItemGesture(e, { isCancel: true })}
                   style={{
                     left: `${item.x * 100}%`,
                     top: `${item.y * 100}%`,
                     width: `${item.width * 100}%`,
+                    minWidth:
+                      isEditing && item.width < 0.28 && stageCssSize.width < 520
+                        ? `min(28%, ${(1 - item.x) * 100}%)`
+                        : undefined,
                     minHeight: `${item.height * 100}%`,
                     backgroundColor: item.backgroundColor || 'transparent',
                     touchAction:
-                      toolMode === 'select' && !isEditing ? 'none' : 'auto',
+                      toolMode === 'select'
+                        ? isSelected && !isEditing
+                          ? 'none'
+                          : 'manipulation'
+                        : 'auto',
                     pointerEvents: toolMode === 'select' ? 'auto' : 'none',
                   }}
-                  className={`absolute z-25 rounded-[2px] ${
+                  className={`absolute rounded-[2px] ${
                     isSelected
-                      ? 'outline outline-2 outline-indigo-600/90 ring-3 ring-indigo-500/15'
-                      : 'hover:outline hover:outline-1 hover:outline-indigo-500/50'
+                      ? 'z-35 outline outline-2 outline-indigo-600/90 ring-3 ring-indigo-500/15'
+                      : 'z-25 hover:outline hover:outline-1 hover:outline-indigo-500/50'
                   }`}
                 >
                   {isEditing ? (
@@ -2177,6 +2248,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                             itemId: item.id,
                             itemCategory: 'added',
                             action: 'move',
+                            forceDrag: true,
                             origBox: {
                               x: item.x,
                               y: item.y,
@@ -2187,11 +2259,13 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                         }
                         onPointerMove={handleItemPointerMove}
                         onPointerUp={(e) => finishItemGesture(e)}
-                        onPointerCancel={(e) => finishItemGesture(e)}
+                        onPointerCancel={(e) => finishItemGesture(e, { isCancel: true })}
                         style={{ touchAction: 'none' }}
-                        className="absolute -left-2.5 -top-2.5 z-30 flex h-5 w-5 cursor-grab items-center justify-center rounded-full bg-indigo-600 text-white shadow active:cursor-grabbing"
+                        className="absolute -left-5 -top-5 z-30 flex h-11 w-11 cursor-grab items-center justify-center active:cursor-grabbing lg:-left-2.5 lg:-top-2.5 lg:h-5 lg:w-5"
                       >
-                        <Move className="h-2.5 w-2.5" />
+                        <span className="flex h-5 w-5 items-center justify-center rounded-full bg-indigo-600 text-white shadow">
+                          <Move className="h-2.5 w-2.5" />
+                        </span>
                       </button>
 
                       <button
@@ -2213,11 +2287,11 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                         }
                         onPointerMove={handleItemPointerMove}
                         onPointerUp={(e) => finishItemGesture(e)}
-                        onPointerCancel={(e) => finishItemGesture(e)}
+                        onPointerCancel={(e) => finishItemGesture(e, { isCancel: true })}
                         style={{ touchAction: 'none' }}
-                        className="absolute -right-2 top-1/2 z-30 flex h-6 w-4 -translate-y-1/2 cursor-ew-resize items-center justify-center"
+                        className="absolute -right-5 top-1/2 z-30 flex h-11 w-11 -translate-y-1/2 cursor-ew-resize items-center justify-center lg:-right-2 lg:h-6 lg:w-4"
                       >
-                        <span className="h-3.5 w-1.5 rounded-full border border-white bg-indigo-600 shadow-xs" />
+                        <span className="h-4 w-1.5 rounded-full border border-white bg-indigo-600 shadow-xs lg:h-3.5" />
                       </button>
                     </>
                   )}
@@ -2246,13 +2320,18 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                   }
                   onPointerMove={handleItemPointerMove}
                   onPointerUp={(e) => finishItemGesture(e)}
-                  onPointerCancel={(e) => finishItemGesture(e)}
+                  onPointerCancel={(e) => finishItemGesture(e, { isCancel: true })}
                   style={{
                     left: `${item.x * 100}%`,
                     top: `${item.y * 100}%`,
                     width: `${item.width * 100}%`,
                     height: `${item.height * 100}%`,
-                    touchAction: toolMode === 'select' ? 'none' : 'auto',
+                    touchAction:
+                      toolMode === 'select'
+                        ? isSelected
+                          ? 'none'
+                          : 'manipulation'
+                        : 'auto',
                     pointerEvents: toolMode === 'select' ? 'auto' : 'none',
                   }}
                   className={`absolute z-25 cursor-grab rounded-[2px] active:cursor-grabbing ${
@@ -2287,11 +2366,11 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                       }
                       onPointerMove={handleItemPointerMove}
                       onPointerUp={(e) => finishItemGesture(e)}
-                      onPointerCancel={(e) => finishItemGesture(e)}
+                      onPointerCancel={(e) => finishItemGesture(e, { isCancel: true })}
                       style={{ touchAction: 'none' }}
-                      className="absolute -bottom-3 -right-3 z-30 flex h-6 w-6 cursor-nwse-resize items-center justify-center"
+                      className="absolute -bottom-5 -right-5 z-30 flex h-11 w-11 cursor-nwse-resize items-center justify-center lg:-bottom-3 lg:-right-3 lg:h-6 lg:w-6"
                     >
-                      <span className="h-3 w-3 rounded-full border-2 border-white bg-indigo-600 shadow" />
+                      <span className="h-3.5 w-3.5 rounded-full border-2 border-white bg-indigo-600 shadow lg:h-3 lg:w-3" />
                     </button>
                   )}
                 </div>
@@ -2334,7 +2413,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                     }
                     onPointerMove={handleItemPointerMove}
                     onPointerUp={(e) => finishItemGesture(e)}
-                    onPointerCancel={(e) => finishItemGesture(e)}
+                    onPointerCancel={(e) => finishItemGesture(e, { isCancel: true })}
                     style={{
                       left: '0%',
                       top: '0%',
@@ -2381,7 +2460,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                   }
                   onPointerMove={handleItemPointerMove}
                   onPointerUp={(e) => finishItemGesture(e)}
-                  onPointerCancel={(e) => finishItemGesture(e)}
+                  onPointerCancel={(e) => finishItemGesture(e, { isCancel: true })}
                   style={{
                     left: `${item.x * 100}%`,
                     top: `${item.y * 100}%`,
@@ -2405,7 +2484,12 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                         : `${Math.max(2, item.strokeWidth)}px`,
                     borderStyle: 'solid',
                     borderRadius: item.shapeType === 'ellipse' ? '9999px' : '2px',
-                    touchAction: toolMode === 'select' ? 'none' : 'auto',
+                    touchAction:
+                      toolMode === 'select'
+                        ? isSelected
+                          ? 'none'
+                          : 'manipulation'
+                        : 'auto',
                     pointerEvents: toolMode === 'select' ? 'auto' : 'none',
                   }}
                   className={`absolute z-25 cursor-grab active:cursor-grabbing ${
@@ -2435,11 +2519,11 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                       }
                       onPointerMove={handleItemPointerMove}
                       onPointerUp={(e) => finishItemGesture(e)}
-                      onPointerCancel={(e) => finishItemGesture(e)}
+                      onPointerCancel={(e) => finishItemGesture(e, { isCancel: true })}
                       style={{ touchAction: 'none' }}
-                      className="absolute -bottom-3 -right-3 z-30 flex h-6 w-6 cursor-nwse-resize items-center justify-center"
+                      className="absolute -bottom-5 -right-5 z-30 flex h-11 w-11 cursor-nwse-resize items-center justify-center lg:-bottom-3 lg:-right-3 lg:h-6 lg:w-6"
                     >
-                      <span className="h-3 w-3 rounded-full border-2 border-white bg-indigo-600 shadow" />
+                      <span className="h-3.5 w-3.5 rounded-full border-2 border-white bg-indigo-600 shadow lg:h-3 lg:w-3" />
                     </button>
                   )}
                 </div>
@@ -2481,7 +2565,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                   }
                   onPointerMove={handleItemPointerMove}
                   onPointerUp={(e) => finishItemGesture(e)}
-                  onPointerCancel={(e) => finishItemGesture(e)}
+                  onPointerCancel={(e) => finishItemGesture(e, { isCancel: true })}
                   style={{
                     left: '0%',
                     top: '0%',
@@ -2553,7 +2637,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
             />
           )}
 
-          {/* Unclipped Contextual Formatting Popover (flips below when near top edge & clamps horizontally!) */}
+          {/* Unclipped Contextual Formatting Popover (single-row scrollable on narrow screens + 1-tap Done!) */}
           {selectedDescriptor && toolMode === 'select' && (
             <div
               data-contextual-bar="true"
@@ -2571,7 +2655,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                   : { left: '6px' }),
                 maxWidth: 'calc(100% - 12px)',
               }}
-              className="absolute z-40 flex flex-wrap items-center gap-1 rounded-xl border border-slate-200/90 bg-white/95 p-1.5 shadow-lg backdrop-blur-md dark:border-slate-700 dark:bg-slate-900/95"
+              className="no-scrollbar absolute z-40 flex items-center gap-1 overflow-x-auto rounded-xl border border-slate-200/90 bg-white/95 p-1.5 shadow-lg backdrop-blur-md lg:flex-wrap dark:border-slate-700 dark:bg-slate-900/95"
             >
               {(selectedDescriptor.category === 'existing-text' ||
                 selectedDescriptor.category === 'added-text') && (
@@ -2629,7 +2713,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                     return (
                       <>
                         {/* Segmented Font Family Selector */}
-                        <div className="flex items-center rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800">
+                        <div className="flex shrink-0 items-center rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800">
                           {(['sans', 'serif', 'mono'] as const).map((fam) => (
                             <button
                               key={fam}
@@ -2637,7 +2721,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                               aria-pressed={txtObj.fontFamily === fam}
                               data-testid={`contextual-font-${fam}`}
                               onClick={() => applyTextPatch({ fontFamily: fam })}
-                              className={`min-h-7 rounded-md px-2 text-[11px] font-semibold capitalize transition ${
+                              className={`min-h-11 min-w-11 rounded-md px-2.5 text-[11px] font-semibold capitalize transition lg:min-h-7 lg:min-w-0 lg:px-2 ${
                                 txtObj.fontFamily === fam
                                   ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-white'
                                   : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
@@ -2649,7 +2733,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                         </div>
 
                         {/* 0.1pt-Preserving Font Size Stepper */}
-                        <div className="flex items-center rounded-lg bg-slate-100 px-1 dark:bg-slate-800">
+                        <div className="flex shrink-0 items-center rounded-lg bg-slate-100 px-1 dark:bg-slate-800">
                           <button
                             type="button"
                             aria-label="Decrease font size"
@@ -2662,7 +2746,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                                 ),
                               })
                             }
-                            className="flex h-7 w-6 items-center justify-center text-slate-600 hover:text-slate-900 dark:text-slate-300"
+                            className="flex min-h-11 min-w-11 items-center justify-center text-slate-600 hover:text-slate-900 lg:h-7 lg:min-h-7 lg:w-6 lg:min-w-6 dark:text-slate-300"
                           >
                             <Minus className="h-3 w-3" />
                           </button>
@@ -2701,7 +2785,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                                   setFontSizeDraft(null);
                                 }
                               }}
-                              className="h-6 w-12 rounded bg-white px-1 text-center text-[11px] font-semibold tabular-nums text-slate-900 focus:outline-none dark:bg-slate-900 dark:text-white"
+                              className="min-h-10 w-14 rounded bg-white px-1 text-center text-base font-semibold tabular-nums text-slate-900 focus:outline-none lg:h-6 lg:min-h-6 lg:w-12 lg:text-[11px] dark:bg-slate-900 dark:text-white"
                             />
                           ) : (
                             <button
@@ -2713,7 +2797,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                                   String(Math.round(txtObj.fontSizePt * 10) / 10)
                                 )
                               }
-                              className="min-w-10 text-center text-[11px] font-semibold tabular-nums text-slate-700 hover:text-indigo-600 dark:text-slate-200 dark:hover:text-indigo-400"
+                              className="inline-flex min-h-11 min-w-11 items-center justify-center px-1 text-center text-[11px] font-semibold tabular-nums text-slate-700 hover:text-indigo-600 lg:min-h-7 lg:min-w-10 dark:text-slate-200 dark:hover:text-indigo-400"
                             >
                               {formatPtLabel(txtObj.fontSizePt)}
                             </button>
@@ -2730,7 +2814,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                                 ),
                               })
                             }
-                            className="flex h-7 w-6 items-center justify-center text-slate-600 hover:text-slate-900 dark:text-slate-300"
+                            className="flex min-h-11 min-w-11 items-center justify-center text-slate-600 hover:text-slate-900 lg:h-7 lg:min-h-7 lg:w-6 lg:min-w-6 dark:text-slate-300"
                           >
                             <Plus className="h-3 w-3" />
                           </button>
@@ -2748,7 +2832,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                               fontWeight: !txtObj.bold ? 700 : 400,
                             })
                           }
-                          className={`flex h-7 w-7 items-center justify-center rounded-lg transition ${
+                          className={`flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg transition lg:h-7 lg:min-h-7 lg:w-7 lg:min-w-7 ${
                             txtObj.bold
                               ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
                               : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200'
@@ -2763,7 +2847,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                           aria-pressed={txtObj.italic}
                           data-testid="contextual-italic-btn"
                           onClick={() => applyTextPatch({ italic: !txtObj.italic })}
-                          className={`flex h-7 w-7 items-center justify-center rounded-lg transition ${
+                          className={`flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg transition lg:h-7 lg:min-h-7 lg:w-7 lg:min-w-7 ${
                             txtObj.italic
                               ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
                               : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200'
@@ -2783,7 +2867,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                               : '#000000'
                           }
                           onChange={(e) => applyTextPatch({ textColor: e.target.value })}
-                          className="h-7 w-7 cursor-pointer rounded-lg border border-slate-200 bg-transparent p-0.5 dark:border-slate-700"
+                          className="h-11 w-11 shrink-0 cursor-pointer rounded-lg border border-slate-200 bg-transparent p-1 lg:h-7 lg:w-7 lg:p-0.5 dark:border-slate-700"
                         />
 
                         {selectedDescriptor.category === 'added-text' && (
@@ -2808,7 +2892,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                               }));
                               setSelectedId(copyId);
                             }}
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200"
+                            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 lg:h-7 lg:min-h-7 lg:w-7 lg:min-w-7 dark:bg-slate-800 dark:text-slate-200"
                           >
                             <Copy className="h-3.5 w-3.5" />
                           </button>
@@ -2825,7 +2909,7 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                   type="button"
                   data-testid="replace-pdf-image-btn"
                   onClick={() => replaceImageInputRef.current?.click()}
-                  className="inline-flex min-h-7 items-center gap-1 rounded-lg bg-slate-100 px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200"
+                  className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg bg-slate-100 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-200 lg:min-h-7 lg:px-2.5 dark:bg-slate-800 dark:text-slate-200"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
                   <span>Replace</span>
@@ -2837,9 +2921,22 @@ export const EditPdfStudio: React.FC<EditPdfStudioProps> = ({
                 aria-label="Delete selected element"
                 data-testid="contextual-delete-btn"
                 onClick={() => deleteItemById(selectedDescriptor.id)}
-                className="inline-flex min-h-7 min-w-7 items-center justify-center rounded-lg bg-rose-50 px-2 text-xs font-semibold text-rose-600 hover:bg-rose-100 dark:bg-rose-950/50 dark:text-rose-400"
+                className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg bg-rose-50 px-2 text-xs font-semibold text-rose-600 hover:bg-rose-100 lg:min-h-7 lg:min-w-7 dark:bg-rose-950/50 dark:text-rose-400"
               >
                 <Trash2 className="h-3.5 w-3.5" />
+              </button>
+
+              <button
+                type="button"
+                aria-label="Done editing element"
+                data-testid="contextual-done-btn"
+                onClick={() => {
+                  closeInlineEditor();
+                  setSelectedId(null);
+                }}
+                className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg bg-slate-900 px-2 text-xs font-semibold text-white hover:bg-slate-800 lg:hidden dark:bg-white dark:text-slate-900"
+              >
+                <Check className="h-4 w-4" />
               </button>
             </div>
           )}
