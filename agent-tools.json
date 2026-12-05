@@ -1,0 +1,1689 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "name": "OpenPDF Client-Side Agent Tool Catalog",
+  "version": "3.1.0",
+  "siteUrl": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/",
+  "executionModel": "client-side-browser",
+  "serverUploads": false,
+  "authenticationRequired": false,
+  "sdkGlobal": "window.openpdf",
+  "webMcpNamespace": "navigator.modelContext",
+  "tools": [
+    {
+      "slug": "merge-pdf",
+      "webMcpName": "openpdf_merge_pdf",
+      "name": "Merge PDF",
+      "category": "organize",
+      "description": "Combine multiple PDF documents and images into a single ordered PDF directly in your browser.",
+      "url": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/merge-pdf/",
+      "markdownUrl": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/merge-pdf/index.md",
+      "acceptedMimeTypes": [
+        "application/pdf",
+        "image/jpeg",
+        "image/png",
+        "image/webp",
+        "image/gif",
+        "image/bmp",
+        "image/tiff",
+        "image/svg+xml",
+        "image/avif",
+        "image/x-icon",
+        "image/heic"
+      ],
+      "urlDeepLinkParams": [
+        "?sample=1",
+        "?output=merged-packet"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "files"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "minItems": 1,
+            "description": "Ordered PDF or image inputs (Uint8Array, ArrayBuffer, Blob, File, base64, or data URL).",
+            "items": {
+              "type": "string"
+            }
+          },
+          "pageSize": {
+            "type": "string",
+            "enum": [
+              "fit",
+              "a4",
+              "letter",
+              "legal"
+            ],
+            "default": "fit"
+          },
+          "orientation": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "portrait",
+              "landscape"
+            ],
+            "default": "auto"
+          },
+          "outputName": {
+            "type": "string",
+            "default": "merged-document"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "tool"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "tool": {
+            "type": "string"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer"
+          },
+          "base64": {
+            "type": "string"
+          },
+          "details": {
+            "type": "object"
+          },
+          "code": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "hint": {
+            "type": "string"
+          }
+        }
+      },
+      "exampleSdkCall": "await window.openpdf.run('merge-pdf', { files: [pdfBytesA, pdfBytesB], outputName: 'combined' })",
+      "exampleCliCommand": "imgpdf merge part1.pdf part2.pdf -o combined.pdf"
+    },
+    {
+      "slug": "split-pdf",
+      "webMcpName": "openpdf_split_pdf",
+      "name": "Split PDF",
+      "category": "organize",
+      "description": "Extract custom page ranges, split every N pages, or burst a PDF into individual single-page PDFs.",
+      "url": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/split-pdf/",
+      "markdownUrl": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/split-pdf/index.md",
+      "acceptedMimeTypes": [
+        "application/pdf"
+      ],
+      "urlDeepLinkParams": [
+        "?sample=1",
+        "?ranges=1-2"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "Source PDF (Uint8Array, ArrayBuffer, Blob, File, base64, or data URL)."
+          },
+          "ranges": {
+            "type": "string",
+            "description": "1-based page range expression such as \"1-3, 5\".",
+            "default": "1"
+          },
+          "strategy": {
+            "type": "string",
+            "enum": [
+              "custom-ranges",
+              "every-n",
+              "burst"
+            ],
+            "default": "custom-ranges"
+          },
+          "everyNPages": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1
+          },
+          "mergeRanges": {
+            "type": "boolean",
+            "default": true
+          },
+          "outputName": {
+            "type": "string",
+            "default": "split-document"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "tool"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "tool": {
+            "type": "string"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer"
+          },
+          "base64": {
+            "type": "string"
+          },
+          "details": {
+            "type": "object"
+          },
+          "code": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "hint": {
+            "type": "string"
+          }
+        }
+      },
+      "exampleSdkCall": "await window.openpdf.run('split-pdf', { file: pdfBytes, ranges: '1-2', mergeRanges: true })",
+      "exampleCliCommand": "imgpdf split input.pdf --pages \"1-3,5\" -o extracted.pdf"
+    },
+    {
+      "slug": "organise-pdf",
+      "webMcpName": "openpdf_organise_pdf",
+      "name": "Organise PDF",
+      "category": "organize",
+      "description": "Visually reorder, duplicate, rotate, delete, insert blank pages, and mix pages across PDFs with drag-and-drop thumbnails.",
+      "url": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/organise-pdf/",
+      "markdownUrl": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/organise-pdf/index.md",
+      "acceptedMimeTypes": [
+        "application/pdf",
+        "image/jpeg",
+        "image/png",
+        "image/webp",
+        "image/gif",
+        "image/bmp",
+        "image/tiff",
+        "image/svg+xml",
+        "image/avif",
+        "image/x-icon",
+        "image/heic"
+      ],
+      "urlDeepLinkParams": [
+        "?sample=1"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "Source PDF document."
+          },
+          "pageOrder": {
+            "type": "array",
+            "description": "1-based page numbers in desired output order (can repeat to duplicate or omit to delete).",
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "rotations": {
+            "type": "object",
+            "description": "Map of 0-based output page index to orthogonal rotation delta (90, 180, 270)."
+          },
+          "outputName": {
+            "type": "string",
+            "default": "organised-document"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "tool"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "tool": {
+            "type": "string"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer"
+          },
+          "base64": {
+            "type": "string"
+          },
+          "details": {
+            "type": "object"
+          },
+          "code": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "hint": {
+            "type": "string"
+          }
+        }
+      },
+      "exampleSdkCall": "await window.openpdf.run('organise-pdf', { file: pdfBytes, pageOrder: [2, 1] })",
+      "exampleCliCommand": "imgpdf merge reordered1.pdf reordered2.pdf -o organised.pdf"
+    },
+    {
+      "slug": "jpg-to-pdf",
+      "webMcpName": "openpdf_jpg_to_pdf",
+      "name": "JPG to PDF",
+      "category": "convert",
+      "description": "Convert JPG, PNG, WebP, GIF, BMP, TIFF, SVG, AVIF, and ICO images into clean, print-ready PDF documents.",
+      "url": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/jpg-to-pdf/",
+      "markdownUrl": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/jpg-to-pdf/index.md",
+      "acceptedMimeTypes": [
+        "image/jpeg",
+        "image/png",
+        "image/webp",
+        "image/gif",
+        "image/bmp",
+        "image/tiff",
+        "image/svg+xml",
+        "image/avif",
+        "image/x-icon",
+        "image/heic"
+      ],
+      "urlDeepLinkParams": [
+        "?sample=1",
+        "?pageSize=a4"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "images"
+        ],
+        "properties": {
+          "images": {
+            "type": "array",
+            "minItems": 1,
+            "description": "Image inputs in JPG, PNG, WebP, GIF, BMP, TIFF, SVG, AVIF, or ICO format.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "pageSize": {
+            "type": "string",
+            "enum": [
+              "a4",
+              "letter",
+              "legal",
+              "fit"
+            ],
+            "default": "a4"
+          },
+          "orientation": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "portrait",
+              "landscape"
+            ],
+            "default": "auto"
+          },
+          "marginPreset": {
+            "type": "string",
+            "enum": [
+              "none",
+              "small",
+              "medium",
+              "large"
+            ],
+            "default": "small"
+          },
+          "backgroundColor": {
+            "type": "string",
+            "default": "#ffffff"
+          },
+          "outputName": {
+            "type": "string",
+            "default": "images-to-pdf"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "tool"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "tool": {
+            "type": "string"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer"
+          },
+          "base64": {
+            "type": "string"
+          },
+          "details": {
+            "type": "object"
+          },
+          "code": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "hint": {
+            "type": "string"
+          }
+        }
+      },
+      "exampleSdkCall": "await window.openpdf.run('jpg-to-pdf', { images: [pngBytes], pageSize: 'a4' })",
+      "exampleCliCommand": "imgpdf img2pdf scan1.jpg scan2.png --page-size a4 -o scans.pdf"
+    },
+    {
+      "slug": "pdf-to-jpg",
+      "webMcpName": "openpdf_pdf_to_jpg",
+      "name": "PDF to JPG",
+      "category": "convert",
+      "description": "Render PDF pages into high-resolution JPG, PNG, WebP, or BMP images at 72, 150, or 300 DPI.",
+      "url": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/pdf-to-jpg/",
+      "markdownUrl": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/pdf-to-jpg/index.md",
+      "acceptedMimeTypes": [
+        "application/pdf"
+      ],
+      "urlDeepLinkParams": [
+        "?sample=1",
+        "?dpi=300",
+        "?format=png"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "Source PDF document."
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "jpg",
+              "jpeg",
+              "png",
+              "webp",
+              "bmp"
+            ],
+            "default": "jpg"
+          },
+          "dpi": {
+            "type": "integer",
+            "enum": [
+              72,
+              150,
+              300
+            ],
+            "default": 150
+          },
+          "quality": {
+            "type": "number",
+            "minimum": 0.1,
+            "maximum": 1,
+            "default": 0.92
+          },
+          "ranges": {
+            "type": "string",
+            "description": "Optional 1-based page filter (e.g. \"1-3\")."
+          },
+          "outputName": {
+            "type": "string",
+            "default": "pdf-pages"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "tool"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "tool": {
+            "type": "string"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer"
+          },
+          "base64": {
+            "type": "string"
+          },
+          "details": {
+            "type": "object"
+          },
+          "code": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "hint": {
+            "type": "string"
+          }
+        }
+      },
+      "exampleSdkCall": "await window.openpdf.run('pdf-to-jpg', { file: pdfBytes, dpi: 300, format: 'png' })",
+      "exampleCliCommand": "imgpdf pdf2img input.pdf --format png --dpi 300 -o ./pages/"
+    },
+    {
+      "slug": "compress-pdf",
+      "webMcpName": "openpdf_compress_pdf",
+      "name": "Compress PDF",
+      "category": "optimize-security",
+      "description": "Shrink PDF file size with Extreme, Recommended, or Lossless object-stream compression right on your device.",
+      "url": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/compress-pdf/",
+      "markdownUrl": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/compress-pdf/index.md",
+      "acceptedMimeTypes": [
+        "application/pdf"
+      ],
+      "urlDeepLinkParams": [
+        "?sample=1",
+        "?level=extreme"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "Source PDF document."
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "lossless",
+              "recommended",
+              "extreme"
+            ],
+            "default": "recommended"
+          },
+          "outputName": {
+            "type": "string",
+            "default": "compressed"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "tool"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "tool": {
+            "type": "string"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer"
+          },
+          "base64": {
+            "type": "string"
+          },
+          "details": {
+            "type": "object"
+          },
+          "code": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "hint": {
+            "type": "string"
+          }
+        }
+      },
+      "exampleSdkCall": "await window.openpdf.run('compress-pdf', { file: pdfBytes, level: 'recommended' })",
+      "exampleCliCommand": "imgpdf info input.pdf"
+    },
+    {
+      "slug": "unlock-pdf",
+      "webMcpName": "openpdf_unlock_pdf",
+      "name": "Unlock PDF",
+      "category": "optimize-security",
+      "description": "Remove PDF owner printing/copying restrictions or unlock password-protected PDFs you have the password for.",
+      "url": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/unlock-pdf/",
+      "markdownUrl": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/unlock-pdf/index.md",
+      "acceptedMimeTypes": [
+        "application/pdf"
+      ],
+      "urlDeepLinkParams": [
+        "?sample=1"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "Source PDF document."
+          },
+          "password": {
+            "type": "string",
+            "default": "",
+            "description": "Optional user open password."
+          },
+          "outputName": {
+            "type": "string",
+            "default": "unlocked"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "tool"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "tool": {
+            "type": "string"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer"
+          },
+          "base64": {
+            "type": "string"
+          },
+          "details": {
+            "type": "object"
+          },
+          "code": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "hint": {
+            "type": "string"
+          }
+        }
+      },
+      "exampleSdkCall": "await window.openpdf.run('unlock-pdf', { file: pdfBytes, password: '' })",
+      "exampleCliCommand": "imgpdf info unlocked.pdf"
+    },
+    {
+      "slug": "pdf-scanner",
+      "webMcpName": "openpdf_pdf_scanner",
+      "name": "PDF Scanner",
+      "category": "convert",
+      "description": "Scan paper documents with your phone or laptop camera and apply Magic Color or adaptive B&W document enhancement.",
+      "url": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/pdf-scanner/",
+      "markdownUrl": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/pdf-scanner/index.md",
+      "acceptedMimeTypes": [
+        "image/jpeg",
+        "image/png",
+        "image/webp",
+        "image/gif",
+        "image/bmp",
+        "image/tiff",
+        "image/svg+xml",
+        "image/avif",
+        "image/x-icon",
+        "image/heic"
+      ],
+      "urlDeepLinkParams": [
+        "?sample=1",
+        "?filter=bw-document"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "images"
+        ],
+        "properties": {
+          "images": {
+            "type": "array",
+            "minItems": 1,
+            "description": "Camera or photo scan images to enhance and pack into a PDF.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "filter": {
+            "type": "string",
+            "enum": [
+              "bw-document",
+              "magic-color",
+              "grayscale",
+              "original"
+            ],
+            "default": "bw-document"
+          },
+          "outputName": {
+            "type": "string",
+            "default": "scanned-document"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "tool"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "tool": {
+            "type": "string"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer"
+          },
+          "base64": {
+            "type": "string"
+          },
+          "details": {
+            "type": "object"
+          },
+          "code": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "hint": {
+            "type": "string"
+          }
+        }
+      },
+      "exampleSdkCall": "await window.openpdf.run('pdf-scanner', { images: [photoPng], filter: 'bw-document' })",
+      "exampleCliCommand": "imgpdf img2pdf camera-photo.jpg --page-size a4 -o scanned.pdf"
+    },
+    {
+      "slug": "edit-pdf",
+      "webMcpName": "openpdf_edit_pdf",
+      "name": "Edit PDF",
+      "category": "edit-sign",
+      "description": "Add text boxes, highlights, rectangles, ellipses, lines, freehand ink drawings, and image stamps onto any PDF page.",
+      "url": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/edit-pdf/",
+      "markdownUrl": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/edit-pdf/index.md",
+      "acceptedMimeTypes": [
+        "application/pdf"
+      ],
+      "urlDeepLinkParams": [
+        "?sample=1"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "Source PDF document."
+          },
+          "annotations": {
+            "type": "array",
+            "description": "Normalized (0..1) text, highlighter, rectangle, ellipse, line, pen, or image annotations.",
+            "items": {
+              "type": "object"
+            }
+          },
+          "replacements": {
+            "type": "array",
+            "description": "Optional find/replace pairs automatically matched against inspected PDF text blocks.",
+            "items": {
+              "type": "object",
+              "required": [
+                "find",
+                "replace"
+              ],
+              "properties": {
+                "find": {
+                  "type": "string"
+                },
+                "replace": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "outputName": {
+            "type": "string",
+            "default": "edited-document"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "tool"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "tool": {
+            "type": "string"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer"
+          },
+          "base64": {
+            "type": "string"
+          },
+          "details": {
+            "type": "object"
+          },
+          "code": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "hint": {
+            "type": "string"
+          }
+        }
+      },
+      "exampleSdkCall": "await window.openpdf.run('edit-pdf', { file: pdfBytes, annotations: [{ kind: 'text', pageIndex: 0, x: 0.1, y: 0.1, text: 'Approved', colorHex: '#dc2626' }] })",
+      "exampleCliCommand": "imgpdf stamp input.pdf --watermark \"APPROVED\" -o edited.pdf"
+    },
+    {
+      "slug": "sign-pdf",
+      "webMcpName": "openpdf_sign_pdf",
+      "name": "Sign PDF",
+      "category": "edit-sign",
+      "description": "Draw, type, or upload your signature and initials, add signer name and date stamps, and place them visually on any PDF page.",
+      "url": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/sign-pdf/",
+      "markdownUrl": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/sign-pdf/index.md",
+      "acceptedMimeTypes": [
+        "application/pdf"
+      ],
+      "urlDeepLinkParams": [
+        "?sample=1"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "Source PDF document."
+          },
+          "signatures": {
+            "type": "array",
+            "description": "Signature placements with normalized x, y, width, height and pngBytes.",
+            "items": {
+              "type": "object"
+            }
+          },
+          "signerName": {
+            "type": "string",
+            "description": "Typed signer name (renders signature stamp automatically if signatures omitted)."
+          },
+          "dateText": {
+            "type": "string",
+            "description": "Optional date caption stamped under the signature."
+          },
+          "applyToAllPages": {
+            "type": "boolean",
+            "default": false
+          },
+          "outputName": {
+            "type": "string",
+            "default": "signed-document"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "tool"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "tool": {
+            "type": "string"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer"
+          },
+          "base64": {
+            "type": "string"
+          },
+          "details": {
+            "type": "object"
+          },
+          "code": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "hint": {
+            "type": "string"
+          }
+        }
+      },
+      "exampleSdkCall": "await window.openpdf.run('sign-pdf', { file: pdfBytes, signerName: 'Alex Rivera', dateText: '2026-11-29' })",
+      "exampleCliCommand": "imgpdf stamp contract.pdf --watermark \"Signed: Alex Rivera\" -o signed.pdf"
+    },
+    {
+      "slug": "page-numbers",
+      "webMcpName": "openpdf_page_numbers",
+      "name": "Add Page Numbers",
+      "category": "edit-sign",
+      "description": "Stamp customizable header or footer page numbers (1, Page 1 of N, Roman numerals) with cover-page skipping.",
+      "url": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/page-numbers/",
+      "markdownUrl": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/page-numbers/index.md",
+      "acceptedMimeTypes": [
+        "application/pdf"
+      ],
+      "urlDeepLinkParams": [
+        "?sample=1",
+        "?position=bottom-right",
+        "?format=page-n-of-total"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "Source PDF document."
+          },
+          "position": {
+            "type": "string",
+            "enum": [
+              "bottom-center",
+              "bottom-right",
+              "bottom-left",
+              "top-center",
+              "top-right",
+              "top-left"
+            ],
+            "default": "bottom-center"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "page-n-of-total",
+              "page-x-of-n",
+              "n-slash-total",
+              "page-n",
+              "n",
+              "roman-lower",
+              "roman-upper"
+            ],
+            "default": "page-n-of-total"
+          },
+          "startPage": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1
+          },
+          "startNumber": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1
+          },
+          "fontSize": {
+            "type": "number",
+            "default": 11
+          },
+          "color": {
+            "type": "string",
+            "default": "#1e293b"
+          },
+          "outputName": {
+            "type": "string",
+            "default": "numbered-document"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "tool"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "tool": {
+            "type": "string"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer"
+          },
+          "base64": {
+            "type": "string"
+          },
+          "details": {
+            "type": "object"
+          },
+          "code": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "hint": {
+            "type": "string"
+          }
+        }
+      },
+      "exampleSdkCall": "await window.openpdf.run('page-numbers', { file: pdfBytes, position: 'bottom-center', format: 'page-n-of-total' })",
+      "exampleCliCommand": "imgpdf stamp input.pdf --page-numbers bottom-center -o numbered.pdf"
+    },
+    {
+      "slug": "watermark-pdf",
+      "webMcpName": "openpdf_watermark_pdf",
+      "name": "Add Watermark",
+      "category": "edit-sign",
+      "description": "Stamp translucent diagonal, corner, centered, or tiled mosaic text and logo image watermarks across PDF pages.",
+      "url": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/watermark-pdf/",
+      "markdownUrl": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/watermark-pdf/index.md",
+      "acceptedMimeTypes": [
+        "application/pdf"
+      ],
+      "urlDeepLinkParams": [
+        "?sample=1",
+        "?watermark=CONFIDENTIAL",
+        "?position=tiled",
+        "?angle=35"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "Source PDF document."
+          },
+          "text": {
+            "type": "string",
+            "default": "CONFIDENTIAL",
+            "description": "Watermark text to stamp."
+          },
+          "imageBytes": {
+            "type": "string",
+            "description": "Optional PNG/JPG watermark logo (base64, data URL, or Uint8Array)."
+          },
+          "placement": {
+            "type": "string",
+            "enum": [
+              "center",
+              "diagonal",
+              "tiled",
+              "tile",
+              "top-left",
+              "top-center",
+              "top-right",
+              "middle-left",
+              "middle-right",
+              "bottom-left",
+              "bottom-center",
+              "bottom-right"
+            ],
+            "default": "center"
+          },
+          "opacity": {
+            "type": "number",
+            "minimum": 0.05,
+            "maximum": 1,
+            "default": 0.24
+          },
+          "rotationDeg": {
+            "type": "number",
+            "default": 35
+          },
+          "fontSize": {
+            "type": "number",
+            "default": 44
+          },
+          "color": {
+            "type": "string",
+            "default": "#dc2626"
+          },
+          "outputName": {
+            "type": "string",
+            "default": "watermarked-document"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "tool"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "tool": {
+            "type": "string"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer"
+          },
+          "base64": {
+            "type": "string"
+          },
+          "details": {
+            "type": "object"
+          },
+          "code": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "hint": {
+            "type": "string"
+          }
+        }
+      },
+      "exampleSdkCall": "await window.openpdf.run('watermark-pdf', { file: pdfBytes, text: 'CONFIDENTIAL', placement: 'center', opacity: 0.24 })",
+      "exampleCliCommand": "imgpdf stamp input.pdf --watermark \"CONFIDENTIAL\" -o watermarked.pdf"
+    },
+    {
+      "slug": "crop-pdf",
+      "webMcpName": "openpdf_crop_pdf",
+      "name": "Crop PDF",
+      "category": "organize",
+      "description": "Interactive visual crop box + percentage/point margin trim applied losslessly across all, odd, even, or current pages.",
+      "url": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/crop-pdf/",
+      "markdownUrl": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/crop-pdf/index.md",
+      "acceptedMimeTypes": [
+        "application/pdf"
+      ],
+      "urlDeepLinkParams": [
+        "?sample=1",
+        "?margin=10"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "Source PDF document."
+          },
+          "top": {
+            "type": "number",
+            "minimum": 0,
+            "default": 8
+          },
+          "right": {
+            "type": "number",
+            "minimum": 0,
+            "default": 8
+          },
+          "bottom": {
+            "type": "number",
+            "minimum": 0,
+            "default": 8
+          },
+          "left": {
+            "type": "number",
+            "minimum": 0,
+            "default": 8
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "percent",
+              "pt",
+              "mm",
+              "fraction"
+            ],
+            "default": "percent"
+          },
+          "targetPages": {
+            "type": "string",
+            "enum": [
+              "all",
+              "odd",
+              "even"
+            ],
+            "default": "all"
+          },
+          "outputName": {
+            "type": "string",
+            "default": "cropped-document"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "tool"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "tool": {
+            "type": "string"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer"
+          },
+          "base64": {
+            "type": "string"
+          },
+          "details": {
+            "type": "object"
+          },
+          "code": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "hint": {
+            "type": "string"
+          }
+        }
+      },
+      "exampleSdkCall": "await window.openpdf.run('crop-pdf', { file: pdfBytes, top: 8, right: 8, bottom: 8, left: 8, unit: 'percent' })",
+      "exampleCliCommand": "imgpdf info cropped.pdf"
+    },
+    {
+      "slug": "rotate-pdf",
+      "webMcpName": "openpdf_rotate_pdf",
+      "name": "Rotate PDF",
+      "category": "organize",
+      "description": "Rotate all pages, even/odd pages, portrait/landscape pages, or individual pages by 90° or 180° losslessly.",
+      "url": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/rotate-pdf/",
+      "markdownUrl": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/rotate-pdf/index.md",
+      "acceptedMimeTypes": [
+        "application/pdf"
+      ],
+      "urlDeepLinkParams": [
+        "?sample=1",
+        "?angle=90"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "Source PDF document."
+          },
+          "angle": {
+            "type": "integer",
+            "enum": [
+              90,
+              180,
+              270,
+              -90
+            ],
+            "default": 90
+          },
+          "target": {
+            "type": "string",
+            "enum": [
+              "all",
+              "even",
+              "odd",
+              "portrait",
+              "landscape"
+            ],
+            "default": "all"
+          },
+          "outputName": {
+            "type": "string",
+            "default": "rotated-document"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "tool"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "tool": {
+            "type": "string"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer"
+          },
+          "base64": {
+            "type": "string"
+          },
+          "details": {
+            "type": "object"
+          },
+          "code": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "hint": {
+            "type": "string"
+          }
+        }
+      },
+      "exampleSdkCall": "await window.openpdf.run('rotate-pdf', { file: pdfBytes, angle: 90, target: 'all' })",
+      "exampleCliCommand": "imgpdf rotate input.pdf --angle 90 -o rotated.pdf"
+    },
+    {
+      "slug": "html-to-pdf",
+      "webMcpName": "openpdf_html_to_pdf",
+      "name": "HTML to PDF",
+      "category": "convert",
+      "description": "Split HTML code editor + sandboxed live preview, built-in templates, and multi-page vector PDF export.",
+      "url": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/html-to-pdf/",
+      "markdownUrl": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/html-to-pdf/index.md",
+      "acceptedMimeTypes": [
+        "text/html",
+        "text/plain"
+      ],
+      "urlDeepLinkParams": [
+        "?sample=1",
+        "?pageSize=a4"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "html"
+        ],
+        "properties": {
+          "html": {
+            "type": "string",
+            "description": "HTML document or fragment string to render into vector PDF."
+          },
+          "pageSize": {
+            "type": "string",
+            "enum": [
+              "a4",
+              "letter"
+            ],
+            "default": "a4"
+          },
+          "orientation": {
+            "type": "string",
+            "enum": [
+              "portrait",
+              "landscape"
+            ],
+            "default": "portrait"
+          },
+          "marginPt": {
+            "type": "number",
+            "default": 44
+          },
+          "title": {
+            "type": "string"
+          },
+          "outputName": {
+            "type": "string",
+            "default": "html-document"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "tool"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "tool": {
+            "type": "string"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer"
+          },
+          "base64": {
+            "type": "string"
+          },
+          "details": {
+            "type": "object"
+          },
+          "code": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "hint": {
+            "type": "string"
+          }
+        }
+      },
+      "exampleSdkCall": "await window.openpdf.run('html-to-pdf', { html: '<h1>Invoice #104</h1><p>Paid in full.</p>', pageSize: 'a4' })",
+      "exampleCliCommand": "imgpdf info report.pdf"
+    },
+    {
+      "slug": "redact-pdf",
+      "webMcpName": "openpdf_redact_pdf",
+      "name": "Redact PDF",
+      "category": "optimize-security",
+      "description": "Search & 1-click PII Regex Redact (Email, Phone, SSN, Card) + visual redaction boxes with permanent bitmap flattening and metadata scrubbing.",
+      "url": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/redact-pdf/",
+      "markdownUrl": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/redact-pdf/index.md",
+      "acceptedMimeTypes": [
+        "application/pdf"
+      ],
+      "urlDeepLinkParams": [
+        "?sample=1",
+        "?search=CONFIDENTIAL"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "Source PDF document."
+          },
+          "search": {
+            "type": "string",
+            "description": "Literal or regex pattern to locate and irreversibly burn out."
+          },
+          "useRegex": {
+            "type": "boolean",
+            "default": false
+          },
+          "caseSensitive": {
+            "type": "boolean",
+            "default": false
+          },
+          "redactions": {
+            "type": "array",
+            "description": "Explicit normalized (0..1) redaction boxes { pageIndex, x, y, width, height }.",
+            "items": {
+              "type": "object"
+            }
+          },
+          "dpi": {
+            "type": "integer",
+            "default": 200
+          },
+          "outputName": {
+            "type": "string",
+            "default": "redacted-document"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "tool"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "tool": {
+            "type": "string"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer"
+          },
+          "base64": {
+            "type": "string"
+          },
+          "details": {
+            "type": "object"
+          },
+          "code": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "hint": {
+            "type": "string"
+          }
+        }
+      },
+      "exampleSdkCall": "await window.openpdf.run('redact-pdf', { file: pdfBytes, search: 'CONFIDENTIAL' })",
+      "exampleCliCommand": "imgpdf info redacted.pdf"
+    },
+    {
+      "slug": "compare-pdf",
+      "webMcpName": "openpdf_compare_pdf",
+      "name": "Compare PDF",
+      "category": "edit-sign",
+      "description": "Compare two PDF versions side-by-side with visual magenta pixel-diff overlays, line-level text diffs, and downloadable Comparison Report PDFs.",
+      "url": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/compare-pdf/",
+      "markdownUrl": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/compare-pdf/index.md",
+      "acceptedMimeTypes": [
+        "application/pdf"
+      ],
+      "urlDeepLinkParams": [
+        "?sample=1"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "fileA",
+          "fileB"
+        ],
+        "properties": {
+          "fileA": {
+            "type": "string",
+            "description": "Baseline PDF (Document A)."
+          },
+          "fileB": {
+            "type": "string",
+            "description": "Revised PDF (Document B)."
+          },
+          "outputName": {
+            "type": "string",
+            "default": "comparison-report"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "tool"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "tool": {
+            "type": "string"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer"
+          },
+          "base64": {
+            "type": "string"
+          },
+          "details": {
+            "type": "object"
+          },
+          "code": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "hint": {
+            "type": "string"
+          }
+        }
+      },
+      "exampleSdkCall": "await window.openpdf.run('compare-pdf', { fileA: pdfBytesV1, fileB: pdfBytesV2 })",
+      "exampleCliCommand": "imgpdf info v1.pdf && imgpdf info v2.pdf"
+    }
+  ]
+}

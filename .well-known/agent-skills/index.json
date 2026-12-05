@@ -1,0 +1,12 @@
+{
+  "$schema": "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
+  "skills": [
+    {
+      "name": "openpdf",
+      "type": "skill-md",
+      "description": "Use OpenPDF when asked to inspect, merge, split, convert, compress, unlock, edit, sign, watermark, crop, rotate, permanently redact, or compare PDFs and images 100% client-side via window.openpdf, WebMCP, URL deep-links, or imgpdf CLI.",
+      "url": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/.well-known/agent-skills/openpdf/SKILL.md",
+      "digest": "sha256:60d0c6ab999f07af3c99fc46d7ad48add38af679496bdd14024761db07ea9695"
+    }
+  ]
+}
