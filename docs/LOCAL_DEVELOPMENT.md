@@ -1,7 +1,7 @@
 # Local Development & Full-Stack Setup Guide (`OpenPDF` Web Studio + `imgpdf` CLI)
 
 > **Live Web App (GitHub Pages):** [https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/)  
-> **Related Docs:** [README](../README.md) · [Agent Guide (`AGENTS.md`)](../AGENTS.md) · [Web Studio (`WEB_STUDIO.md`)](./WEB_STUDIO.md) · [Offline PWA (`PWA_OFFLINE.md`)](./PWA_OFFLINE.md) · [Agent-First Design (`AGENTIC_DESIGN.md`)](./AGENTIC_DESIGN.md) · [SEO Strategy (`SEO_STRATEGY.md`)](./SEO_STRATEGY.md) · [Mobile UX (`MOBILE_UX.md`)](./MOBILE_UX.md) · [CLI Reference (`CLI.md`)](./CLI.md) · [Architecture (`ARCHITECTURE.md`)](./ARCHITECTURE.md) · [Testing (`TESTING.md`)](./TESTING.md) · [Fuzz Testing (`FUZZ_TESTING.md`)](./FUZZ_TESTING.md) · [User Journeys (`USER_JOURNEYS.md`)](./USER_JOURNEYS.md)
+> **Related Docs:** [README](../README.md) · [Tech Stack (`TECH_STACK.md`)](./TECH_STACK.md) · [Agent Guide (`AGENTS.md`)](../AGENTS.md) · [Web Studio (`WEB_STUDIO.md`)](./WEB_STUDIO.md) · [Offline PWA (`PWA_OFFLINE.md`)](./PWA_OFFLINE.md) · [Agent-First Design (`AGENTIC_DESIGN.md`)](./AGENTIC_DESIGN.md) · [SEO Strategy (`SEO_STRATEGY.md`)](./SEO_STRATEGY.md) · [Mobile UX (`MOBILE_UX.md`)](./MOBILE_UX.md) · [CLI Reference (`CLI.md`)](./CLI.md) · [Architecture (`ARCHITECTURE.md`)](./ARCHITECTURE.md) · [Testing (`TESTING.md`)](./TESTING.md) · [Fuzz Testing (`FUZZ_TESTING.md`)](./FUZZ_TESTING.md) · [User Journeys (`USER_JOURNEYS.md`)](./USER_JOURNEYS.md)
 
 ---
 

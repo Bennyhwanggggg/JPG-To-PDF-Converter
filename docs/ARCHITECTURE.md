@@ -2,7 +2,7 @@
 
 > **Document Status:** Approved (OpenPDF v3.6 Architecture — 17 Browser Tools + Direct WYSIWYG Edit & Sign + 100% Offline PWA + Default GitHub Pages + Agentic SDK + Static Pre-Rendering + CLI)  
 > **Brand & Live Web App:** **OpenPDF** ([https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/))  
-> **Related Docs:** [Local Development (`LOCAL_DEVELOPMENT.md`)](./LOCAL_DEVELOPMENT.md) · [Web Studio (`WEB_STUDIO.md`)](./WEB_STUDIO.md) · [Offline PWA (`PWA_OFFLINE.md`)](./PWA_OFFLINE.md) · [Agent-First Design (`AGENTIC_DESIGN.md`)](./AGENTIC_DESIGN.md) · [SEO Strategy (`SEO_STRATEGY.md`)](./SEO_STRATEGY.md) · [CLI Reference (`CLI.md`)](./CLI.md) · [Product Requirements (`PRD.md`)](./PRD.md) · [Competitive Research (`COMPETITIVE_RESEARCH.md`)](./COMPETITIVE_RESEARCH.md) · [Mobile & Responsive UX (`MOBILE_UX.md`)](./MOBILE_UX.md) · [Testing Strategy (`TESTING.md`)](./TESTING.md) · [Changelog (`CHANGELOG.md`)](./CHANGELOG.md)
+> **Related Docs:** [Tech Stack (`TECH_STACK.md`)](./TECH_STACK.md) · [Local Development (`LOCAL_DEVELOPMENT.md`)](./LOCAL_DEVELOPMENT.md) · [Web Studio (`WEB_STUDIO.md`)](./WEB_STUDIO.md) · [Offline PWA (`PWA_OFFLINE.md`)](./PWA_OFFLINE.md) · [Agent-First Design (`AGENTIC_DESIGN.md`)](./AGENTIC_DESIGN.md) · [SEO Strategy (`SEO_STRATEGY.md`)](./SEO_STRATEGY.md) · [CLI Reference (`CLI.md`)](./CLI.md) · [Product Requirements (`PRD.md`)](./PRD.md) · [Competitive Research (`COMPETITIVE_RESEARCH.md`)](./COMPETITIVE_RESEARCH.md) · [Mobile & Responsive UX (`MOBILE_UX.md`)](./MOBILE_UX.md) · [Testing Strategy (`TESTING.md`)](./TESTING.md) · [Changelog (`CHANGELOG.md`)](./CHANGELOG.md)
 
 ---
 
@@ -45,6 +45,20 @@ flowchart TB
     GH -->|"VITE_BASE_PATH=/JPG-To-PDF-Converter/<br/>+ 18 HTML Routes + llms.txt + .well-known/ (no CNAME)"| PAGES["Default GitHub Pages CDN<br/>https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/"]
     PAGES -->|"Static HTML (200 OK) + .md Twins + JS/CSS/Worker<br/>+ sitemap.xml / robots.txt / agent-tools.json"| BrowserExec
 ```
+
+### 1.1 Tech Stack at a Glance
+
+> **Complete Deep-Dive Reference:** See **[Tech Stack & Runtime Architecture Guide (`docs/TECH_STACK.md`)](./TECH_STACK.md)** for exact dependency versions, runtime pins, custom SVG & Mermaid pipeline diagrams ([`./assets/tech-stack-layers.svg`](./assets/tech-stack-layers.svg), [`./assets/client-pdf-pipeline.svg`](./assets/client-pdf-pipeline.svg), [`./assets/testing-cicd-pipeline.svg`](./assets/testing-cicd-pipeline.svg)), and the full 17-tool vector vs. raster vs. hybrid decision matrix.
+
+![OpenPDF Full-Stack Technology & Execution Architecture](./assets/tech-stack-layers.svg)
+
+| Layer | Core Stack & Pins | Boundary & Role |
+| :--- | :--- | :--- |
+| **Web Studio UI & Build** | `React ^19.0.0`, `TypeScript ^5.7.3`, `Vite ^6.2.0`, `Tailwind CSS ^4.0.9`, `lucide-react ^0.475.0` (Node `22`) | Calm zero-footer SPA, 18 static HTML + `.md` routes, `< lg` safe-area docks & `>= lg` inspector |
+| **Client PDF & Image Engines** | `pdf-lib ^1.17.1`, `pdfjs-dist ^4.10.38` (`pdf.worker`), `utif ^3.1.0`, `jszip ^3.10.1`, `<canvas>`, pure-TS codecs | 100% in-memory vector mutations, WYSIWYG edit/sign, local RC4/AES unlock, permanent bitmap redaction |
+| **Offline PWA & Agent Surface** | `sw.js` (SHA-256 precache), `manifest.webmanifest`, `launchQueue`, `window.openpdf`, WebMCP, `llms.txt`, `openapi.json` | 100% offline execution, OS **Open With**, iOS Share Sheet, and 1-call headless agent invocation |
+| **Python CLI & Library** | `Python >=3.10` (pin `3.12`), PEP 723 (`uv run main.py`), `Pillow >=10.3.0`, `pypdf >=4.2.0`, `PyMuPDF >=1.24,<2.0`, `pillow-heif >=0.16.0` | Stdlib-only fast CLI + non-destructive local `img2pdf`, `pdf2img`, `merge`, `split`, `rotate`, `info --json` |
+| **DX, Quality & Hosting** | Root `run-web.mjs` / `start.sh` / `Makefile`, `pytest >=8.0`, `Vitest ^3.0.7`, `Playwright ^1.51.0` (`chromium` + `webkit`), GitHub Pages OIDC | 1-command startup, seeded PRNG fuzzing, 458-state mobile regression gate, and zero-`CNAME` static CDN |
 
 ---
 

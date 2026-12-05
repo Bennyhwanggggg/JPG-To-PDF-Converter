@@ -33,7 +33,7 @@ npm run preview    # or: ./start.sh preview  |  make preview
 ./start.sh cli --help
 ```
 
-*(Zero `.env` files, secrets, or backend services required; Node `22` & Python `3.12` pinned in `.nvmrc`, `.node-version`, and `.python-version`. See [`docs/LOCAL_DEVELOPMENT.md`](docs/LOCAL_DEVELOPMENT.md).)*
+*(Zero `.env` files, secrets, or backend services required; Node `22` & Python `3.12` pinned in `.nvmrc`, `.node-version`, and `.python-version`. See [`docs/TECH_STACK.md`](docs/TECH_STACK.md) and [`docs/LOCAL_DEVELOPMENT.md`](docs/LOCAL_DEVELOPMENT.md).)*
 
 ---
 
@@ -75,6 +75,7 @@ VITE_BASE_PATH=/JPG-To-PDF-Converter/ CI=true npm run test:mobile
 ## 4. Documentation Map
 
 - [Root README (`README.md`)](README.md)
+- [Tech Stack & Runtime Architecture (`docs/TECH_STACK.md`)](docs/TECH_STACK.md)
 - [One-Command Local Development (`docs/LOCAL_DEVELOPMENT.md`)](docs/LOCAL_DEVELOPMENT.md)
 - [Web Studio Architecture (`docs/WEB_STUDIO.md`)](docs/WEB_STUDIO.md)
 - [Offline PWA & Service Worker (`docs/PWA_OFFLINE.md`)](docs/PWA_OFFLINE.md)
