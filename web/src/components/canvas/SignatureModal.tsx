@@ -362,7 +362,7 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
               aria-selected={active}
               data-testid={item.testId}
               onClick={() => handleTabSwitch(item.id)}
-              className={`flex min-h-9 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-semibold transition ${
+              className={`flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-semibold transition lg:min-h-9 ${
                 active
                   ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-white'
                   : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
@@ -388,14 +388,14 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
                   title={c.label}
                   data-testid={`sig-color-${c.id}`}
                   onClick={() => setInkColor(c.hex)}
-                  className={`flex h-7 w-7 items-center justify-center rounded-full border transition ${
+                  className={`flex min-h-11 min-w-11 items-center justify-center rounded-full border transition lg:h-7 lg:min-h-7 lg:w-7 lg:min-w-7 ${
                     selected
                       ? 'scale-105 border-indigo-600 ring-2 ring-indigo-500/25'
                       : 'border-slate-200 hover:border-slate-400 dark:border-slate-700'
                   }`}
                 >
                   <span
-                    className="flex h-5 w-5 items-center justify-center rounded-full"
+                    className="flex h-6 w-6 items-center justify-center rounded-full lg:h-5 lg:w-5"
                     style={{ backgroundColor: c.hex }}
                   >
                     {selected && <Check className="h-3 w-3 text-white" />}
@@ -406,13 +406,13 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
           </div>
 
           {tab === 'draw' && (
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1">
               {STROKE_WIDTH_PRESETS.map((preset) => (
                 <button
                   key={preset.id}
                   type="button"
                   onClick={() => setStrokePx(preset.px)}
-                  className={`min-h-7 rounded-lg px-2 text-[11px] font-semibold transition ${
+                  className={`min-h-11 min-w-11 rounded-lg px-2.5 text-[11px] font-semibold transition lg:min-h-7 lg:min-w-0 lg:px-2 ${
                     strokePx === preset.px
                       ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
@@ -428,7 +428,7 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
                 title="Clear pad"
                 onClick={clearDrawCanvas}
                 disabled={!hasDrawnInk}
-                className="inline-flex min-h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 disabled:opacity-35 dark:text-slate-400 dark:hover:bg-slate-800"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg px-2.5 text-[11px] font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 disabled:opacity-35 lg:min-h-7 lg:min-w-0 lg:px-2 dark:text-slate-400 dark:hover:bg-slate-800"
               >
                 <Eraser className="h-3.5 w-3.5" />
                 <span>Clear</span>
@@ -484,7 +484,7 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
               onChange={(e) => setTypedText(e.target.value)}
               placeholder="Full name or initials"
               data-testid="input-typed-signature"
-              className="min-h-10 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-base text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white sm:text-sm"
+              className="min-h-11 min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-base text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none lg:min-h-10 lg:text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
             />
             <button
               type="button"
@@ -494,7 +494,7 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
                 )
               }
               title="Convert to Initials"
-              className="min-h-10 shrink-0 rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              className="min-h-11 shrink-0 rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 lg:min-h-10 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
             >
               Initials
             </button>
@@ -513,7 +513,7 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
                 key={opt.id}
                 type="button"
                 onClick={() => setTypedStyle(opt.id)}
-                className={`min-h-10 rounded-xl border px-2.5 py-1.5 text-left transition ${
+                className={`min-h-11 rounded-xl border px-2.5 py-1.5 text-left transition lg:min-h-10 ${
                   typedStyle === opt.id
                     ? 'border-indigo-600 bg-indigo-50/70 text-indigo-900 dark:border-indigo-500 dark:bg-indigo-950/50 dark:text-indigo-200'
                     : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
@@ -569,7 +569,7 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
               onPlaceSignatureOnPage(activeSignature);
             }
           }}
-          className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-35 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-100"
+          className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-35 lg:min-h-10 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-100"
         >
           <span>Place on Page</span>
         </button>
@@ -580,7 +580,7 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
             data-testid="place-date-stamp-btn"
             onClick={onPlaceDateStampOnPage}
             title="Stamp date onto page"
-            className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 lg:min-h-10 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
           >
             <Calendar className="h-3.5 w-3.5 shrink-0" />
             <span>Date</span>
@@ -589,7 +589,7 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
       </div>
 
       <div className="space-y-2 border-t border-slate-100 pt-2.5 dark:border-slate-800">
-        <label className="flex min-h-7 cursor-pointer items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300">
+        <label className="flex min-h-11 cursor-pointer items-center gap-2 text-xs font-medium text-slate-700 lg:min-h-7 dark:text-slate-300">
           <input
             type="checkbox"
             checked={includeCaption}
@@ -608,7 +608,7 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
             onChange={(e) => onSignerNameChange(e.target.value)}
             placeholder="Name (optional)"
             data-testid="input-signer-name"
-            className="min-h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-base text-slate-900 placeholder:text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-white sm:text-xs"
+            className="min-h-11 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-base text-slate-900 placeholder:text-slate-400 lg:min-h-9 lg:text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-white"
           />
           <input
             aria-label="Signature Date"
@@ -617,11 +617,11 @@ export const SignatureCreatorPanel: React.FC<SignatureModalProps> = ({
             onChange={(e) => onDateTextChange(e.target.value)}
             placeholder="YYYY-MM-DD"
             data-testid="input-signer-date"
-            className="min-h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-base text-slate-900 placeholder:text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-white sm:text-xs"
+            className="min-h-11 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-base text-slate-900 placeholder:text-slate-400 lg:min-h-9 lg:text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-white"
           />
         </div>
 
-        <label className="flex min-h-7 cursor-pointer items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300">
+        <label className="flex min-h-11 cursor-pointer items-center gap-2 text-xs font-medium text-slate-700 lg:min-h-7 dark:text-slate-300">
           <input
             type="checkbox"
             checked={applyToAllPages}

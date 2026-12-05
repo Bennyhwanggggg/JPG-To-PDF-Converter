@@ -75,7 +75,7 @@ Programmatic temporary-directory fixtures verify the `imgpdf/` + `main.py` Pytho
 - **`chromium` (Desktop Chrome, `1280 × 800`) & `mobile-safari` (`webkit` iPhone `390 × 844`, `320 × 568`, `844 × 390`):**
   1. **Direct Cold Route Navigation (`HTTP 200 OK`):** Navigate directly to `/merge-pdf/`, `/compress-pdf/`, `/redact-pdf/`, `/sign-pdf/`, `/compare-pdf/`, etc., verifying HTTP `200`, matching `<h1>` and `document.title`, `window.openpdf` SDK availability, and instant interactive workspace hydration.
   2. **End-to-End Tool Workflows:** Exercise representative end-to-end journeys across Merge/Organise, JPG<->PDF, Compress (verifying `%` saved badge), Sign/Edit, Permanent Redact, and Compare (downloading Comparison Report PDF).
-  3. **Mobile Safari Ergonomics (`webkit`):** Assert zero horizontal overflow (`scrollWidth <= innerWidth`), `font-size >= 16px` on mobile inputs/selects/textareas, `>= 44×44px` touch targets, `< lg` sticky bottom dock + slide-up bottom sheet, Pointer-Event drag handles & signature pad drawing, and Undo/Redo recovery.
+  3. **Mobile Safari & Mobile Chrome Layout Regression Gate (`web/e2e/mobile-layout.spec.ts` / `npm run test:mobile`):** Executes across both **Mobile Safari (`webkit`)** and **Mobile Chrome (`chromium`)** with `isMobile: true, hasTouch: true` across `320×568` (iPhone SE), `390×844` (iPhone 14/15), and `844×390` (landscape) for the Hub, modals (`InstallAppModal`, `QuickToolSwitcher`, `MobileBottomSheet`, `LightboxModal`), and **all 17 tools in both empty and loaded-document states** — asserting zero horizontal page or container overflow (`scrollWidth <= innerWidth`), zero off-screen/clipped controls, `font-size >= 16px` on all visible inputs/selects/textareas/`[contenteditable]`, `>= 44×44px` portrait touch targets across every enabled button/link/tab/handle, safe-area sticky bottom docks (`>= 12px` horizontal padding), and real `PointerEvent` (`pointerType: 'touch'`) reorder/draw/crop/redact/scroll-toggle gestures.
   4. **Strict Zero-Upload Privacy Guard:** Intercept all `page.on('request', ...)` events across the entire E2E run and assert **zero external network requests** outside `localhost` / `127.0.0.1` during file ingestion, decryption, redaction, preview, and export.
   5. **100% Offline Service Worker & Install UX E2E (`context.setOffline(true)`):** Against the production preview server (`vite preview`), wait for `navigator.serviceWorker.ready` and active controller, toggle **`await context.setOffline(true)`** (never touching host OS network/Wi-Fi interfaces!), verify the **Offline Mode** status badge, reload and navigate across `/merge-pdf/` and `/edit-pdf/` while completely offline, load a sample PDF (proving `pdf.worker` executes from Service Worker precache), export a valid `%PDF-` document offline, and verify the Mobile Safari **Add to Home Screen** install sheet on `390×844` and `320×568`.
 
@@ -86,7 +86,7 @@ Programmatic temporary-directory fixtures verify the `imgpdf/` + `main.py` Pytho
 ### 5.1 CI Execution Configuration (`.github/workflows/ci.yml`)
 
 1. **`python-cli` (`ubuntu-latest`, Python `3.12`):** Runs `python scripts/validate_ci_and_docs.py -v`, `python -m py_compile main.py`, and `pytest -v`.
-2. **`web-studio` (`ubuntu-latest`, Node `22`):** Runs `npm ci`, `npm run typecheck`, `npm test`, `VITE_BASE_PATH=/JPG-To-PDF-Converter/ npm run build && test ! -e dist/CNAME` (pre-rendering all 17 SEO + Markdown twin routes with zero `CNAME`), `npx playwright install --with-deps chromium webkit`, and `VITE_BASE_PATH=/JPG-To-PDF-Converter/ CI=true npm run test:e2e`.
+2. **`web-studio` (`ubuntu-latest`, Node `22`):** Runs `npm ci`, `npm run typecheck`, `npm test`, `npm run test:fuzz`, `VITE_BASE_PATH=/JPG-To-PDF-Converter/ npm run build && test ! -e dist/CNAME` (pre-rendering all 17 SEO + Markdown twin routes with zero `CNAME`), `npx playwright install --with-deps chromium webkit`, `npm run test:e2e`, `npm run test:mobile` (`e2e/mobile-layout.spec.ts`), `npm run test:journeys`, and `npm run test:chaos`.
 
 ### 5.2 Local Pre-Push Developer Checklist
 
@@ -106,4 +106,5 @@ VITE_BASE_PATH=/JPG-To-PDF-Converter/ npm run build
 test ! -e dist/CNAME
 npx playwright install --with-deps chromium webkit
 VITE_BASE_PATH=/JPG-To-PDF-Converter/ CI=true npm run test:e2e
+VITE_BASE_PATH=/JPG-To-PDF-Converter/ CI=true npm run test:mobile
 ```

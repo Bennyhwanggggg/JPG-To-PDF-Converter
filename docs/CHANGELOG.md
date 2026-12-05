@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [3.6.5] - 2026-12-05
+
+### Overview
+**Comprehensive Mobile-Friendliness Overhaul & Automated 17-Tool Mobile Layout Regression Gate (`npm run test:mobile`)** — auditing and hardening every screen across the **OpenPDF** Hub, modals, and all 17 client-side PDF tools (`merge-pdf`, `split-pdf`, `organise-pdf`, `jpg-to-pdf`, `pdf-to-jpg`, `compress-pdf`, `unlock-pdf`, `pdf-scanner`, `edit-pdf`, `sign-pdf`, `page-numbers`, `watermark-pdf`, `crop-pdf`, `rotate-pdf`, `html-to-pdf`, `redact-pdf`, `compare-pdf`) at **[https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/)** across `320×568` (iPhone SE), `375×667`, `390×844` (iPhone 14/15), `430×932`, `768×1024`, and `844×390` (landscape) on both Mobile Safari (`webkit`) and Mobile Chrome (`chromium`).
+
+### Added
+- **Dedicated Playwright Mobile Layout & Touch Regression Suite (`web/e2e/mobile-layout.spec.ts`, `package.json`, `web/package.json`, `scripts/run-web.mjs`, `Makefile`, `.github/workflows/ci.yml`, `scripts/validate_ci_and_docs.py`):**
+  - Added `npm run test:mobile` (`make test-mobile`) running across both Mobile Safari (`webkit`) and Mobile Chrome (`chromium`) with `isMobile: true, hasTouch: true` across `320×568`, `390×844`, and `844×390` for the Hub, `InstallAppModal`, `QuickToolSwitcher`, `MobileBottomSheet`, `LightboxModal`, and **all 17 tools in both empty and loaded-document states**.
+  - Enforces zero horizontal page/container overflow (`scrollWidth <= innerWidth`), zero off-screen or `overflow-hidden`-clipped controls, `>= 16px` computed font-size on all visible `<input>`, `<select>`, `<textarea>`, and `[contenteditable]` elements, `>= 44×44px` portrait touch targets across 100% of enabled controls, safe-area sticky dock padding, and real touch `PointerEvent` reorder/draw/crop/redact/scroll-toggle gestures in CI.
+- **1-Tap Touch Scroll / Draw Mode Toggles & Mobile `Done` Controls (`CropPdfStudio.tsx`, `RedactPdfStudio.tsx`, `EditPdfStudio.tsx`, `SignPdfStudio.tsx`, `StandaloneToolsWorkspace.tsx`):**
+  - Added `Crop` / `Scroll` (`crop-mode-adjust` / `crop-mode-scroll`) and `Draw` / `Scroll` (`redact-mode-draw` / `redact-mode-scroll`) toolbar pills so mobile users can switch `visual-page-stage` to `touch-action: pan-y` to scroll smoothly past tall PDF pages.
+  - Added 1-tap `Done` (`contextual-done-btn`, `sig-done-btn`) buttons inside `Edit PDF` and `Sign PDF` contextual bars for touch keyboards without an `Escape` key, plus separate rear-camera **Take Photo** (`capture="environment"`) and **Upload Photos** (gallery picker without `capture`) triggers in `pdf-scanner`.
+
+### Fixed
+- **`320×568` Horizontal Overflow, Modal Clipping, Handle Clipping, Safe-Area Dock Padding & Touch Targets (`App.tsx`, `index.css`, `ToolHub.tsx`, `PageGrid.tsx`, `VisualCanvasWorkspace.tsx`, `EditPdfStudio.tsx`, `CropPdfStudio.tsx`, `RedactPdfStudio.tsx`, `SignPdfStudio.tsx`, `SignatureModal.tsx`, `StandaloneToolsWorkspace.tsx`, `InstallAppModal.tsx`, `InspectorControls.tsx`):**
+  - Eliminated `+34px` horizontal page overflow in `Edit PDF` (`pen`/`text`/`shape` modes on `320×568`), fixed `QuickToolSwitcher` clipping of `All Tools` and `btn-close-switcher` on `320×568` (`min-w-0` search input + `shrink-0` `44×44px` controls), unclipped all 8 `Crop PDF` handles from `overflow-hidden`, wired `.safe-dock` + `.pb-mobile-dock` onto `VisualCanvasWorkspace` (`>= 12px` safe-area inset padding instead of `0px`), preserved 1-finger vertical scrolling over unselected `Edit PDF` text/image items (`touch-action: manipulation`), exposed `Duplicate` on mobile `PageGrid` cards, and upgraded every `< lg` interactive control across all 17 tools to `>= 44×44px` (`0` portrait controls `< 44×44px` across 458 audited states).
+
+---
+
 ## [3.6.3] - 2026-11-30
 
 ### Overview

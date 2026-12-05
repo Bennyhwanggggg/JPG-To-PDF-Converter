@@ -150,7 +150,15 @@ jobs:
         env:
           CI: "true"
           VITE_BASE_PATH: /JPG-To-PDF-Converter/
-        run: npm run test:e2e -- --grep-invert "\[Complete User Journeys\]|OpenPDF Adversarial Browser Chaos"
+        run: npm run test:e2e -- --grep-invert "\[Complete User Journeys\]|OpenPDF Adversarial Browser Chaos|\[Mobile Layout Regression\]"
+
+      - name: Run Playwright Mobile Layout & Touch Regression suite (e2e/mobile-layout.spec.ts)
+        if: steps.check_web.outputs.exists == 'true' && steps.check_e2e.outputs.has_e2e == 'true'
+        working-directory: web
+        env:
+          CI: "true"
+          VITE_BASE_PATH: /JPG-To-PDF-Converter/
+        run: npm run test:mobile
 
       - name: Run Complete User Journeys E2E (e2e/user-journeys-complete.spec.ts)
         if: steps.check_web.outputs.exists == 'true' && steps.check_e2e.outputs.has_e2e == 'true'

@@ -315,6 +315,7 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
   const meta = getToolMeta(toolSlug)!;
   const pdfInputRef = useRef<HTMLInputElement | null>(null);
   const scanFileInputRef = useRef<HTMLInputElement | null>(null);
+  const scanGalleryInputRef = useRef<HTMLInputElement | null>(null);
   const htmlFileInputRef = useRef<HTMLInputElement | null>(null);
   const compareInputARef = useRef<HTMLInputElement | null>(null);
   const compareInputBRef = useRef<HTMLInputElement | null>(null);
@@ -1179,7 +1180,7 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
           void dropped[0].text().then((txt) => setHtmlCode(txt));
         }
       }}
-      className={`space-y-5 ${hasMobileStickyDock ? 'pb-20' : ''}`}
+      className={`space-y-5 ${hasMobileStickyDock ? 'pb-mobile-dock' : ''}`}
     >
       <input
         ref={pdfInputRef}
@@ -1274,7 +1275,7 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
             <button
               type="button"
               onClick={() => pdfInputRef.current?.click()}
-              className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-slate-300 bg-slate-50 px-3 text-xs font-semibold dark:border-slate-700 dark:bg-slate-800"
+              className="inline-flex min-h-11 items-center gap-1 rounded-xl border border-slate-300 bg-slate-50 px-3 text-xs font-semibold lg:min-h-[40px] dark:border-slate-700 dark:bg-slate-800"
             >
               <FileUp className="h-3.5 w-3.5" />
               <span>Replace PDF</span>
@@ -1409,13 +1410,13 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
               <h1 className="text-xl font-extrabold text-slate-900 dark:text-white">Unlock PDF</h1>
               <p className="truncate text-xs font-semibold text-slate-500">{pdfName}</p>
             </div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               {!isSampleLockedPdf ? (
                 <button
                   type="button"
                   data-testid="unlock-switch-to-locked-sample"
                   onClick={() => void handleLoadLockedSample()}
-                  className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-2.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-200"
+                  className="inline-flex min-h-11 items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-3 text-xs font-semibold text-amber-900 hover:bg-amber-100 lg:min-h-[38px] lg:px-2.5 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-200"
                 >
                   <KeyRound className="h-3.5 w-3.5" />
                   <span>Try Locked PDF</span>
@@ -1424,7 +1425,7 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
               <button
                 type="button"
                 onClick={() => pdfInputRef.current?.click()}
-                className="inline-flex min-h-[38px] items-center rounded-xl border border-slate-300 bg-slate-50 px-3 text-xs font-semibold dark:border-slate-700 dark:bg-slate-800"
+                className="inline-flex min-h-11 items-center rounded-xl border border-slate-300 bg-slate-50 px-3 text-xs font-semibold lg:min-h-[38px] dark:border-slate-700 dark:bg-slate-800"
               >
                 Replace PDF
               </button>
@@ -1501,7 +1502,7 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
                       setUnlockPassword('openpdf');
                       setUnlockErrorMsg(null);
                     }}
-                    className="rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-amber-700"
+                    className="inline-flex min-h-11 items-center rounded-lg bg-amber-600 px-3 py-1 text-xs font-bold text-white hover:bg-amber-700 lg:min-h-8 lg:px-2.5 lg:text-[11px]"
                   >
                     Fill &ldquo;openpdf&rdquo;
                   </button>
@@ -1593,7 +1594,7 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
             <button
               type="button"
               onClick={() => pdfInputRef.current?.click()}
-              className="min-h-[40px] rounded-xl border border-slate-300 bg-slate-50 px-3 text-xs font-semibold dark:border-slate-700 dark:bg-slate-800"
+              className="min-h-11 rounded-xl border border-slate-300 bg-slate-50 px-3 text-xs font-semibold lg:min-h-[40px] dark:border-slate-700 dark:bg-slate-800"
             >
               Replace PDF
             </button>
@@ -1621,7 +1622,7 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
                     setRotateTarget(pill.target);
                     setRotateDelta(pill.delta);
                   }}
-                  className={`min-h-[42px] rounded-xl border px-3.5 py-2 text-xs font-bold transition ${
+                  className={`min-h-11 rounded-xl border px-3.5 py-2 text-xs font-bold transition lg:min-h-[42px] ${
                     active
                       ? 'border-indigo-600 bg-indigo-600 text-white'
                       : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
@@ -1639,7 +1640,7 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
                 setRotateTarget('all');
                 setRotateDelta(0);
               }}
-              className="min-h-[42px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+              className="min-h-11 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 disabled:opacity-40 lg:min-h-[42px] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
             >
               Reset (0°)
             </button>
@@ -1662,19 +1663,19 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
       {/* 4. ADD PAGE NUMBERS */}
       {toolSlug === 'page-numbers' && pdfBytes && (
         <div className="mx-auto max-w-3xl space-y-4 rounded-3xl border border-slate-200 bg-white p-5 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex items-center justify-between">
-            <div>
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
               <h1 className="text-xl font-extrabold text-slate-900 dark:text-white">
                 Add Page Numbers
               </h1>
-              <p className="text-xs font-semibold text-slate-500">
+              <p className="truncate text-xs font-semibold text-slate-500">
                 {pdfName} ({loadedPdfPageCount} {loadedPdfPageCount === 1 ? 'page' : 'pages'})
               </p>
             </div>
             <button
               type="button"
               onClick={() => pdfInputRef.current?.click()}
-              className="min-h-[40px] rounded-xl border border-slate-300 bg-slate-50 px-3 text-xs font-semibold dark:border-slate-700 dark:bg-slate-800"
+              className="min-h-11 shrink-0 rounded-xl border border-slate-300 bg-slate-50 px-3 text-xs font-semibold lg:min-h-[40px] dark:border-slate-700 dark:bg-slate-800"
             >
               Replace PDF
             </button>
@@ -1731,7 +1732,7 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
                 type="button"
                 data-testid={`pagenum-pos-${pos}`}
                 onClick={() => setPnPosition(pos)}
-                className={`min-h-[42px] rounded-xl border px-2 text-xs font-bold capitalize ${
+                className={`min-h-11 rounded-xl border px-2 text-xs font-bold capitalize lg:min-h-[42px] ${
                   pnPosition === pos
                     ? 'border-indigo-600 bg-indigo-600 text-white'
                     : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
@@ -1849,17 +1850,17 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
       {/* 5. ADD WATERMARK */}
       {toolSlug === 'watermark-pdf' && pdfBytes && (
         <div className="mx-auto max-w-3xl space-y-4 rounded-3xl border border-slate-200 bg-white p-5 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex items-center justify-between">
-            <div>
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
               <h1 className="text-xl font-extrabold text-slate-900 dark:text-white">
                 Add Watermark
               </h1>
-              <p className="text-xs font-semibold text-slate-500">{pdfName}</p>
+              <p className="truncate text-xs font-semibold text-slate-500">{pdfName}</p>
             </div>
             <button
               type="button"
               onClick={() => pdfInputRef.current?.click()}
-              className="min-h-[40px] rounded-xl border border-slate-300 bg-slate-50 px-3 text-xs font-semibold dark:border-slate-700 dark:bg-slate-800"
+              className="min-h-11 shrink-0 rounded-xl border border-slate-300 bg-slate-50 px-3 text-xs font-semibold lg:min-h-[40px] dark:border-slate-700 dark:bg-slate-800"
             >
               Replace PDF
             </button>
@@ -1870,7 +1871,7 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
               type="button"
               data-testid="watermark-kind-text"
               onClick={() => setWmKind('text')}
-              className={`min-h-[40px] rounded-lg text-xs font-bold ${
+              className={`min-h-11 rounded-lg text-xs font-bold lg:min-h-[40px] ${
                 wmKind === 'text' ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white' : ''
               }`}
             >
@@ -1880,7 +1881,7 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
               type="button"
               data-testid="watermark-kind-image"
               onClick={() => setWmKind('image')}
-              className={`min-h-[40px] rounded-lg text-xs font-bold ${
+              className={`min-h-11 rounded-lg text-xs font-bold lg:min-h-[40px] ${
                 wmKind === 'image' ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white' : ''
               }`}
             >
@@ -1955,7 +1956,7 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
                 type="button"
                 data-testid={pl.testId}
                 onClick={() => setWmPlacement(pl.id)}
-                className={`min-h-[38px] rounded-xl border px-3 text-xs font-bold ${
+                className={`min-h-11 rounded-xl border px-3 text-xs font-bold lg:min-h-[38px] ${
                   wmPlacement === pl.id
                     ? 'border-indigo-600 bg-indigo-600 text-white'
                     : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
@@ -1966,7 +1967,7 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
             ))}
           </div>
 
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div>
               <span className="block text-[11px] font-semibold">
                 Opacity ({Math.round(wmOpacity * 100)}%)
@@ -1981,7 +1982,7 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
                 onChange={(e) =>
                   setWmOpacity(clampFiniteNumber(Number(e.target.value) / 100, 0.05, 1, 0.24))
                 }
-                className="w-full accent-indigo-600"
+                className="h-6 w-full accent-indigo-600"
               />
             </div>
             <div>
@@ -1996,7 +1997,7 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
                 onChange={(e) =>
                   setWmAngle(clampFiniteNumber(Number(e.target.value), -180, 180, -35))
                 }
-                className="w-full accent-indigo-600"
+                className="h-6 w-full accent-indigo-600"
               />
             </div>
             <div>
@@ -2011,7 +2012,7 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
                 onChange={(e) =>
                   setWmFontSize(clampFiniteNumber(Number(e.target.value), 8, 144, 44))
                 }
-                className="w-full accent-indigo-600"
+                className="h-6 w-full accent-indigo-600"
               />
             </div>
           </div>
@@ -2040,6 +2041,18 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
             data-agent-file-input="primary"
             accept="image/*"
             capture="environment"
+            multiple
+            onChange={(e) => {
+              if (e.target.files?.length) void addScanFiles(e.target.files);
+              e.target.value = '';
+            }}
+            className="sr-only"
+          />
+          <input
+            ref={scanGalleryInputRef}
+            type="file"
+            data-testid="scanner-gallery-input"
+            accept="image/*"
             multiple
             onChange={(e) => {
               if (e.target.files?.length) void addScanFiles(e.target.files);
@@ -2082,11 +2095,22 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
 
               <button
                 type="button"
+                data-testid="btn-scan-capture"
                 onClick={() => scanFileInputRef.current?.click()}
                 className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-800 sm:text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
               >
+                <Camera className="h-4 w-4 text-indigo-600" />
+                <span>Take Photo</span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="btn-scan-upload"
+                onClick={() => scanGalleryInputRef.current?.click()}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-800 sm:text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+              >
                 <FileUp className="h-4 w-4 text-indigo-600" />
-                <span>Take Photo / Upload</span>
+                <span>Upload Photos</span>
               </button>
 
               <button
@@ -2180,9 +2204,9 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
                     data-testid="scan-card"
                     className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
                   >
-                    <div className="flex items-center justify-between border-b border-slate-100 px-3 py-2 dark:border-slate-800">
+                    <div className="flex items-center justify-between gap-1 border-b border-slate-100 px-3 py-1.5 dark:border-slate-800">
                       <span className="truncate text-xs font-bold">Scan #{idx + 1}</span>
-                      <div className="flex shrink-0 items-center gap-1">
+                      <div className="flex shrink-0 items-center gap-0.5">
                         <button
                           type="button"
                           disabled={idx === 0}
@@ -2194,9 +2218,9 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
                             })
                           }
                           aria-label={`Move scan ${idx + 1} earlier`}
-                          className="rounded p-1 disabled:opacity-30"
+                          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl hover:bg-slate-100 disabled:opacity-30 lg:min-h-8 lg:min-w-8 dark:hover:bg-slate-800"
                         >
-                          <ArrowUp className="h-3.5 w-3.5" />
+                          <ArrowUp className="h-4 w-4" />
                         </button>
                         <button
                           type="button"
@@ -2209,9 +2233,9 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
                             })
                           }
                           aria-label={`Move scan ${idx + 1} later`}
-                          className="rounded p-1 disabled:opacity-30"
+                          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl hover:bg-slate-100 disabled:opacity-30 lg:min-h-8 lg:min-w-8 dark:hover:bg-slate-800"
                         >
-                          <ArrowDown className="h-3.5 w-3.5" />
+                          <ArrowDown className="h-4 w-4" />
                         </button>
                         <button
                           type="button"
@@ -2226,9 +2250,9 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
                             )
                           }
                           aria-label="Rotate scan"
-                          className="rounded p-1"
+                          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl hover:bg-slate-100 lg:min-h-8 lg:min-w-8 dark:hover:bg-slate-800"
                         >
-                          <RotateCw className="h-3.5 w-3.5" />
+                          <RotateCw className="h-4 w-4" />
                         </button>
                         <button
                           type="button"
@@ -2236,9 +2260,9 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
                             setScans((prev) => prev.filter((s) => s.id !== scan.id))
                           }
                           aria-label="Delete scan"
-                          className="rounded p-1 text-rose-600"
+                          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-rose-600 hover:bg-rose-50 lg:min-h-8 lg:min-w-8 dark:hover:bg-rose-950/40"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          <Trash2 className="h-4 w-4" />
                         </button>
                       </div>
                     </div>
@@ -2250,7 +2274,7 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
                         className="max-h-full max-w-full rounded object-contain shadow"
                       />
                     </div>
-                    <div className="grid grid-cols-2 gap-1 border-t border-slate-100 p-2.5 dark:border-slate-800">
+                    <div className="grid grid-cols-2 gap-1.5 border-t border-slate-100 p-2.5 dark:border-slate-800">
                       {(
                         [
                           { id: 'magic-color', label: 'Magic Color' },
@@ -2281,7 +2305,7 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
                               ),
                             )
                           }
-                          className={`min-h-[38px] rounded-lg px-2 text-[11px] font-bold ${
+                          className={`min-h-11 rounded-lg px-2 text-xs font-bold lg:min-h-[38px] lg:text-[11px] ${
                             scan.filter === flt.id
                               ? 'bg-indigo-600 text-white'
                               : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
@@ -2342,7 +2366,7 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
                     type="button"
                     data-testid={`html-template-${tplKey}`}
                     onClick={() => setHtmlCode(HTML_TEMPLATES[tplKey].html)}
-                    className="min-h-[38px] rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-bold dark:border-slate-700 dark:bg-slate-800"
+                    className="min-h-11 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-bold lg:min-h-[38px] dark:border-slate-700 dark:bg-slate-800"
                   >
                     {HTML_TEMPLATES[tplKey].label}
                   </button>
@@ -2350,7 +2374,7 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
                 <button
                   type="button"
                   onClick={() => htmlFileInputRef.current?.click()}
-                  className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold dark:border-slate-700 dark:bg-slate-900"
+                  className="inline-flex min-h-11 items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold lg:min-h-[38px] dark:border-slate-700 dark:bg-slate-900"
                 >
                   <FileUp className="h-3.5 w-3.5" />
                   <span>Upload .html</span>
@@ -2407,7 +2431,7 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
               type="button"
               data-testid="html-tab-code"
               onClick={() => setHtmlMobileTab('code')}
-              className={`min-h-[40px] rounded-lg text-xs font-bold ${
+              className={`min-h-11 rounded-lg text-xs font-bold ${
                 htmlMobileTab === 'code' ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-white' : ''
               }`}
             >
@@ -2417,7 +2441,7 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
               type="button"
               data-testid="html-tab-preview"
               onClick={() => setHtmlMobileTab('preview')}
-              className={`min-h-[40px] rounded-lg text-xs font-bold ${
+              className={`min-h-11 rounded-lg text-xs font-bold ${
                 htmlMobileTab === 'preview' ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-white' : ''
               }`}
             >
@@ -2577,40 +2601,40 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
                     </span>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    <div className="inline-flex flex-wrap rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+                  <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+                    <div className="grid w-full grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 sm:inline-flex sm:w-auto sm:flex-wrap dark:bg-slate-800">
                       <button
                         type="button"
                         data-testid="compare-mode-visual"
                         onClick={() => setCompareTab('visual')}
-                        className={`inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2.5 text-xs font-bold ${
+                        className={`inline-flex min-h-11 items-center justify-center gap-1 rounded-lg px-2 text-xs font-bold sm:px-2.5 lg:min-h-[36px] ${
                           compareTab === 'visual' ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white' : ''
                         }`}
                       >
-                        <Columns2 className="h-3.5 w-3.5" />
-                        <span>Side-by-Side</span>
+                        <Columns2 className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">Side-by-Side</span>
                       </button>
                       <button
                         type="button"
                         data-testid="compare-mode-overlay"
                         onClick={() => setCompareTab('overlay')}
-                        className={`inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2.5 text-xs font-bold ${
+                        className={`inline-flex min-h-11 items-center justify-center gap-1 rounded-lg px-2 text-xs font-bold sm:px-2.5 lg:min-h-[36px] ${
                           compareTab === 'overlay' ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white' : ''
                         }`}
                       >
-                        <Layers className="h-3.5 w-3.5" />
-                        <span>Overlay Slider</span>
+                        <Layers className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">Overlay</span>
                       </button>
                       <button
                         type="button"
                         data-testid="compare-mode-text"
                         onClick={() => setCompareTab('text')}
-                        className={`inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2.5 text-xs font-bold ${
+                        className={`inline-flex min-h-11 items-center justify-center gap-1 rounded-lg px-2 text-xs font-bold sm:px-2.5 lg:min-h-[36px] ${
                           compareTab === 'text' ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white' : ''
                         }`}
                       >
-                        <FileText className="h-3.5 w-3.5" />
-                        <span>Text Diff</span>
+                        <FileText className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">Text Diff</span>
                       </button>
                     </div>
 
@@ -2633,7 +2657,7 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
                       type="button"
                       data-testid="compare-page-pill-all"
                       onClick={() => setComparePageFilter('all')}
-                      className={`inline-flex min-h-[36px] items-center rounded-xl px-3 py-1 text-xs font-bold ${
+                      className={`inline-flex min-h-11 items-center rounded-xl px-3 py-1 text-xs font-bold lg:min-h-[36px] ${
                         comparePageFilter === 'all'
                           ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-950'
                           : 'border border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
@@ -2647,7 +2671,7 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
                         type="button"
                         data-testid={`compare-page-pill-${pg.pageNumber}`}
                         onClick={() => setComparePageFilter(pg.pageNumber)}
-                        className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3 py-1 text-xs font-bold ${
+                        className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 py-1 text-xs font-bold lg:min-h-[36px] ${
                           comparePageFilter === pg.pageNumber
                             ? 'bg-indigo-600 text-white'
                             : 'border border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
@@ -2670,7 +2694,7 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
                       <button
                         type="button"
                         onClick={() => setOverlayBlendMode('wipe')}
-                        className={`rounded-lg px-2.5 py-1 text-xs font-bold ${
+                        className={`inline-flex min-h-11 items-center rounded-lg px-3 py-1 text-xs font-bold lg:min-h-8 lg:px-2.5 ${
                           overlayBlendMode === 'wipe'
                             ? 'bg-indigo-600 text-white'
                             : 'bg-white text-slate-700 dark:bg-slate-800 dark:text-slate-200'
@@ -2681,7 +2705,7 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
                       <button
                         type="button"
                         onClick={() => setOverlayBlendMode('opacity')}
-                        className={`rounded-lg px-2.5 py-1 text-xs font-bold ${
+                        className={`inline-flex min-h-11 items-center rounded-lg px-3 py-1 text-xs font-bold lg:min-h-8 lg:px-2.5 ${
                           overlayBlendMode === 'opacity'
                             ? 'bg-indigo-600 text-white'
                             : 'bg-white text-slate-700 dark:bg-slate-800 dark:text-slate-200'
@@ -2690,7 +2714,7 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
                         Opacity Blend
                       </button>
                     </div>
-                    <div className="flex min-w-[200px] flex-1 items-center gap-2.5 sm:max-w-sm">
+                    <div className="flex min-w-[180px] flex-1 items-center gap-2.5 sm:max-w-sm">
                       <span className="text-[11px] font-bold">Original A</span>
                       <input
                         type="range"
@@ -2700,7 +2724,7 @@ export const StandaloneToolsWorkspace: React.FC<StandaloneToolsWorkspaceProps> =
                         max={100}
                         value={overlaySplitPct}
                         onChange={(e) => setOverlaySplitPct(Number(e.target.value))}
-                        className="flex-1 accent-indigo-600"
+                        className="h-6 flex-1 accent-indigo-600"
                       />
                       <span className="text-[11px] font-bold">Revised B ({overlaySplitPct}%)</span>
                     </div>
