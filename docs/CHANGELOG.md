@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [3.6.7] - 2026-12-09
+
+### Security & Dependencies
+- **Vitest & `@vitest/mocker` `^5.1.2` Upgrade (`web/package.json`, `web/package-lock.json`, `docs/TECH_STACK.md`, `README.md`, `docs/ARCHITECTURE.md`, `docs/assets/`):**
+  - Upgraded `vitest` (`^3.0.7` -> `^5.1.2`, resolved `5.1.2`) and `@vitest/mocker` (`3.2.7` -> `5.1.2`), removing transitive `tinypool` (`1.1.1`) and resolving all `npm audit --prefix web` security advisories (`GHSA-82fw-gwwq-j7x9`, `GHSA-qxg6-89mg-rqv8`, `GHSA-5gmw-xhrv-c9v3`, `GHSA-85c8-ppgw-ccpr` -> `0` vulnerabilities) while syncing stack documentation and SVG architecture diagrams.
+
+---
+
 ## [3.6.6] - 2026-12-06
 
 ### Overview
