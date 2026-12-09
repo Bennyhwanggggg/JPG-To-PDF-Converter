@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := dev
-.PHONY: dev start preview build cli test lint help
+.PHONY: dev start preview build cli test test-mobile lint help
 
 ARGS ?=
 
@@ -19,6 +19,9 @@ cli:
 
 test:
 	node scripts/run-web.mjs test $(ARGS)
+
+test-mobile:
+	node scripts/run-web.mjs test:mobile $(ARGS)
 
 lint:
 	node scripts/run-web.mjs lint $(ARGS)

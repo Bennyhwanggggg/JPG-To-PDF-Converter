@@ -6,6 +6,44 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [3.6.6] - 2026-12-06
+
+### Overview
+**Canonical Tech Stack & Runtime Architecture Guide (`docs/TECH_STACK.md`), Custom SVG & Mermaid Visual Diagrams (`docs/assets/`), and Automated Stack/Diagram Validation (`scripts/validate_ci_and_docs.py`)** — establishing a single authoritative high-level to deep-dive reference covering every technology, version constraint, runtime pin, and client-side/CLI execution pipeline across **OpenPDF** ([https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/)).
+
+### Added
+- **Authoritative Tech Stack Specification (`docs/TECH_STACK.md`):**
+  - Added executive dual-surface overview, stack-wide version/boundary matrix, and seven deep-dive engineering subsections covering Web Studio UI & responsive layout (`React ^19.0.0`, `TypeScript ^5.7.3`, `Vite ^6.2.0`, `Tailwind CSS ^4.0.9`, `lucide-react ^0.475.0`), client-side PDF/image/codec engines (`pdf-lib ^1.17.1`, `pdfjs-dist ^4.10.38` Worker, `utif ^3.1.0`, `jszip ^3.10.1`, pure-TS BMP/PNG/JPEG/EXIF/RC4-fixture codecs, and complete 17-tool vector vs. raster vs. hybrid mapping), Offline PWA & privacy (`sw.js`, `manifest.webmanifest`, `launchQueue`), AI/WebMCP & static discovery (`window.openpdf`, `modelContext`, `llms.txt`, `openapi.json`, `.well-known/*`), Python CLI (`Python >=3.10` / `3.12`, PEP 723 `uv run main.py`, stdlib fast path, `Pillow`, `pypdf`, `PyMuPDF`, `pillow-heif`), one-command local DX (`scripts/run-web.mjs`, `start.sh`, `Makefile`, `prepreview`), and 4-layer CI/fuzzing/mobile/OIDC deployment.
+- **Custom SVG Architectural Illustrations (`docs/assets/`):**
+  - Added [`docs/assets/tech-stack-layers.svg`](./assets/tech-stack-layers.svg) (layered full-stack map across Surface A Web Studio, Surface B Python CLI, and Layer 5 DX/CI/CD), [`docs/assets/client-pdf-pipeline.svg`](./assets/client-pdf-pipeline.svg) (4-stage zero-upload in-browser PDF/image data-flow inside the zero-egress firewall boundary), and [`docs/assets/testing-cicd-pipeline.svg`](./assets/testing-cicd-pipeline.svg) (4-layer verification pyramid + dual-mode OIDC GitHub Pages deployment), paired with 4 Mermaid topology, routing, sequence, and CI/CD diagrams.
+- **Automated Tech Stack, SVG, Mermaid & Dependency-Pin Validation (`scripts/validate_ci_and_docs.py`):**
+  - Added automated checks verifying `docs/TECH_STACK.md` structure and cross-links from `README.md` and `docs/ARCHITECTURE.md`, well-formed XML/SVG parsing with explicit `viewBox` and visual element thresholds across `docs/assets/*.svg`, balanced Mermaid code blocks with valid diagram type headers across `docs/*.md`, and live dependency/version alignment between `docs/TECH_STACK.md`, `web/package.json`, `pyproject.toml`, and `main.py` PEP 723 metadata.
+
+### Changed
+- **Tech Stack at a Glance & Discoverability Links (`README.md`, `docs/ARCHITECTURE.md`, `AGENTS.md`, `docs/LOCAL_DEVELOPMENT.md`):**
+  - Added concise **Tech Stack at a Glance** sections embedding `tech-stack-layers.svg` and linking to [`docs/TECH_STACK.md`](./TECH_STACK.md) in `README.md` and `docs/ARCHITECTURE.md`, plus navigation links in `AGENTS.md` and `docs/LOCAL_DEVELOPMENT.md`.
+
+---
+
+## [3.6.5] - 2026-12-05
+
+### Overview
+**Comprehensive Mobile-Friendliness Overhaul & Automated 17-Tool Mobile Layout Regression Gate (`npm run test:mobile`)** — auditing and hardening every screen across the **OpenPDF** Hub, modals, and all 17 client-side PDF tools (`merge-pdf`, `split-pdf`, `organise-pdf`, `jpg-to-pdf`, `pdf-to-jpg`, `compress-pdf`, `unlock-pdf`, `pdf-scanner`, `edit-pdf`, `sign-pdf`, `page-numbers`, `watermark-pdf`, `crop-pdf`, `rotate-pdf`, `html-to-pdf`, `redact-pdf`, `compare-pdf`) at **[https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/)** across `320×568` (iPhone SE), `375×667`, `390×844` (iPhone 14/15), `430×932`, `768×1024`, and `844×390` (landscape) on both Mobile Safari (`webkit`) and Mobile Chrome (`chromium`).
+
+### Added
+- **Dedicated Playwright Mobile Layout & Touch Regression Suite (`web/e2e/mobile-layout.spec.ts`, `package.json`, `web/package.json`, `scripts/run-web.mjs`, `Makefile`, `.github/workflows/ci.yml`, `scripts/validate_ci_and_docs.py`):**
+  - Added `npm run test:mobile` (`make test-mobile`) running across both Mobile Safari (`webkit`) and Mobile Chrome (`chromium`) with `isMobile: true, hasTouch: true` across `320×568`, `390×844`, and `844×390` for the Hub, `InstallAppModal`, `QuickToolSwitcher`, `MobileBottomSheet`, `LightboxModal`, and **all 17 tools in both empty and loaded-document states**.
+  - Enforces zero horizontal page/container overflow (`scrollWidth <= innerWidth`), zero off-screen or `overflow-hidden`-clipped controls, `>= 16px` computed font-size on all visible `<input>`, `<select>`, `<textarea>`, and `[contenteditable]` elements, `>= 44×44px` portrait touch targets across 100% of enabled controls, safe-area sticky dock padding, and real touch `PointerEvent` reorder/draw/crop/redact/scroll-toggle gestures in CI.
+- **1-Tap Touch Scroll / Draw Mode Toggles & Mobile `Done` Controls (`CropPdfStudio.tsx`, `RedactPdfStudio.tsx`, `EditPdfStudio.tsx`, `SignPdfStudio.tsx`, `StandaloneToolsWorkspace.tsx`):**
+  - Added `Crop` / `Scroll` (`crop-mode-adjust` / `crop-mode-scroll`) and `Draw` / `Scroll` (`redact-mode-draw` / `redact-mode-scroll`) toolbar pills so mobile users can switch `visual-page-stage` to `touch-action: pan-y` to scroll smoothly past tall PDF pages.
+  - Added 1-tap `Done` (`contextual-done-btn`, `sig-done-btn`) buttons inside `Edit PDF` and `Sign PDF` contextual bars for touch keyboards without an `Escape` key, plus separate rear-camera **Take Photo** (`capture="environment"`) and **Upload Photos** (gallery picker without `capture`) triggers in `pdf-scanner`.
+
+### Fixed
+- **`320×568` Horizontal Overflow, Modal Clipping, Handle Clipping, Safe-Area Dock Padding & Touch Targets (`App.tsx`, `index.css`, `ToolHub.tsx`, `PageGrid.tsx`, `VisualCanvasWorkspace.tsx`, `EditPdfStudio.tsx`, `CropPdfStudio.tsx`, `RedactPdfStudio.tsx`, `SignPdfStudio.tsx`, `SignatureModal.tsx`, `StandaloneToolsWorkspace.tsx`, `InstallAppModal.tsx`, `InspectorControls.tsx`):**
+  - Eliminated `+34px` horizontal page overflow in `Edit PDF` (`pen`/`text`/`shape` modes on `320×568`), fixed `QuickToolSwitcher` clipping of `All Tools` and `btn-close-switcher` on `320×568` (`min-w-0` search input + `shrink-0` `44×44px` controls), unclipped all 8 `Crop PDF` handles from `overflow-hidden`, wired `.safe-dock` + `.pb-mobile-dock` onto `VisualCanvasWorkspace` (`>= 12px` safe-area inset padding instead of `0px`), preserved 1-finger vertical scrolling over unselected `Edit PDF` text/image items (`touch-action: manipulation`), exposed `Duplicate` on mobile `PageGrid` cards, and upgraded every `< lg` interactive control across all 17 tools to `>= 44×44px` (`0` portrait controls `< 44×44px` across 458 audited states).
+
+---
+
 ## [3.6.3] - 2026-11-30
 
 ### Overview

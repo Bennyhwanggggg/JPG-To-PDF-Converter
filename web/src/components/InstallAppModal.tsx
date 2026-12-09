@@ -107,7 +107,7 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
             data-testid="install-modal-close"
             onClick={onClose}
             aria-label="Close install instructions"
-            className="inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white"
+            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -162,7 +162,7 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
             data-testid="install-tab-ios"
             aria-selected={activeTab === 'ios-safari'}
             onClick={() => setActiveTab('ios-safari')}
-            className={`flex min-h-9 items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-medium transition sm:text-xs ${
+            className={`flex min-h-11 items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-medium transition sm:text-xs lg:min-h-9 ${
               activeTab === 'ios-safari'
                 ? 'bg-white text-slate-900 shadow-2xs dark:bg-slate-900 dark:text-white'
                 : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
@@ -178,7 +178,7 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
             data-testid="install-tab-macos"
             aria-selected={activeTab === 'macos-safari'}
             onClick={() => setActiveTab('macos-safari')}
-            className={`flex min-h-9 items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-medium transition sm:text-xs ${
+            className={`flex min-h-11 items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-medium transition sm:text-xs lg:min-h-9 ${
               activeTab === 'macos-safari'
                 ? 'bg-white text-slate-900 shadow-2xs dark:bg-slate-900 dark:text-white'
                 : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
@@ -194,7 +194,7 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
             data-testid="install-tab-desktop"
             aria-selected={activeTab === 'desktop-chrome'}
             onClick={() => setActiveTab('desktop-chrome')}
-            className={`flex min-h-9 items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-medium transition sm:text-xs ${
+            className={`flex min-h-11 items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-medium transition sm:text-xs lg:min-h-9 ${
               activeTab === 'desktop-chrome'
                 ? 'bg-white text-slate-900 shadow-2xs dark:bg-slate-900 dark:text-white'
                 : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'

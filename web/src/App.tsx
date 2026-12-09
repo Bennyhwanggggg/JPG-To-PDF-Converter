@@ -1089,9 +1089,9 @@ export const App: React.FC = () => {
         data-testid="studio-header"
         className="safe-header app-chrome-noselect sticky top-0 z-30 border-b border-slate-200/60 bg-white/80 backdrop-blur-xl dark:border-slate-800/60 dark:bg-[#0b0f19]/80"
       >
-        <div className="studio-header-inner mx-auto flex h-13 max-w-6xl items-center justify-between gap-2">
+        <div className="studio-header-inner mx-auto flex h-13 max-w-6xl items-center justify-between gap-1 sm:gap-2">
           {/* Left: Sleek OpenPDF Mark + Subtle Breadcrumb / Tool Switcher */}
-          <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+          <div className="flex min-w-0 items-center gap-1 sm:gap-2">
             <a
               href={hubHref}
               data-testid="brand-home-link"
@@ -1102,7 +1102,7 @@ export const App: React.FC = () => {
                   navigateToTool(null);
                 }
               }}
-              className="inline-flex min-h-9 shrink-0 items-center gap-2 rounded-lg px-1.5 py-1 transition hover:bg-slate-100/80 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:outline-none dark:hover:bg-slate-800/70"
+              className="inline-flex min-h-11 min-w-11 shrink-0 items-center gap-2 rounded-lg px-1.5 py-1 transition hover:bg-slate-100/80 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:outline-none lg:min-h-9 lg:min-w-0 dark:hover:bg-slate-800/70"
             >
               <span
                 className={`${
@@ -1134,9 +1134,9 @@ export const App: React.FC = () => {
                   aria-expanded={switcherOpen}
                   aria-haspopup="dialog"
                   aria-label={`Switch tool, current: ${activeToolMeta.name}`}
-                  className="inline-flex min-h-9 min-w-0 items-center gap-1 rounded-lg px-2 py-1 text-sm font-medium text-slate-600 transition hover:bg-slate-100/90 hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:outline-none dark:text-slate-300 dark:hover:bg-slate-800/80 dark:hover:text-white"
+                  className="inline-flex min-h-11 min-w-11 items-center gap-1 rounded-lg px-1.5 py-1 text-sm font-medium text-slate-600 transition hover:bg-slate-100/90 hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:outline-none sm:px-2 lg:min-h-9 lg:min-w-0 dark:text-slate-300 dark:hover:bg-slate-800/80 dark:hover:text-white"
                 >
-                  <span className="max-w-[110px] truncate sm:hidden">
+                  <span className="max-w-[66px] truncate min-[360px]:max-w-[115px] sm:hidden">
                     {activeToolMeta.shortLabel}
                   </span>
                   <span className="hidden max-w-[220px] truncate sm:inline">
@@ -1149,7 +1149,7 @@ export const App: React.FC = () => {
           </div>
 
           {/* Right: Minimal Icon-First Controls (Undo/Redo only inside history workspace!) */}
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
             {showGridStudio ? (
               <>
                 <button
@@ -1159,7 +1159,7 @@ export const App: React.FC = () => {
                   onClick={handleUndo}
                   aria-label="Undo"
                   title="Undo (Cmd/Ctrl+Z)"
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 disabled:pointer-events-none disabled:opacity-30 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+                  className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 disabled:pointer-events-none disabled:opacity-30 lg:h-9 lg:min-h-9 lg:w-9 lg:min-w-9 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
                 >
                   <Undo2 className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -1171,7 +1171,7 @@ export const App: React.FC = () => {
                   onClick={handleRedo}
                   aria-label="Redo"
                   title="Redo (Cmd/Ctrl+Shift+Z)"
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 disabled:pointer-events-none disabled:opacity-30 max-[359px]:hidden dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+                  className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 disabled:pointer-events-none disabled:opacity-30 max-[359px]:hidden lg:h-9 lg:min-h-9 lg:w-9 lg:min-w-9 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
                 >
                   <Redo2 className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -1185,7 +1185,7 @@ export const App: React.FC = () => {
                 onClick={() => setInstallModalOpen(true)}
                 aria-label="Install OpenPDF App"
                 title="Install OpenPDF"
-                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 sm:px-2.5 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 sm:px-2.5 lg:h-9 lg:min-h-9 lg:min-w-0 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
               >
                 <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span className="hidden sm:inline">Install</span>
@@ -1197,7 +1197,7 @@ export const App: React.FC = () => {
               data-testid="theme-toggle"
               onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
               aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 lg:h-9 lg:min-h-9 lg:w-9 lg:min-w-9 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
             >
               {theme === 'dark' ? (
                 <Sun className="h-4 w-4" aria-hidden="true" />
@@ -1223,7 +1223,7 @@ export const App: React.FC = () => {
             onClick={(e) => e.stopPropagation()}
             className="safe-sheet-bottom flex max-h-[82dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl border border-slate-200/80 bg-white shadow-2xl sm:rounded-2xl dark:border-slate-800 dark:bg-[#111624]"
           >
-            <div className="flex items-center gap-2.5 border-b border-slate-100 px-4 py-3 dark:border-slate-800/80">
+            <div className="flex min-w-0 items-center gap-2 border-b border-slate-100 px-3 py-2.5 sm:gap-2.5 sm:px-4 sm:py-3 dark:border-slate-800/80">
               <Search className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
               <input
                 type="search"
@@ -1231,28 +1231,29 @@ export const App: React.FC = () => {
                 onChange={(e) => setSwitcherFilter(e.target.value)}
                 placeholder="Jump to any tool…"
                 aria-label="Filter OpenPDF tools"
-                className="min-h-9 flex-1 bg-transparent text-base text-slate-900 placeholder:text-slate-400 focus:outline-none sm:text-sm dark:text-white"
+                className="min-h-11 min-w-0 flex-1 bg-transparent text-base text-slate-900 placeholder:text-slate-400 focus:outline-none sm:min-h-9 sm:text-sm dark:text-white"
               />
               <a
                 href={hubHref}
                 data-testid="switcher-all-tools"
+                aria-label="All Tools"
                 onClick={(e) => {
                   if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
                     e.preventDefault();
                     navigateToTool(null);
                   }
                 }}
-                className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-slate-200/80 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-xl border border-slate-200/80 bg-slate-50 px-2.5 py-1 text-xs font-medium whitespace-nowrap text-slate-700 transition hover:bg-slate-100 lg:min-h-8 lg:min-w-0 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
               >
-                <ArrowLeft className="h-3 w-3" />
-                <span>All Tools</span>
+                <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
+                <span className="max-[359px]:sr-only">All Tools</span>
               </a>
               <button
                 type="button"
                 data-testid="btn-close-switcher"
                 onClick={() => setSwitcherOpen(false)}
                 aria-label="Close tool switcher"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white"
+                className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-900 lg:h-8 lg:min-h-8 lg:w-8 lg:min-w-8 dark:hover:bg-slate-800 dark:hover:text-white"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1276,7 +1277,7 @@ export const App: React.FC = () => {
                         navigateToTool(tool.slug);
                       }
                     }}
-                    className={`flex flex-col justify-center rounded-xl border px-3 py-2.5 transition ${
+                    className={`flex min-h-12 flex-col justify-center rounded-xl border px-3 py-2.5 transition ${
                       selected
                         ? 'border-slate-900 bg-slate-900/[0.04] dark:border-white dark:bg-white/[0.08]'
                         : 'border-transparent hover:border-slate-200/80 hover:bg-slate-50 dark:hover:border-slate-800 dark:hover:bg-slate-800/50'
@@ -1375,7 +1376,7 @@ export const App: React.FC = () => {
                     <p className="mt-0.5 text-xs leading-relaxed text-rose-800 dark:text-rose-200">{exportError}</p>
                   </div>
                 </div>
-                <button type="button" onClick={() => setExportError(null)} aria-label="Dismiss export error" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-rose-700 hover:bg-rose-100 dark:text-rose-300">
+                <button type="button" onClick={() => setExportError(null)} aria-label="Dismiss export error" className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-rose-700 hover:bg-rose-100 lg:h-8 lg:min-h-8 lg:w-8 lg:min-w-8 dark:text-rose-300">
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>
@@ -1404,7 +1405,7 @@ export const App: React.FC = () => {
                   type="button"
                   onClick={() => setIssues((prev) => prev.filter((item) => item.id !== issue.id))}
                   aria-label={`Dismiss notice for ${issue.filename}`}
-                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-amber-800 hover:bg-amber-200/60 dark:text-amber-200"
+                  className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-amber-800 hover:bg-amber-200/60 lg:h-8 lg:min-h-8 lg:w-8 lg:min-w-8 dark:text-amber-200"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -1438,7 +1439,7 @@ export const App: React.FC = () => {
                   type="button"
                   data-testid="export-share-button"
                   onClick={handleShareLastExport}
-                  className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-medium text-white transition hover:bg-emerald-700"
+                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-medium text-white transition hover:bg-emerald-700 lg:min-h-10"
                 >
                   <Share2 className="h-4 w-4" aria-hidden="true" />
                   <span>Share / Save</span>
@@ -1449,7 +1450,7 @@ export const App: React.FC = () => {
                 type="button"
                 data-testid="export-download-again"
                 onClick={() => triggerBrowserDownload(lastExport.blob, lastExport.filename)}
-                className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-emerald-300/80 bg-white px-3.5 py-2 text-xs font-medium text-emerald-900 transition hover:bg-emerald-100 dark:border-emerald-800 dark:bg-slate-900 dark:text-emerald-200"
+                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-emerald-300/80 bg-white px-3.5 py-2 text-xs font-medium text-emerald-900 transition hover:bg-emerald-100 lg:min-h-10 dark:border-emerald-800 dark:bg-slate-900 dark:text-emerald-200"
               >
                 <Download className="h-4 w-4" aria-hidden="true" />
                 <span>Download Again</span>
@@ -1459,7 +1460,7 @@ export const App: React.FC = () => {
                 type="button"
                 onClick={() => setLastExport(null)}
                 aria-label="Dismiss export banner"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-emerald-700 hover:bg-emerald-200/50 dark:text-emerald-300"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-emerald-700 hover:bg-emerald-200/50 lg:h-10 lg:min-h-10 lg:w-10 lg:min-w-10 dark:text-emerald-300"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -1517,7 +1518,7 @@ export const App: React.FC = () => {
                       data-testid={`switcher-tool-${item.slug}`}
                       aria-pressed={active}
                       onClick={() => navigateToTool(item.slug)}
-                      className={`inline-flex min-h-8 items-center rounded-full px-3 py-1 text-xs font-medium whitespace-nowrap transition ${
+                      className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-full px-3.5 py-1.5 text-xs font-medium whitespace-nowrap transition lg:min-h-8 lg:min-w-0 lg:px-3 lg:py-1 ${
                         active
                           ? 'bg-white text-slate-900 shadow-2xs dark:bg-slate-800 dark:text-white'
                           : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
@@ -1581,7 +1582,7 @@ export const App: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => openFilePicker()}
-                      className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-100"
+                      className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800 lg:min-h-10 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-100"
                     >
                       <Upload className="h-4 w-4" />
                       <span>Choose Files</span>
@@ -1591,7 +1592,7 @@ export const App: React.FC = () => {
                       data-testid="load-sample-cta"
                       data-agent-action="load-sample"
                       onClick={handleLoadSampleFiles}
-                      className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200/85 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                      className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200/85 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 lg:min-h-10 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
                     >
                       <Sparkles className="h-4 w-4 text-indigo-500 dark:text-indigo-400" />
                       <span>Load Sample PDF</span>
@@ -1623,7 +1624,7 @@ export const App: React.FC = () => {
                             setMode(tab.mode);
                             navigateToTool(tab.slug);
                           }}
-                          className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                          className={`inline-flex min-h-11 items-center rounded-lg px-2.5 py-1 text-xs font-medium transition lg:min-h-7 ${
                             mode === tab.mode
                               ? 'bg-white text-slate-900 shadow-2xs dark:bg-slate-800 dark:text-white'
                               : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
@@ -1646,7 +1647,7 @@ export const App: React.FC = () => {
                           setMode(tab.mode);
                           navigateToTool(tab.slug);
                         }}
-                        className={`studio-mode-tab rounded-lg py-1.5 text-[11px] font-medium transition ${
+                        className={`studio-mode-tab inline-flex min-h-11 items-center justify-center rounded-lg px-1 py-1.5 text-[11px] font-medium transition ${
                           mode === tab.mode
                             ? 'bg-white text-slate-900 shadow-2xs dark:bg-slate-800 dark:text-white'
                             : 'text-slate-500 dark:text-slate-400'
@@ -1685,12 +1686,12 @@ export const App: React.FC = () => {
                         )}
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-1 sm:gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <button
                           type="button"
                           data-testid="header-add-files"
                           onClick={() => openFilePicker()}
-                          className="hidden min-h-8 items-center gap-1 rounded-lg border border-slate-200/85 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-50 sm:inline-flex dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                          className="hidden min-h-11 items-center gap-1 rounded-lg border border-slate-200/85 bg-white px-3 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-50 sm:inline-flex lg:min-h-8 lg:px-2.5 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                         >
                           <Plus className="h-3.5 w-3.5" />
                           <span>Add</span>
@@ -1703,7 +1704,7 @@ export const App: React.FC = () => {
                             if (selectedIds.size === pages.length) setSelectedIds(new Set());
                             else setSelectedIds(new Set(pages.map((p) => p.id)));
                           }}
-                          className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-slate-200/85 px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                          className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-slate-200/85 px-3 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-50 lg:min-h-8 lg:px-2.5 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                         >
                           <CheckSquare className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                           <span>{selectedIds.size === pages.length ? 'Deselect' : 'Select All'}</span>
@@ -1713,7 +1714,7 @@ export const App: React.FC = () => {
                           type="button"
                           data-testid="batch-rotate-button"
                           onClick={handleRotateSelectedOrAll}
-                          className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-slate-200/85 px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                          className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-slate-200/85 px-3 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-50 lg:min-h-8 lg:px-2.5 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                         >
                           <RotateCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                           <span>Rotate</span>
@@ -1724,7 +1725,7 @@ export const App: React.FC = () => {
                             type="button"
                             data-testid="batch-delete-selected"
                             onClick={handleDeleteSelected}
-                            className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-700 transition hover:bg-rose-100 dark:border-rose-900/70 dark:bg-rose-950/40 dark:text-rose-300"
+                            className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1 text-xs font-medium text-rose-700 transition hover:bg-rose-100 lg:min-h-8 lg:px-2.5 dark:border-rose-900/70 dark:bg-rose-950/40 dark:text-rose-300"
                           >
                             <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                             <span>Delete ({selectedIds.size})</span>
@@ -1735,7 +1736,7 @@ export const App: React.FC = () => {
                           type="button"
                           data-testid="clear-workspace-button"
                           onClick={handleClearWorkspace}
-                          className="inline-flex min-h-8 items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-slate-500 transition hover:bg-rose-50 hover:text-rose-600 dark:text-slate-400"
+                          className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-slate-500 transition hover:bg-rose-50 hover:text-rose-600 lg:min-h-8 lg:min-w-0 lg:px-2 dark:text-slate-400"
                         >
                           <span>Clear</span>
                         </button>
@@ -1819,14 +1820,14 @@ export const App: React.FC = () => {
           data-testid="action-toast"
           className="safe-toast-offset pointer-events-none fixed right-0 left-0 z-35 flex justify-center"
         >
-          <div className="pointer-events-auto flex max-w-md items-center gap-3 rounded-xl border border-slate-800 bg-slate-900/95 px-4 py-2.5 text-xs font-medium text-white shadow-xl backdrop-blur-md dark:border-slate-700 dark:bg-slate-800">
-            <span className="truncate">{toast.message}</span>
+          <div className="pointer-events-auto flex max-w-md items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/95 px-3.5 py-2 text-xs font-medium text-white shadow-xl backdrop-blur-md dark:border-slate-700 dark:bg-slate-800">
+            <span className="min-w-0 flex-1 truncate">{toast.message}</span>
             {toast.canUndo && canUndo && (
               <button
                 type="button"
                 data-testid="toast-undo-button"
                 onClick={handleUndo}
-                className="inline-flex min-h-8 shrink-0 items-center rounded-lg bg-white px-2.5 py-1 text-xs font-semibold text-slate-950 transition hover:bg-slate-100"
+                className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg bg-white px-3 py-1 text-xs font-semibold text-slate-950 transition hover:bg-slate-100 lg:min-h-8 lg:min-w-0 lg:px-2.5"
               >
                 Undo
               </button>
@@ -1835,7 +1836,7 @@ export const App: React.FC = () => {
               type="button"
               onClick={() => setToast(null)}
               aria-label="Dismiss notification"
-              className="inline-flex h-7 w-7 shrink-0 items-center justify-center text-slate-400 hover:text-white"
+              className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center text-slate-400 hover:text-white lg:h-7 lg:min-h-7 lg:w-7 lg:min-w-7"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>

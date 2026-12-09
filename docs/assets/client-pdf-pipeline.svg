@@ -1,0 +1,182 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720" role="img" aria-labelledby="cp-title cp-desc">
+  <title id="cp-title">OpenPDF Zero-Upload Client-Side PDF and Image Processing Pipeline</title>
+  <desc id="cp-desc">Four-stage client-side browser data flow across all 17 OpenPDF tools: Stage 1 Local File and Stream Intake, Stage 2 Off-Main-Thread Parse and Inspect via pdfjs-dist Worker and binary codecs, Stage 3 17-Tool Transformation Engines across Vector, Hybrid WYSIWYG, Controlled Raster, and Security Flatten lanes, and Stage 4 PDF/ZIP Serialization, Blob Download, and Native Share, enclosed inside a strict zero-network sandbox boundary.</desc>
+
+  <defs>
+    <linearGradient id="cpBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b1120" />
+      <stop offset="100%" stop-color="#0f172a" />
+    </linearGradient>
+    <marker id="arrowCyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#38bdf8" />
+    </marker>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace; }
+    </style>
+  </defs>
+
+  <!-- Outer Self-Contained Card -->
+  <rect x="4" y="4" width="1192" height="712" rx="20" fill="url(#cpBg)" stroke="#334155" stroke-width="2" />
+
+  <!-- Top Accent & Title -->
+  <rect x="40" y="22" width="76" height="4" rx="2" fill="#10b981" />
+  <text x="40" y="54" class="sans" font-size="22" font-weight="700" fill="#f8fafc">OpenPDF — Zero-Upload In-Browser PDF &amp; Image Data-Flow Pipeline</text>
+  <text x="40" y="78" class="sans" font-size="13" fill="#94a3b8">All 17 Tools Execute Inside Browser RAM, Web Workers &amp; HTML5 Canvas • Strict Zero-Network Security Perimeter</text>
+
+  <!-- ======================================================================= -->
+  <!-- ZERO-NETWORK SANDBOX PERIMETER                                          -->
+  <!-- ======================================================================= -->
+  <rect x="36" y="102" width="1128" height="516" rx="16" fill="#0d1526" stroke="#10b981" stroke-width="2" stroke-dasharray="8 5" />
+
+  <!-- Sandbox Top Label Pill -->
+  <rect x="56" y="90" width="596" height="26" rx="13" fill="#064e3b" stroke="#10b981" stroke-width="1.5" />
+  <text x="354" y="107" text-anchor="middle" class="mono" font-size="11" font-weight="700" fill="#a7f3d0">LOCAL BROWSER SANDBOX (ArrayBuffer / Web Worker / Canvas) — 0 BYTES EGRESS</text>
+
+  <!-- ======================================================================= -->
+  <!-- STAGE 1: INTAKE & VALIDATION (x=54, w=224)                              -->
+  <!-- ======================================================================= -->
+  <rect x="54" y="132" width="224" height="466" rx="12" fill="#131c31" stroke="#3b82f6" stroke-width="1.3" />
+  <rect x="54" y="132" width="224" height="36" rx="12" fill="#1e3a8a" />
+  <text x="166" y="155" text-anchor="middle" class="sans" font-size="13" font-weight="700" fill="#dbeafe">1. Local Intake &amp; Guard</text>
+
+  <rect x="68" y="182" width="196" height="72" rx="8" fill="#0f172a" stroke="#1e293b" />
+  <text x="80" y="203" class="mono" font-size="11.5" font-weight="700" fill="#93c5fd">File Picker &amp; Drag-Drop</text>
+  <text x="80" y="221" class="sans" font-size="11" fill="#cbd5e1">File.arrayBuffer(), DataTransfer,</text>
+  <text x="80" y="238" class="sans" font-size="11" fill="#94a3b8">25+ batch natural-sort intake</text>
+
+  <rect x="68" y="266" width="196" height="72" rx="8" fill="#0f172a" stroke="#1e293b" />
+  <text x="80" y="287" class="mono" font-size="11.5" font-weight="700" fill="#93c5fd">OS &amp; URL Entrypoints</text>
+  <text x="80" y="305" class="sans" font-size="11" fill="#cbd5e1">launchQueue file_handlers,</text>
+  <text x="80" y="322" class="sans" font-size="11" fill="#94a3b8">?sample=1 synthetic fixtures</text>
+
+  <rect x="68" y="350" width="196" height="72" rx="8" fill="#0f172a" stroke="#1e293b" />
+  <text x="80" y="371" class="mono" font-size="11.5" font-weight="700" fill="#93c5fd">Camera &amp; HTML Sources</text>
+  <text x="80" y="389" class="sans" font-size="11" fill="#cbd5e1">getUserMedia rear camera,</text>
+  <text x="80" y="406" class="sans" font-size="11" fill="#94a3b8">DOMParser AST + CSP iframe</text>
+
+  <rect x="68" y="434" width="196" height="72" rx="8" fill="#0f172a" stroke="#1e293b" />
+  <text x="80" y="455" class="mono" font-size="11.5" font-weight="700" fill="#93c5fd">Agent SDK &amp; WebMCP</text>
+  <text x="80" y="473" class="sans" font-size="11" fill="#cbd5e1">window.openpdf.run() bytes,</text>
+  <text x="80" y="490" class="sans" font-size="11" fill="#94a3b8">base64, Blob, modelContext</text>
+
+  <rect x="68" y="518" width="196" height="66" rx="8" fill="#172554" stroke="#3b82f6" stroke-width="1" />
+  <text x="80" y="538" class="mono" font-size="11" font-weight="700" fill="#bfdbfe">Magic-Byte Gatekeeper</text>
+  <text x="80" y="555" class="sans" font-size="10.5" fill="#cbd5e1">Rejects 0-byte, disguised XSS,</text>
+  <text x="80" y="571" class="sans" font-size="10.5" fill="#93c5fd">corrupt headers &amp; TIFF bombs</text>
+
+  <!-- Arrow 1 -> 2 -->
+  <line x1="278" y1="365" x2="310" y2="365" stroke="#38bdf8" stroke-width="2.5" marker-end="url(#arrowCyan)" />
+
+  <!-- ======================================================================= -->
+  <!-- STAGE 2: PARSE, INSPECT & DECODE (x=314, w=240)                         -->
+  <!-- ======================================================================= -->
+  <rect x="314" y="132" width="240" height="466" rx="12" fill="#131c31" stroke="#06b6d4" stroke-width="1.3" />
+  <rect x="314" y="132" width="240" height="36" rx="12" fill="#164e63" />
+  <text x="434" y="155" text-anchor="middle" class="sans" font-size="13" font-weight="700" fill="#cffafe">2. Worker Parse &amp; Codecs</text>
+
+  <rect x="328" y="182" width="212" height="76" rx="8" fill="#0f172a" stroke="#1e293b" />
+  <text x="340" y="203" class="mono" font-size="11.5" font-weight="700" fill="#67e8f9">pdfjs-dist Web Worker</text>
+  <text x="340" y="221" class="sans" font-size="11" fill="#cbd5e1">Off-thread pdf.worker.min.mjs</text>
+  <text x="340" y="238" class="sans" font-size="11" fill="#94a3b8">isEvalSupported: false sandbox</text>
+
+  <rect x="328" y="270" width="212" height="76" rx="8" fill="#0f172a" stroke="#1e293b" />
+  <text x="340" y="291" class="mono" font-size="11.5" font-weight="700" fill="#67e8f9">Text &amp; WYSIWYG Inspector</text>
+  <text x="340" y="309" class="sans" font-size="11" fill="#cbd5e1">getTextContent() [0..1] matrices,</text>
+  <text x="340" y="326" class="sans" font-size="11" fill="#94a3b8">font family, perimeter &amp; ink RGB</text>
+
+  <rect x="328" y="358" width="212" height="76" rx="8" fill="#0f172a" stroke="#1e293b" />
+  <text x="340" y="379" class="mono" font-size="11.5" font-weight="700" fill="#67e8f9">Local Password Cipher</text>
+  <text x="340" y="397" class="sans" font-size="11" fill="#cbd5e1">Owner-lock strip + user-password</text>
+  <text x="340" y="414" class="sans" font-size="11" fill="#94a3b8">RC4/AES decrypt in Worker RAM</text>
+
+  <rect x="328" y="446" width="212" height="138" rx="8" fill="#0f172a" stroke="#1e293b" />
+  <text x="340" y="467" class="mono" font-size="11.5" font-weight="700" fill="#67e8f9">Multi-Format Image Codecs</text>
+  <text x="340" y="486" class="sans" font-size="11" fill="#cbd5e1">• JPEG APP1 EXIF 1..8 transpose</text>
+  <text x="340" y="504" class="sans" font-size="11" fill="#cbd5e1">• utif ^3.1 multi-page TIFF IFDs</text>
+  <text x="340" y="522" class="sans" font-size="11" fill="#cbd5e1">• Pure-TS BMP/PNG/DCT-JPEG</text>
+  <text x="340" y="540" class="sans" font-size="11" fill="#cbd5e1">• Isolated Blob SVG (0 scripts)</text>
+  <text x="340" y="558" class="sans" font-size="11" fill="#94a3b8">• Safari HEIC + CLI fallback hint</text>
+
+  <!-- Arrow 2 -> 3 -->
+  <line x1="554" y1="365" x2="586" y2="365" stroke="#38bdf8" stroke-width="2.5" marker-end="url(#arrowCyan)" />
+
+  <!-- ======================================================================= -->
+  <!-- STAGE 3: 17-TOOL ENGINE LANES (x=590, w=306)                            -->
+  <!-- ======================================================================= -->
+  <rect x="590" y="132" width="306" height="466" rx="12" fill="#131c31" stroke="#8b5cf6" stroke-width="1.3" />
+  <rect x="590" y="132" width="306" height="36" rx="12" fill="#4c1d95" />
+  <text x="743" y="155" text-anchor="middle" class="sans" font-size="13" font-weight="700" fill="#ede9fe">3. 17-Tool Execution Lanes</text>
+
+  <!-- Lane A: Vector -->
+  <rect x="604" y="182" width="278" height="96" rx="8" fill="#0f172a" stroke="#6366f1" stroke-width="1.1" />
+  <text x="616" y="202" class="mono" font-size="11.5" font-weight="700" fill="#a5b4fc">A. Lossless Vector Lane (pdf-lib)</text>
+  <text x="616" y="221" class="mono" font-size="10.5" fill="#e2e8f0">merge-pdf • split-pdf • organise-pdf</text>
+  <text x="616" y="238" class="mono" font-size="10.5" fill="#e2e8f0">rotate-pdf • crop-pdf • page-numbers</text>
+  <text x="616" y="255" class="mono" font-size="10.5" fill="#cbd5e1">watermark-pdf • compress (lossless)</text>
+  <text x="616" y="270" class="sans" font-size="10" fill="#94a3b8">Preserves crisp vector glyphs &amp; links</text>
+
+  <!-- Lane B: Hybrid WYSIWYG -->
+  <rect x="604" y="290" width="278" height="92" rx="8" fill="#0f172a" stroke="#a855f7" stroke-width="1.1" />
+  <text x="616" y="310" class="mono" font-size="11.5" font-weight="700" fill="#d8b4fe">B. Hybrid WYSIWYG &amp; Embed Lane</text>
+  <text x="616" y="329" class="mono" font-size="10.5" fill="#e2e8f0">edit-pdf • sign-pdf • jpg-to-pdf</text>
+  <text x="616" y="347" class="sans" font-size="10.5" fill="#cbd5e1">2-pass source mask, width-handle reflow,</text>
+  <text x="616" y="364" class="sans" font-size="10.5" fill="#94a3b8">auto-cropped ink &amp; direct JPEG passthrough</text>
+
+  <!-- Lane C: Raster & Filters -->
+  <rect x="604" y="394" width="278" height="92" rx="8" fill="#0f172a" stroke="#f59e0b" stroke-width="1.1" />
+  <text x="616" y="414" class="mono" font-size="11.5" font-weight="700" fill="#fcd34d">C. Bounded Canvas Raster (&lt;=16.7MP)</text>
+  <text x="616" y="433" class="mono" font-size="10.5" fill="#e2e8f0">pdf-to-jpg • compress-pdf • pdf-scanner</text>
+  <text x="616" y="450" class="mono" font-size="10.5" fill="#e2e8f0">html-to-pdf (AST vector/layout engine)</text>
+  <text x="616" y="468" class="sans" font-size="10.5" fill="#94a3b8">72–300 DPI + canvas.width=0 cleanup</text>
+
+  <!-- Lane D: Security & Diff -->
+  <rect x="604" y="498" width="278" height="86" rx="8" fill="#0f172a" stroke="#10b981" stroke-width="1.1" />
+  <text x="616" y="518" class="mono" font-size="11.5" font-weight="700" fill="#6ee7b7">D. Security Flatten &amp; Dual-Doc Diff</text>
+  <text x="616" y="537" class="mono" font-size="10.5" fill="#e2e8f0">redact-pdf • unlock-pdf • compare-pdf</text>
+  <text x="616" y="555" class="sans" font-size="10.5" fill="#cbd5e1">Irreversible bitmap flatten + XMP scrub,</text>
+  <text x="616" y="571" class="sans" font-size="10.5" fill="#94a3b8">200-DPI unlock, RGBA + text diff report</text>
+
+  <!-- Arrow 3 -> 4 -->
+  <line x1="896" y1="365" x2="928" y2="365" stroke="#38bdf8" stroke-width="2.5" marker-end="url(#arrowCyan)" />
+
+  <!-- ======================================================================= -->
+  <!-- STAGE 4: SERIALIZE, DOWNLOAD & SHARE (x=932, w=214)                     -->
+  <!-- ======================================================================= -->
+  <rect x="932" y="132" width="214" height="466" rx="12" fill="#131c31" stroke="#10b981" stroke-width="1.3" />
+  <rect x="932" y="132" width="214" height="36" rx="12" fill="#065f46" />
+  <text x="1039" y="155" text-anchor="middle" class="sans" font-size="13" font-weight="700" fill="#d1fae5">4. Local Output Delivery</text>
+
+  <rect x="946" y="182" width="186" height="86" rx="8" fill="#0f172a" stroke="#1e293b" />
+  <text x="958" y="203" class="mono" font-size="11.5" font-weight="700" fill="#6ee7b7">PDF &amp; Image Bytes</text>
+  <text x="958" y="221" class="sans" font-size="11" fill="#cbd5e1">useObjectStreams: true</text>
+  <text x="958" y="238" class="sans" font-size="11" fill="#cbd5e1">Uint8Array (%PDF-1.7,</text>
+  <text x="958" y="255" class="sans" font-size="11" fill="#94a3b8">JPG, PNG, WebP, 24b BMP)</text>
+
+  <rect x="946" y="282" width="186" height="72" rx="8" fill="#0f172a" stroke="#1e293b" />
+  <text x="958" y="303" class="mono" font-size="11.5" font-weight="700" fill="#6ee7b7">JSZip Multi-Archive</text>
+  <text x="958" y="321" class="sans" font-size="11" fill="#cbd5e1">Bundles burst splits &amp;</text>
+  <text x="958" y="338" class="sans" font-size="11" fill="#94a3b8">multi-page images (.zip)</text>
+
+  <rect x="946" y="368" width="186" height="96" rx="8" fill="#0f172a" stroke="#1e293b" />
+  <text x="958" y="389" class="mono" font-size="11.5" font-weight="700" fill="#6ee7b7">Browser &amp; iOS Share</text>
+  <text x="958" y="407" class="sans" font-size="11" fill="#cbd5e1">• Blob &lt;a download&gt; (60s</text>
+  <text x="958" y="424" class="sans" font-size="11" fill="#cbd5e1">  safe revokeObjectURL)</text>
+  <text x="958" y="442" class="sans" font-size="11" fill="#94a3b8">• navigator.share(files)</text>
+
+  <rect x="946" y="478" width="186" height="106" rx="8" fill="#0f172a" stroke="#1e293b" />
+  <text x="958" y="499" class="mono" font-size="11.5" font-weight="700" fill="#6ee7b7">Headless SDK Return</text>
+  <text x="958" y="518" class="mono" font-size="10.5" fill="#cbd5e1">{ ok: true, filename,</text>
+  <text x="958" y="535" class="mono" font-size="10.5" fill="#cbd5e1">  bytes, base64,</text>
+  <text x="958" y="552" class="mono" font-size="10.5" fill="#cbd5e1">  sizeBytes, details }</text>
+  <text x="958" y="570" class="sans" font-size="10.5" fill="#94a3b8">0 DOM clicks needed</text>
+
+  <!-- ======================================================================= -->
+  <!-- BLOCKED EXTERNAL NETWORK BAR (y=634)                                    -->
+  <!-- ======================================================================= -->
+  <rect x="36" y="634" width="1128" height="60" rx="12" fill="#2a1215" stroke="#ef4444" stroke-width="1.4" />
+  <rect x="52" y="649" width="188" height="30" rx="6" fill="#7f1d1d" />
+  <text x="146" y="669" text-anchor="middle" class="mono" font-size="11.5" font-weight="700" fill="#fecaca">ZERO-EGRESS FIREWALL</text>
+  <text x="256" y="669" class="sans" font-size="12" font-weight="600" fill="#fca5a5">Blocked &amp; E2E-Verified:</text>
+  <text x="408" y="669" class="mono" font-size="11" fill="#fecaca">[X] Upload APIs  •  [X] Analytics / Telemetry  •  [X] External Fonts / Beacons  •  [X] Cloud Buckets</text>
+</svg>

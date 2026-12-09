@@ -25,6 +25,7 @@ export const ALLOWED_WEB_SCRIPTS = new Set([
   'test:watch',
   'test:fuzz',
   'test:e2e',
+  'test:mobile',
   'test:journeys',
   'test:chaos',
 ]);
@@ -108,7 +109,7 @@ export function runWebScript(
       [
         'Usage: node scripts/run-web.mjs [script] [-- ...extraArgs]',
         '',
-        'Scripts: dev (default), build, preview, lint, typecheck, test, test:fuzz, test:e2e, test:journeys, test:chaos',
+        'Scripts: dev (default), build, preview, lint, typecheck, test, test:fuzz, test:e2e, test:mobile, test:journeys, test:chaos',
       ].join('\n'),
     );
     return { status: 0, bootstrapped: false, runArgs: [] };

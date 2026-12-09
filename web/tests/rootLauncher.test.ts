@@ -106,6 +106,7 @@ describe('Root One-Command Launcher, POSIX start.sh, Makefile, Runtime Pins & pr
       test: 'node scripts/run-web.mjs test',
       'test:fuzz': 'node scripts/run-web.mjs test:fuzz',
       'test:e2e': 'node scripts/run-web.mjs test:e2e',
+      'test:mobile': 'node scripts/run-web.mjs test:mobile',
       'test:journeys': 'node scripts/run-web.mjs test:journeys',
       'test:chaos': 'node scripts/run-web.mjs test:chaos',
     };
@@ -318,6 +319,7 @@ describe('Root One-Command Launcher, POSIX start.sh, Makefile, Runtime Pins & pr
       ['-n', 'build'],
       ['-n', 'cli', 'ARGS=--help'],
       ['-n', 'test'],
+      ['-n', 'test-mobile'],
       ['-n', 'lint'],
     ]) {
       const makeRes = spawnSync('make', makeArgs, {
@@ -348,6 +350,7 @@ describe('Root One-Command Launcher, POSIX start.sh, Makefile, Runtime Pins & pr
       'VITE_BASE_PATH=/JPG-To-PDF-Converter/',
       './start.sh cli',
       'npm run test:e2e',
+      'npm run test:mobile',
       'npm run test:journeys',
       'npm run test:chaos',
       'scripts/validate_ci_and_docs.py -v',

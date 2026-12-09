@@ -22,6 +22,7 @@
     "test": "node scripts/run-web.mjs test",
     "test:fuzz": "node scripts/run-web.mjs test:fuzz",
     "test:e2e": "node scripts/run-web.mjs test:e2e",
+    "test:mobile": "node scripts/run-web.mjs test:mobile",
     "test:journeys": "node scripts/run-web.mjs test:journeys",
     "test:chaos": "node scripts/run-web.mjs test:chaos"
   }

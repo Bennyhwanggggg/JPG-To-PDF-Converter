@@ -52,4 +52,5 @@ VITE_BASE_PATH=/JPG-To-PDF-Converter/ npm run build
 test ! -e dist/CNAME
 npx playwright install --with-deps chromium webkit
 VITE_BASE_PATH=/JPG-To-PDF-Converter/ CI=true npm run test:e2e
+VITE_BASE_PATH=/JPG-To-PDF-Converter/ CI=true npm run test:mobile
 ```

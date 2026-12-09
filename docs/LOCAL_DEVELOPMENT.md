@@ -1,7 +1,7 @@
 # Local Development & Full-Stack Setup Guide (`OpenPDF` Web Studio + `imgpdf` CLI)
 
 > **Live Web App (GitHub Pages):** [https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/](https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/)  
-> **Related Docs:** [README](../README.md) · [Agent Guide (`AGENTS.md`)](../AGENTS.md) · [Web Studio (`WEB_STUDIO.md`)](./WEB_STUDIO.md) · [Offline PWA (`PWA_OFFLINE.md`)](./PWA_OFFLINE.md) · [Agent-First Design (`AGENTIC_DESIGN.md`)](./AGENTIC_DESIGN.md) · [SEO Strategy (`SEO_STRATEGY.md`)](./SEO_STRATEGY.md) · [Mobile UX (`MOBILE_UX.md`)](./MOBILE_UX.md) · [CLI Reference (`CLI.md`)](./CLI.md) · [Architecture (`ARCHITECTURE.md`)](./ARCHITECTURE.md) · [Testing (`TESTING.md`)](./TESTING.md) · [Fuzz Testing (`FUZZ_TESTING.md`)](./FUZZ_TESTING.md) · [User Journeys (`USER_JOURNEYS.md`)](./USER_JOURNEYS.md)
+> **Related Docs:** [README](../README.md) · [Tech Stack (`TECH_STACK.md`)](./TECH_STACK.md) · [Agent Guide (`AGENTS.md`)](../AGENTS.md) · [Web Studio (`WEB_STUDIO.md`)](./WEB_STUDIO.md) · [Offline PWA (`PWA_OFFLINE.md`)](./PWA_OFFLINE.md) · [Agent-First Design (`AGENTIC_DESIGN.md`)](./AGENTIC_DESIGN.md) · [SEO Strategy (`SEO_STRATEGY.md`)](./SEO_STRATEGY.md) · [Mobile UX (`MOBILE_UX.md`)](./MOBILE_UX.md) · [CLI Reference (`CLI.md`)](./CLI.md) · [Architecture (`ARCHITECTURE.md`)](./ARCHITECTURE.md) · [Testing (`TESTING.md`)](./TESTING.md) · [Fuzz Testing (`FUZZ_TESTING.md`)](./FUZZ_TESTING.md) · [User Journeys (`USER_JOURNEYS.md`)](./USER_JOURNEYS.md)
 
 ---
 
@@ -212,11 +212,14 @@ npm run test:fuzz     # Runs seeded adversarial PDF/image fuzz suite (`web/src/l
 
 ### 5.4 Layer 4 — Playwright Dual-Browser E2E, Complete User Journeys & UI Chaos Monkey
 
-`web/package.json` wires `pretest:e2e`, `pretest:journeys`, and `pretest:chaos` to [`web/scripts/ensure-playwright-browsers.mjs`](../web/scripts/ensure-playwright-browsers.mjs), which **automatically installs missing `chromium` and `webkit` browsers** (with `--with-deps` on Linux) before Playwright launches:
+`web/package.json` wires `pretest:e2e`, `pretest:mobile`, `pretest:journeys`, and `pretest:chaos` to [`web/scripts/ensure-playwright-browsers.mjs`](../web/scripts/ensure-playwright-browsers.mjs), which **automatically installs missing `chromium` and `webkit` browsers** (with `--with-deps` on Linux) before Playwright launches:
 
 ```bash
 # Full Playwright E2E suite across Desktop Chromium + Mobile Safari WebKit
 npm run test:e2e
+
+# Dedicated Mobile Safari (WebKit) + Mobile Chrome (Chromium) layout & touch regression suite (`web/e2e/mobile-layout.spec.ts`)
+npm run test:mobile   # or: make test-mobile
 
 # Byte-verified 17-tool Complete User Journeys suite (`web/e2e/user-journeys-complete.spec.ts`)
 npm run test:journeys

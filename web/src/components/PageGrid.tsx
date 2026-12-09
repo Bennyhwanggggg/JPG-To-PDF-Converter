@@ -239,7 +239,7 @@ export const PageGrid: React.FC<PageGridProps> = ({
       <div
         ref={gridRef}
         data-testid="workspace-page-grid"
-        className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4 xl:grid-cols-3 2xl:grid-cols-4"
+        className="grid grid-cols-1 gap-2.5 min-[380px]:grid-cols-2 sm:grid-cols-3 sm:gap-4 xl:grid-cols-3 2xl:grid-cols-4"
       >
         {pages.map((page, index) => {
           const isSelected = selectedIds.has(page.id);
@@ -305,7 +305,7 @@ export const PageGrid: React.FC<PageGridProps> = ({
                 </div>
               )}
 
-              {/* Card Header: Select Checkbox + Touch Drag Handle */}
+              {/* Card Header: Select Checkbox + Touch Drag Handle + Duplicate */}
               <div className="mb-1.5 flex items-center justify-between gap-1">
                 <button
                   type="button"
@@ -313,7 +313,7 @@ export const PageGrid: React.FC<PageGridProps> = ({
                   onClick={() => onToggleSelect(page.id)}
                   aria-pressed={isSelected}
                   aria-label={`Select page ${index + 1} (${page.sourceName})`}
-                  className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl transition hover:bg-slate-100 dark:hover:bg-slate-800 sm:min-h-[34px] sm:min-w-[34px]"
+                  className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl transition hover:bg-slate-100 lg:min-h-[34px] lg:min-w-[34px] dark:hover:bg-slate-800"
                 >
                   <span
                     className={`flex h-5 w-5 items-center justify-center rounded-md border text-white transition ${
@@ -348,7 +348,7 @@ export const PageGrid: React.FC<PageGridProps> = ({
                   }}
                   aria-label={`Drag handle for page ${index + 1}: ${page.sourceName}. Use Left or Right arrow keys to reorder.`}
                   title="Drag to reorder page"
-                  className="touch-drag-handle inline-flex min-h-[40px] flex-1 items-center justify-center gap-1 rounded-xl bg-slate-100/90 px-2 py-1 text-xs font-bold text-slate-700 transition hover:bg-slate-200/80 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 sm:min-h-[34px]"
+                  className="touch-drag-handle inline-flex min-h-11 min-w-11 flex-1 items-center justify-center gap-1 rounded-xl bg-slate-100/90 px-2 py-1 text-xs font-bold text-slate-700 transition hover:bg-slate-200/80 lg:min-h-[34px] dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                 >
                   <GripHorizontal className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
                   <span>#{index + 1}</span>
@@ -360,7 +360,7 @@ export const PageGrid: React.FC<PageGridProps> = ({
                   onClick={() => onDuplicatePage(page.id)}
                   aria-label={`Duplicate page ${index + 1}`}
                   title="Duplicate page"
-                  className="hidden min-h-[34px] min-w-[34px] items-center justify-center rounded-xl text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white sm:inline-flex"
+                  className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 lg:min-h-[34px] lg:min-w-[34px] dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
                 >
                   <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
@@ -434,10 +434,12 @@ export const PageGrid: React.FC<PageGridProps> = ({
                 </p>
               </div>
 
-              {/* 1-Tap Accessible Card Controls (`h-11` = 44px touch height on mobile!) */}
+              {/* 1-Tap Accessible Card Controls (`>= 44x44px` touch targets across all < lg viewports!) */}
               <div
                 className={`mt-2 grid gap-1 border-t border-slate-100 pt-2 dark:border-slate-800/90 ${
-                  onInsertBlankAfter ? 'grid-cols-5' : 'grid-cols-4'
+                  onInsertBlankAfter
+                    ? 'grid-cols-5 min-[380px]:max-lg:grid-cols-3 lg:grid-cols-5'
+                    : 'grid-cols-4 min-[380px]:max-lg:grid-cols-2 lg:grid-cols-4'
                 }`}
               >
                 <button
@@ -451,7 +453,7 @@ export const PageGrid: React.FC<PageGridProps> = ({
                     );
                   }}
                   aria-label={`Move page ${index + 1} earlier`}
-                  className="inline-flex h-11 items-center justify-center rounded-xl bg-slate-50 text-slate-600 transition hover:bg-slate-100 disabled:opacity-30 dark:bg-slate-800/70 dark:text-slate-300 dark:hover:bg-slate-800 sm:h-9"
+                  className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl bg-slate-50 text-slate-600 transition hover:bg-slate-100 disabled:opacity-30 lg:h-9 lg:min-h-9 lg:min-w-0 dark:bg-slate-800/70 dark:text-slate-300 dark:hover:bg-slate-800"
                 >
                   <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -467,7 +469,7 @@ export const PageGrid: React.FC<PageGridProps> = ({
                     );
                   }}
                   aria-label={`Move page ${index + 1} later`}
-                  className="inline-flex h-11 items-center justify-center rounded-xl bg-slate-50 text-slate-600 transition hover:bg-slate-100 disabled:opacity-30 dark:bg-slate-800/70 dark:text-slate-300 dark:hover:bg-slate-800 sm:h-9"
+                  className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl bg-slate-50 text-slate-600 transition hover:bg-slate-100 disabled:opacity-30 lg:h-9 lg:min-h-9 lg:min-w-0 dark:bg-slate-800/70 dark:text-slate-300 dark:hover:bg-slate-800"
                 >
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -477,7 +479,7 @@ export const PageGrid: React.FC<PageGridProps> = ({
                   data-testid={`page-rotate-${index}`}
                   onClick={() => onRotatePage(page.id, 90)}
                   aria-label={`Rotate page ${index + 1} clockwise`}
-                  className="inline-flex h-11 items-center justify-center rounded-xl bg-slate-50 text-slate-600 transition hover:bg-blue-50 hover:text-blue-600 dark:bg-slate-800/70 dark:text-slate-300 dark:hover:bg-blue-950/40 dark:hover:text-blue-400 sm:h-9"
+                  className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl bg-slate-50 text-slate-600 transition hover:bg-blue-50 hover:text-blue-600 lg:h-9 lg:min-h-9 lg:min-w-0 dark:bg-slate-800/70 dark:text-slate-300 dark:hover:bg-blue-950/40 dark:hover:text-blue-400"
                 >
                   <RotateCw className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -489,7 +491,7 @@ export const PageGrid: React.FC<PageGridProps> = ({
                     onClick={() => onInsertBlankAfter(index)}
                     aria-label={`Insert blank page after page ${index + 1}`}
                     title={`Insert blank page after page ${index + 1}`}
-                    className="inline-flex h-11 items-center justify-center rounded-xl bg-slate-50 text-slate-600 transition hover:bg-indigo-50 hover:text-indigo-600 dark:bg-slate-800/70 dark:text-slate-300 dark:hover:bg-indigo-950/40 dark:hover:text-indigo-400 sm:h-9"
+                    className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl bg-slate-50 text-slate-600 transition hover:bg-indigo-50 hover:text-indigo-600 lg:h-9 lg:min-h-9 lg:min-w-0 dark:bg-slate-800/70 dark:text-slate-300 dark:hover:bg-indigo-950/40 dark:hover:text-indigo-400"
                   >
                     <FilePlus className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -500,7 +502,9 @@ export const PageGrid: React.FC<PageGridProps> = ({
                   data-testid={`page-delete-${index}`}
                   onClick={() => onDeletePage(page.id)}
                   aria-label={`Delete page ${index + 1}`}
-                  className="inline-flex h-11 items-center justify-center rounded-xl bg-slate-50 text-rose-600 transition hover:bg-rose-50 dark:bg-slate-800/70 dark:text-rose-400 dark:hover:bg-rose-950/40 sm:h-9"
+                  className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl bg-slate-50 text-rose-600 transition hover:bg-rose-50 lg:col-span-1 lg:h-9 lg:min-h-9 lg:min-w-0 dark:bg-slate-800/70 dark:text-rose-400 dark:hover:bg-rose-950/40 ${
+                    onInsertBlankAfter ? 'min-[380px]:max-lg:col-span-2' : ''
+                  }`}
                 >
                   <Trash2 className="h-4 w-4" aria-hidden="true" />
                 </button>

@@ -190,14 +190,14 @@ export function ToolHub({
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search tools (merge, compress, sign, redact…)"
               aria-label="Search 17 free OpenPDF tools"
-              className="min-h-11 w-full rounded-xl bg-transparent py-2 pr-9 pl-10 text-base text-slate-900 placeholder:text-slate-400 focus:outline-none sm:text-sm dark:text-white dark:placeholder:text-slate-500"
+              className="min-h-11 w-full rounded-xl bg-transparent py-2 pr-11 pl-10 text-base text-slate-900 placeholder:text-slate-400 focus:outline-none sm:text-sm dark:text-white dark:placeholder:text-slate-500"
             />
             {query ? (
               <button
                 type="button"
                 onClick={() => setQuery('')}
                 aria-label="Clear search"
-                className="absolute right-2 inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                className="absolute right-0.5 inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 lg:right-2 lg:h-7 lg:min-h-7 lg:w-7 lg:min-w-7 dark:hover:bg-slate-800 dark:hover:text-slate-200"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -215,7 +215,7 @@ export function ToolHub({
                 data-testid="hub-choose-files"
                 disabled={isBusy}
                 onClick={onChooseFiles}
-                className="inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-medium text-white transition hover:bg-slate-800 disabled:opacity-50 sm:flex-initial dark:bg-white dark:text-slate-950 dark:hover:bg-slate-100"
+                className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-medium text-white transition hover:bg-slate-800 disabled:opacity-50 sm:flex-initial lg:min-h-9 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-100"
               >
                 <FilePlus2 className="h-3.5 w-3.5 shrink-0" />
                 <span>Choose Files</span>
@@ -227,7 +227,7 @@ export function ToolHub({
                 data-agent-action="load-sample"
                 disabled={isBusy}
                 onClick={onLoadSamples}
-                className="inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200/85 bg-slate-50/80 px-3.5 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100 disabled:opacity-50 sm:flex-initial dark:border-slate-800 dark:bg-slate-800/70 dark:text-slate-200 dark:hover:bg-slate-800"
+                className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200/85 bg-slate-50/80 px-3.5 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100 disabled:opacity-50 sm:flex-initial lg:min-h-9 dark:border-slate-800 dark:bg-slate-800/70 dark:text-slate-200 dark:hover:bg-slate-800"
               >
                 <Sparkles className="h-3.5 w-3.5 shrink-0 text-indigo-500 dark:text-indigo-400" />
                 <span>Try Sample</span>
@@ -241,7 +241,7 @@ export function ToolHub({
           <div
             role="tablist"
             aria-label="Filter tools by category"
-            className="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full border border-slate-200/75 bg-slate-100/80 p-1 dark:border-slate-800/80 dark:bg-slate-900/80"
+            className="no-scrollbar inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full border border-slate-200/75 bg-slate-100/80 p-1 dark:border-slate-800/80 dark:bg-slate-900/80"
           >
             {CATEGORY_PILLS.map((pill) => {
               const active = category === pill.id;
@@ -253,7 +253,7 @@ export function ToolHub({
                   aria-selected={active}
                   data-testid={`category-pill-${pill.id}`}
                   onClick={() => setCategory(pill.id)}
-                  className={`inline-flex min-h-9 shrink-0 items-center rounded-full px-3.5 py-1.5 text-xs font-medium whitespace-nowrap transition ${
+                  className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full px-3.5 py-1.5 text-xs font-medium whitespace-nowrap transition lg:min-h-9 lg:min-w-0 ${
                     active
                       ? 'bg-white text-slate-900 shadow-2xs dark:bg-slate-800 dark:text-white'
                       : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
@@ -284,7 +284,7 @@ export function ToolHub({
                 setQuery('');
                 setCategory('all');
               }}
-              className="mt-3.5 inline-flex min-h-9 items-center rounded-xl bg-slate-900 px-4 py-2 text-xs font-medium text-white transition hover:bg-slate-800 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-100"
+              className="mt-3.5 inline-flex min-h-11 items-center rounded-xl bg-slate-900 px-4 py-2 text-xs font-medium text-white transition hover:bg-slate-800 lg:min-h-9 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-100"
             >
               Show all tools
             </button>

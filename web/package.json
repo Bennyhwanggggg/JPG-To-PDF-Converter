@@ -24,6 +24,8 @@
     "test:journeys": "playwright test e2e/user-journeys-complete.spec.ts",
     "pretest:e2e": "node scripts/ensure-playwright-browsers.mjs",
     "test:e2e": "playwright test",
+    "pretest:mobile": "node scripts/ensure-playwright-browsers.mjs",
+    "test:mobile": "playwright test e2e/mobile-layout.spec.ts",
     "pretest:chaos": "node scripts/ensure-playwright-browsers.mjs",
     "test:chaos": "playwright test e2e/fuzz-ui-chaos.spec.ts"
   },
