@@ -1,0 +1,23 @@
+{
+  "linkset": [
+    {
+      "anchor": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/agent-tools.json",
+      "service-desc": [
+        {
+          "href": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/openapi.json",
+          "type": "application/vnd.oai.openapi+json"
+        }
+      ],
+      "service-doc": [
+        {
+          "href": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/docs/",
+          "type": "text/html"
+        },
+        {
+          "href": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/llms.txt",
+          "type": "text/markdown"
+        }
+      ]
+    }
+  ]
+}

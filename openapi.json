@@ -1,0 +1,471 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "OpenPDF Static Agent Discovery & Client-Side Tool Schema API",
+    "version": "3.1.0",
+    "summary": "Public, zero-auth discovery endpoints for OpenPDF static documentation, Markdown twins, and client-side window.openpdf / WebMCP tool schemas.",
+    "description": "OpenPDF executes all 17 PDF and image transformations 100% client-side inside browser memory via `window.openpdf` and WebMCP (`document.modelContext` / `navigator.modelContext`) so user documents are never uploaded to any server. These read-only HTTPS GET endpoints expose OpenPDF machine-readable tool schemas, Markdown twins, and agent discovery manifests. Breaking schema changes increment major version paths; deprecations follow RFC 9745 headers.",
+    "contact": {
+      "name": "OpenPDF Maintainers",
+      "url": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/contact/"
+    },
+    "license": {
+      "name": "MIT",
+      "url": "https://github.com/Bennyhwanggggg/JPG-To-PDF-Converter/blob/master/LICENSE"
+    },
+    "x-execution-model": "client-side-browser",
+    "x-deprecation-policy": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter/docs/"
+  },
+  "servers": [
+    {
+      "url": "https://bennyhwanggggg.github.io/JPG-To-PDF-Converter",
+      "description": "OpenPDF Production Static CDN (GitHub Pages HTTPS)"
+    }
+  ],
+  "paths": {
+    "/agent-tools.json": {
+      "get": {
+        "operationId": "getAgentToolCatalog",
+        "summary": "Retrieve JSON Schemas and SDK examples for all 17 client-side OpenPDF tools",
+        "description": "Returns the complete machine-readable catalog of OpenPDF tools executable in-browser via `window.openpdf.run(slug, params)` and WebMCP.",
+        "responses": {
+          "200": {
+            "description": "OpenPDF client-side tool catalog JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentToolCatalog"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/ProblemNotFound"
+          }
+        }
+      }
+    },
+    "/llms.txt": {
+      "get": {
+        "operationId": "getLlmsIndex",
+        "summary": "Retrieve the concise llmstxt.org Markdown directory for AI agents",
+        "description": "Returns structured Markdown links to all 17 tool Markdown twins and agent schemas.",
+        "responses": {
+          "200": {
+            "description": "LLMs.txt Markdown document",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "text/markdown": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/ProblemNotFound"
+          }
+        }
+      }
+    },
+    "/llms-full.txt": {
+      "get": {
+        "operationId": "getLlmsFullReference",
+        "summary": "Retrieve the single-file full Markdown & JSON Schema manual for OpenPDF",
+        "description": "Returns complete SDK, WebMCP, DOM selector, URL parameter, and 17-tool reference.",
+        "responses": {
+          "200": {
+            "description": "Full LLMs Markdown specification",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "text/markdown": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/ProblemNotFound"
+          }
+        }
+      }
+    },
+    "/.well-known/ard.json": {
+      "get": {
+        "operationId": "getArdCatalog",
+        "summary": "Retrieve the Agentic Resource Discovery (ARD) catalog",
+        "description": "Lists OpenPDF skills, schemas, and documentation resources with urn:air identifiers.",
+        "responses": {
+          "200": {
+            "description": "ARD / AI Catalog JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiCatalog"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/ProblemNotFound"
+          }
+        }
+      }
+    },
+    "/.well-known/agent-card.json": {
+      "get": {
+        "operationId": "getA2aAgentCard",
+        "summary": "Retrieve the A2A Agent Card describing OpenPDF capabilities and skills",
+        "description": "Returns the Agent-to-Agent discovery card with all 17 PDF skills.",
+        "responses": {
+          "200": {
+            "description": "A2A Agent Card JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentCard"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/ProblemNotFound"
+          }
+        }
+      }
+    },
+    "/.well-known/agent-skills/index.json": {
+      "get": {
+        "operationId": "getAgentSkillsIndex",
+        "summary": "Retrieve the agentskills.io v0.2.0 discovery manifest with SHA-256 digests",
+        "description": "Lists publishable SKILL.md instructions and cryptographic SHA-256 digests.",
+        "responses": {
+          "200": {
+            "description": "Agent Skills discovery index JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentSkillsIndex"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/ProblemNotFound"
+          }
+        }
+      }
+    },
+    "/{slug}/index.md": {
+      "get": {
+        "operationId": "getToolMarkdownTwin",
+        "summary": "Retrieve the YAML-frontmatter Markdown twin for a specific OpenPDF tool",
+        "description": "Returns token-efficient Markdown documentation, JSON Schema, and SDK/CLI snippets for the requested tool slug.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "description": "Canonical OpenPDF tool slug",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "merge-pdf",
+                "split-pdf",
+                "organise-pdf",
+                "jpg-to-pdf",
+                "pdf-to-jpg",
+                "compress-pdf",
+                "unlock-pdf",
+                "pdf-scanner",
+                "edit-pdf",
+                "sign-pdf",
+                "page-numbers",
+                "watermark-pdf",
+                "crop-pdf",
+                "rotate-pdf",
+                "html-to-pdf",
+                "redact-pdf",
+                "compare-pdf"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tool Markdown twin with YAML frontmatter",
+            "content": {
+              "text/markdown": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/ProblemNotFound"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "responses": {
+      "ProblemNotFound": {
+        "description": "Requested static resource was not found (RFC 9457 Problem Details)",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/ProblemDetails"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "ProblemDetails": {
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          }
+        }
+      },
+      "AiCatalog": {
+        "type": "object",
+        "required": [
+          "specVersion",
+          "entries"
+        ],
+        "properties": {
+          "specVersion": {
+            "type": "string"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        }
+      },
+      "AgentToolDescriptor": {
+        "type": "object",
+        "required": [
+          "slug",
+          "name",
+          "category",
+          "description",
+          "url",
+          "inputSchema"
+        ],
+        "properties": {
+          "slug": {
+            "type": "string"
+          },
+          "webMcpName": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "markdownUrl": {
+            "type": "string",
+            "format": "uri"
+          },
+          "acceptedMimeTypes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "urlDeepLinkParams": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "inputSchema": {
+            "type": "object"
+          },
+          "outputSchema": {
+            "type": "object"
+          },
+          "exampleSdkCall": {
+            "type": "string"
+          },
+          "exampleCliCommand": {
+            "type": "string"
+          }
+        }
+      },
+      "AgentToolCatalog": {
+        "type": "object",
+        "required": [
+          "name",
+          "version",
+          "siteUrl",
+          "executionModel",
+          "tools"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "siteUrl": {
+            "type": "string",
+            "format": "uri"
+          },
+          "executionModel": {
+            "type": "string",
+            "enum": [
+              "client-side-browser"
+            ]
+          },
+          "serverUploads": {
+            "type": "boolean"
+          },
+          "authenticationRequired": {
+            "type": "boolean"
+          },
+          "sdkGlobal": {
+            "type": "string"
+          },
+          "webMcpNamespace": {
+            "type": "string"
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentToolDescriptor"
+            }
+          }
+        }
+      },
+      "AgentCard": {
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "url",
+          "version",
+          "capabilities",
+          "skills"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "version": {
+            "type": "string"
+          },
+          "documentationUrl": {
+            "type": "string",
+            "format": "uri"
+          },
+          "capabilities": {
+            "type": "object"
+          },
+          "skills": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        }
+      },
+      "AgentSkillsIndex": {
+        "type": "object",
+        "required": [
+          "$schema",
+          "skills"
+        ],
+        "properties": {
+          "$schema": {
+            "type": "string",
+            "format": "uri"
+          },
+          "skills": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "type",
+                "description",
+                "url",
+                "digest"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string",
+                  "format": "uri"
+                },
+                "digest": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" fill="none">
+  <defs>
+    <linearGradient id="bg-grad" x1="0" y1="0" x2="1200" y2="630" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0f172a" />
+      <stop offset="55%" stop-color="#1e293b" />
+      <stop offset="100%" stop-color="#450a0a" />
+    </linearGradient>
+    <linearGradient id="badge-grad" x1="0" y1="0" x2="96" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ef4444" />
+      <stop offset="100%" stop-color="#b91c1c" />
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="630" fill="url(#bg-grad)" />
+  <circle cx="1060" cy="110" r="240" fill="#ef4444" opacity="0.12" />
+  <circle cx="150" cy="560" r="210" fill="#3b82f6" opacity="0.10" />
+
+  <g transform="translate(88, 84)">
+    <rect width="84" height="84" rx="20" fill="url(#badge-grad)" />
+    <path d="M24 16h23l15 15v33a5 5 0 0 1-5 5H24a5 5 0 0 1-5-5V21a5 5 0 0 1 5-5z" fill="#ffffff" />
+    <path d="M47 16v13a2 2 0 0 0 2 2h13L47 16z" fill="#fecaca" />
+    <rect x="27" y="40" width="28" height="4.5" rx="2.25" fill="#dc2626" />
+    <rect x="27" y="49" width="20" height="4.5" rx="2.25" fill="#ef4444" />
+    <text x="108" y="56" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="48" font-weight="800" fill="#ffffff" letter-spacing="-1">OpenPDF</text>
+    <rect x="338" y="24" width="196" height="38" rx="19" fill="#16a34a" fill-opacity="0.22" stroke="#22c55e" stroke-width="1.5" />
+    <text x="436" y="49" text-anchor="middle" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="18" font-weight="700" fill="#86efac">100% CLIENT-SIDE</text>
+  </g>
+
+  <text x="88" y="266" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="58" font-weight="800" fill="#f8fafc" letter-spacing="-1.2">
+    OpenPDF — 17 Free Client-Side PDF Tools
+  </text>
+  <text x="88" y="330" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="32" font-weight="600" fill="#fca5a5">
+    No Limits • No Sign-Up • 100% Private • Zero Server Uploads
+  </text>
+
+  <text x="88" y="404" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="23" font-weight="500" fill="#cbd5e1">
+    Merge • Split • Organise • JPG to PDF • PDF to JPG • Compress • Unlock • Scanner • Edit
+  </text>
+  <text x="88" y="442" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="23" font-weight="500" fill="#cbd5e1">
+    Sign • Page Numbers • Watermark • Crop • Rotate • HTML to PDF • Redact • Compare
+  </text>
+
+  <g transform="translate(88, 502)">
+    <rect width="236" height="52" rx="12" fill="#1e293b" stroke="#334155" stroke-width="1.5" />
+    <text x="118" y="33" text-anchor="middle" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="19" font-weight="700" fill="#f1f5f9">Zero Cloud Uploads</text>
+
+    <rect x="256" width="236" height="52" rx="12" fill="#1e293b" stroke="#334155" stroke-width="1.5" />
+    <text x="374" y="33" text-anchor="middle" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="19" font-weight="700" fill="#f1f5f9">No Daily Task Caps</text>
+
+    <rect x="512" width="276" height="52" rx="12" fill="#1e293b" stroke="#334155" stroke-width="1.5" />
+    <text x="650" y="33" text-anchor="middle" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="19" font-weight="700" fill="#f1f5f9">Desktop &amp; Mobile Safari</text>
+  </g>
+</svg>
