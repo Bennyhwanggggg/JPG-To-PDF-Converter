@@ -209,7 +209,7 @@
   <rect x="332" y="756" width="258" height="66" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.2" />
   <text x="344" y="777" class="mono" font-size="12" font-weight="700" fill="#f8fafc">Docs, Unit &amp; Seeded Fuzzers</text>
   <text x="344" y="795" class="sans" font-size="11.5" fill="#cbd5e1">validate_ci_and_docs.py • pytest &gt;=8</text>
-  <text x="344" y="811" class="mono" font-size="10.5" fill="#94a3b8">Vitest ^3.0.7 • PRNG 20261130</text>
+  <text x="344" y="811" class="mono" font-size="10.5" fill="#94a3b8">Vitest ^5.1.2 • PRNG 20261130</text>
 
   <rect x="606" y="756" width="258" height="66" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.2" />
   <text x="618" y="777" class="mono" font-size="12" font-weight="700" fill="#f8fafc">Dual-Browser Playwright ^1.51</text>

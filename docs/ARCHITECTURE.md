@@ -58,7 +58,7 @@ flowchart TB
 | **Client PDF & Image Engines** | `pdf-lib ^1.17.1`, `pdfjs-dist ^4.10.38` (`pdf.worker`), `utif ^3.1.0`, `jszip ^3.10.1`, `<canvas>`, pure-TS codecs | 100% in-memory vector mutations, WYSIWYG edit/sign, local RC4/AES unlock, permanent bitmap redaction |
 | **Offline PWA & Agent Surface** | `sw.js` (SHA-256 precache), `manifest.webmanifest`, `launchQueue`, `window.openpdf`, WebMCP, `llms.txt`, `openapi.json` | 100% offline execution, OS **Open With**, iOS Share Sheet, and 1-call headless agent invocation |
 | **Python CLI & Library** | `Python >=3.10` (pin `3.12`), PEP 723 (`uv run main.py`), `Pillow >=10.3.0`, `pypdf >=4.2.0`, `PyMuPDF >=1.24,<2.0`, `pillow-heif >=0.16.0` | Stdlib-only fast CLI + non-destructive local `img2pdf`, `pdf2img`, `merge`, `split`, `rotate`, `info --json` |
-| **DX, Quality & Hosting** | Root `run-web.mjs` / `start.sh` / `Makefile`, `pytest >=8.0`, `Vitest ^3.0.7`, `Playwright ^1.51.0` (`chromium` + `webkit`), GitHub Pages OIDC | 1-command startup, seeded PRNG fuzzing, 458-state mobile regression gate, and zero-`CNAME` static CDN |
+| **DX, Quality & Hosting** | Root `run-web.mjs` / `start.sh` / `Makefile`, `pytest >=8.0`, `Vitest ^5.1.2`, `Playwright ^1.51.0` (`chromium` + `webkit`), GitHub Pages OIDC | 1-command startup, seeded PRNG fuzzing, 458-state mobile regression gate, and zero-`CNAME` static CDN |
 
 ---
 
